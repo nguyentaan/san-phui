@@ -161,7 +161,8 @@ export function judgeBall(prev: Point, next: Point, pitch: PitchConfig, radius: 
     score(goal === 1 ? 'goal' : 'away')
     return null
   }
-  return squad ? boundaryRestart(prev, next, getFieldBounds(pitch), radius, squad.lastTeam) : null
+  const restart = squad ? boundaryRestart(prev, next, getFieldBounds(pitch), radius, squad.lastTeam) : null
+  return restart && goal ? { ...restart, reason: 'direct' } : restart
 }
 
 type Point = { x: number; y: number; z: number }

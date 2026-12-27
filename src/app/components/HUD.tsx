@@ -3,6 +3,7 @@ import { sound, toggleMuted } from '../../game/audio/Sound'
 import { inputManager } from '../../game/controls/InputManager'
 import type { Difficulty } from '../../game/core/GameConfig'
 import { match, setDifficulty, setMode } from '../../game/systems/Match'
+import { canScoreDirect } from '../../game/systems/Restarts'
 import { PauseMenu } from './PauseMenu'
 import type { MapConfig } from '../../shared/types/game'
 
@@ -10,12 +11,20 @@ const MODES = ['Tập sút', '1v1', '2v2', '3v3', '4v4', '5v5']
 
 const LEVELS: [Difficulty, string][] = [['easy', 'Dễ'], ['normal', 'Vừa'], ['hard', 'Khó']]
 
+const REASONS = {
+  late: 'Quá 4 giây',
+  twice: 'Chạm bóng hai lần',
+  direct: 'Không tính bàn: chưa ai chạm bóng',
+  area: 'Ném lại: bóng chưa ra khỏi vòng cấm',
+}
+
+/** `from` is the smallest match size where the key does something. */
 const CONTROL_HINTS = [
   { key: 'Z', action: 'Rê sát' },
   { key: 'SPACE', action: 'Sút · Giữ tăng lực' },
   { key: 'E', action: 'Chuyền' },
-  { key: 'Q', action: 'Xoạc' },
-  { key: 'X', action: 'Đổi người' },
+  { key: 'Q', action: 'Xoạc', from: 1 },
+  { key: 'X', action: 'Đổi người', from: 3 },
   { key: 'R', action: 'Đá lại' },
   { key: 'W A S D', action: 'Di chuyển' },
   { key: 'SHIFT', action: 'Chạy nhanh' },
@@ -82,8 +91,9 @@ export function HUD({ mapConfig }: { mapConfig: MapConfig }) {
             Đấu lại (R)
           </button>
         </> : restart ? <span className="text-warm-yellow">
+          {restart.reason && <span className="mb-1 block text-white">{REASONS[restart.reason]}</span>}
           {restart.team === 1 ? 'ĐỎ' : 'XANH'} · {{kickoff:'Giao bóng',line:'Đá biên',corner:'Phạt góc',indirect:'Phạt gián tiếp',clearance:size >= 2 ? 'Ném phát bóng' : 'Phát bóng',keeper:'Thủ môn giữ bóng'}[restart.kind]}{restart.kind !== 'kickoff' && ` · ${seconds}s`}
-          {restart.team < 0 ? ' · Chờ đối thủ đá' : restart.kind === 'kickoff' ? ' · E chuyền về · WASD đổi hướng' : ' · WASD ngắm · E chuyền / Space sút'}
+          {restart.team < 0 ? ' · Chờ đối thủ đá' : ` · WASD ngắm · E ${size >= 3 ? 'chuyền' : 'chạm bóng'} / Space ${canScoreDirect(restart, 1) ? 'sút' : 'đá mạnh'}`}
         </span> : result ? <span className="text-xl text-warm-yellow">{result === 'away' ? 'ĐỘI XANH GHI BÀN!' : result === 'goal' ? 'VÀOOO!' : 'THỦ MÔN CẢN PHÁ!'}</span> :
           power ? <>
             {aim < 0 ? 'Chỉnh trái' : aim > 0 ? 'Chỉnh phải' : 'Sút thẳng'} · {power}%
@@ -95,7 +105,7 @@ export function HUD({ mapConfig }: { mapConfig: MapConfig }) {
 
       <footer className="flex items-end justify-between gap-4">
         <div className="flex flex-wrap items-center gap-2 rounded-2xl border border-white/10 bg-charcoal/75 px-3 py-2 text-xs backdrop-blur-sm">
-          {CONTROL_HINTS.map(({ key, action }) => (
+          {CONTROL_HINTS.filter(({ from = 0 }) => size >= from).map(({ key, action }) => (
             <span key={key} className="flex items-center gap-1.5 pr-2 last:pr-0">
               <kbd className="rounded-md border border-white/20 bg-white/10 px-1.5 py-0.5 font-bold text-warm-yellow">{key}</kbd>
               <span className="text-cream/80">{action}</span>
