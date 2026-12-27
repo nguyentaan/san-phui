@@ -8,6 +8,7 @@ export type Phase =
   | { kind: 'playing' }
   | { kind: 'restart'; restart: Restart }
   | { kind: 'result'; result: MatchResult }
+  | { kind: 'fullTime' }
 
 export interface MatchState {
   phase: Phase
@@ -18,25 +19,29 @@ export interface MatchState {
   goals: number
   away: number
   saves: number
+  /** Whole seconds left in the match. Shooting practice has no clock. */
+  clock: number
   /** Whole seconds left to take the restart. */
   seconds: number
   power: number
   aim: number
 }
 
+const MATCH_LENGTH = 180
 const RESTART_LIMIT = 4
 const AWAY_RESTART_DELAY = 1.25
 const CELEBRATION = 1.65
 
 const store = createStore<MatchState>(() => ({
   phase: { kind: 'playing' }, size: 5, number: 10,
-  goals: 0, away: 0, saves: 0, seconds: RESTART_LIMIT, power: 0, aim: 0,
+  goals: 0, away: 0, saves: 0, clock: MATCH_LENGTH, seconds: RESTART_LIMIT, power: 0, aim: 0,
 }))
 
 /** Read-only outside this file. Change the match through the commands below. */
 export const match: Pick<typeof store, 'getState' | 'getInitialState' | 'subscribe'> = store
 
 let elapsed = 0
+let remaining = MATCH_LENGTH
 
 function enter(phase: Phase, changes: Partial<MatchState> = {}) {
   elapsed = 0
@@ -45,13 +50,25 @@ function enter(phase: Phase, changes: Partial<MatchState> = {}) {
 
 /** Start a new match, or shooting practice, from nil-nil. */
 export function setMode(size: number) {
-  if (size !== store.getState().size) enter({ kind: 'playing' }, { ...store.getInitialState(), size })
+  if (size !== store.getState().size) startMatch(size)
 }
 
-/** Leave any phase, keep the score and return the kickoff that follows. */
+function startMatch(size: number) {
+  remaining = MATCH_LENGTH
+  enter({ kind: 'playing' }, { ...store.getInitialState(), size })
+}
+
+/** Play is over until the next kickoff. */
+export function playStopped() {
+  const { kind } = store.getState().phase
+  return kind === 'result' || kind === 'fullTime'
+}
+
+/** Return the kickoff that follows the current phase. After full time this is a rematch; otherwise the score and clock stay. */
 export function resetPlay(): Restart {
-  const { phase } = store.getState()
-  enter({ kind: 'playing' }, { number: 10, power: 0, aim: 0 })
+  const { phase, size } = store.getState()
+  if (phase.kind === 'fullTime') startMatch(size)
+  else enter({ kind: 'playing' }, { number: 10, power: 0, aim: 0 })
   return kickoffAfter(phase.kind === 'result' ? phase.result : '')
 }
 
@@ -66,7 +83,7 @@ export function score(result: MatchResult) {
 
 /** Also replaces a restart that timed out. */
 export function beginRestart(restart: Restart) {
-  if (store.getState().phase.kind === 'result') return
+  if (playStopped()) return
   enter({ kind: 'restart', restart }, {
     power: 0, seconds: RESTART_LIMIT, ...(restart.kind === 'kickoff' && { number: 10 }),
   })
@@ -84,10 +101,15 @@ export function setShot(shot: Partial<Pick<MatchState, 'power' | 'aim'>>) {
   store.setState(shot)
 }
 
-/** Advance the timer of the current phase. */
+/** Advance the timer of the current phase. The match clock runs only while the ball is in play. */
 export function tick(dt: number) {
   elapsed += dt
-  const { phase, seconds } = store.getState()
+  const { phase, seconds, size, clock } = store.getState()
+  if (phase.kind === 'playing' && size) {
+    remaining -= dt
+    if (remaining <= 0) return enter({ kind: 'fullTime' }, { clock: 0, power: 0, aim: 0 })
+    if (Math.ceil(remaining) !== clock) store.setState({ clock: Math.ceil(remaining) })
+  }
   if (phase.kind !== 'restart' || phase.restart.kind === 'kickoff') return
   const left = Math.max(0, Math.ceil(RESTART_LIMIT - elapsed))
   if (left !== seconds) store.setState({ seconds: left })

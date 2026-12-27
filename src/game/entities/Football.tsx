@@ -2,7 +2,7 @@ import { keeperRestart, timeoutRestart, restartAngle, type Restart } from '../sy
 import type { Squad } from '../systems/Squad'
 import { getFieldBounds } from '../core/FieldBounds'
 import type { PitchConfig } from '../../shared/types/game'
-import { awayRestartReady, judgeBall, match, restartTimedOut, score, tick } from '../systems/Match'
+import { awayRestartReady, judgeBall, match, playStopped, restartTimedOut, score, tick } from '../systems/Match'
 import { useRef } from 'react'
 import { useFrame } from '@react-three/fiber'
 import { BallCollider, RigidBody, useAfterPhysicsStep, type RapierRigidBody } from '@react-three/rapier'
@@ -52,7 +52,7 @@ export function Football({ pitch, squad, spawn, radius = BALL_CONFIG.radius }: {
       body.current.setAngvel({ x: 0, y: 0, z: 0 }, true)
       gameRuntime.resetBall = false
     }
-    if (match.getState().phase.kind === 'result') return
+    if (playStopped()) return
     if (squad?.violation) pending.current=squad.violation
     if (squad && pending.current) {
       const r = pending.current
@@ -93,6 +93,8 @@ export function Football({ pitch, squad, spawn, radius = BALL_CONFIG.radius }: {
     if (!guarded && !squad?.holdingStep) lastTouch.current = touchBall(body.current, clock.elapsedTime, lastTouch.current, radius, Math.min(dt, 0.05), squad)
     if (squad && lastTouch.current !== before) squad.recordTouch(match.getState().number,body.current.translation(),bounds)
     squad?.update(body.current, bounds, Math.min(dt, 0.05))
+    tick(Math.min(dt, 0.05))
+    if (playStopped()) squad?.rest()
     const p = body.current.translation()
     gameRuntime.ballPosition.set(p.x, p.y, p.z)
     const v = body.current.linvel(), a = body.current.angvel()

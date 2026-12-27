@@ -35,9 +35,10 @@ export function ChibiPlayer({ spawn, pitch, squad }: { squad?: Squad; spawn: Vec
   useFrame((_, rawDelta) => {
     const dt = Math.min(rawDelta, 0.05), state = movement.current
     const sprinting = inputManager.isSprinting()
-    const { phase } = match.getState()
+    const { phase, goals, away } = match.getState()
     const result = phase.kind === 'result' ? phase.result : null
     const restart = phase.kind === 'restart' ? phase.restart : null
+    const fullTime = phase.kind === 'fullTime'
     const reset = inputManager.consume('KeyR') || initial.current
     initial.current = false
     const released = inputManager.consume('shoot')
@@ -93,8 +94,9 @@ export function ChibiPlayer({ spawn, pitch, squad }: { squad?: Squad; spawn: Vec
       state.velocity = { x: 0, z: 0 }
       state.facing = Math.PI / 2
       body.current?.setTranslation({ ...spawn, y: BODY_CENTER_Y }, true)
-    } else if (result) {
-      animation.current = result === 'goal' ? 'celebrate' : 'idle'
+    } else if (result || fullTime) {
+      animation.current = result === 'goal' || (fullTime && goals > away) ? 'celebrate' : 'idle'
+      if (fullTime && arrow.current) arrow.current.visible = false
       return
     } else if (!action.current && (inputManager.isCharging() || released)) {
       if (!gameRuntime.charging) gameRuntime.shotPower = 0

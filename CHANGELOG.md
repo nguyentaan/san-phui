@@ -1,5 +1,12 @@
 # SÂN PHỦI · Version history
 
+## v0.9.0 · Match clock, full time and rematch
+
+- Matches from 1v1 to 5v5 last 3 minutes. The clock runs only while the ball is in play and stops for restarts and goal celebrations.
+- At full time, play stops and the HUD shows the final score and the winner, or a draw. Press R or the rematch button to start again from 0–0.
+- During a match, R still restarts play from the centre and keeps the score and the clock.
+- Shooting practice has no clock.
+
 ## v0.8.1 · Separate match rules
 
 - Match state, the score and restarts now live in `src/game/systems/Match.ts`, which replaces `Duel.ts`. Gameplay is unchanged.
