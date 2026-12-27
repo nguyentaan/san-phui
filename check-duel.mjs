@@ -598,3 +598,29 @@ const {clearance}=await import('./src/game/systems/Squad.ts')
   setDifficulty('normal')
 }
 console.log('Difficulty checks passed')
+
+// Switching: control moves to the nearest teammate, and the old player stays where they were.
+for(const size of [1,5]){
+  setMode(0)
+  setMode(size)
+  const squad=new Squad(size)
+  g.playerPosition.set(-3,0,1)
+  const nine=squad.players.find(p=>p.side>0 && p.number===9)
+  const spot=nine && {x:nine.x,z:nine.z}
+  squad.switchPlayer({x:-3,z:6})
+  const next=squad.takeHandoff()
+  if(size===1){
+    assert.equal(next,null)
+    assert.equal(match.getState().number,10)
+    continue
+  }
+  assert.equal(match.getState().number,9)
+  assert.deepEqual({x:next.x,z:next.z},spot)
+  assert.equal(nine.number,10)
+  assert.deepEqual({x:nine.x,z:nine.z},{x:-3,z:1})
+  g.playerPosition.set(next.x,0,next.z)
+  squad.switchPlayer({x:-9,z:0})
+  assert.equal(match.getState().number,4)
+  assert.deepEqual(squad.players.filter(p=>p.side>0).map(p=>p.number).sort(),[10,7,9])
+}
+console.log('Player switching checks passed')

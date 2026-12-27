@@ -14,6 +14,7 @@ const CONTROL_HINTS = [
   { key: 'SPACE', action: 'Sút · Giữ tăng lực' },
   { key: 'E', action: 'Chuyền' },
   { key: 'Q', action: 'Xoạc' },
+  { key: 'X', action: 'Đổi người' },
   { key: 'R', action: 'Đá lại' },
   { key: 'W A S D', action: 'Di chuyển' },
   { key: 'SHIFT', action: 'Chạy nhanh' },
