@@ -1,5 +1,12 @@
 # SÂN PHỦI · Version history
 
+## v0.15.0 · Smarter blue team
+
+- On Vừa, blue now dribbles around red players and passes through open gaps, as it already did on Khó.
+- On Vừa and Khó, a blue defender under pressure clears the ball up the wing instead of losing it in front of goal.
+- At every level, a spare blue player stands between the ball and the goal when red attacks.
+- In simulated 5v5 matches on Vừa, a simple scripted player now wins by about 6 goals instead of 15.
+
 ## v0.14.1 · Match fixes
 
 - A ball wedged on top of players now bounces clear. Before, nobody could reach it and the match stood still while the clock ran.

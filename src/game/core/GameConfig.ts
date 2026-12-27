@@ -47,7 +47,7 @@ export const DIFFICULTY_CONFIG: Record<Difficulty, {
   keeper: number
 }> = {
   easy: { chase: 4.2, support: 3.2, steal: 0.5, shotRange: 6.5, shotSpeed: 14, shotError: 1.3, carry: 4.4, findsSpace: false, keeper: 0.75 },
-  normal: { chase: 5.15, support: 3.65, steal: 0.65, shotRange: 8, shotSpeed: 17, shotError: 0, carry: 4.4, findsSpace: false, keeper: 1 },
+  normal: { chase: 5.15, support: 3.65, steal: 0.65, shotRange: 8, shotSpeed: 17, shotError: 0, carry: 5.2, findsSpace: true, keeper: 1 },
   hard: { chase: 7, support: 4.8, steal: 0.9, shotRange: 10, shotSpeed: 20, shotError: 0, carry: 6.2, findsSpace: true, keeper: 1.25 },
 }
 
