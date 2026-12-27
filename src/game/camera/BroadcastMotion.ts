@@ -22,7 +22,7 @@ export class BroadcastMotion {
     const { ballPosition: ball, playerPosition: player, keeperPosition: keeper, ballVelocity: velocity } = state
     const speed = Math.hypot(velocity.x, velocity.z)
     const attackerGap = Math.hypot(player.x - ball.x, player.z - ball.z)
-    const keeperGap = Math.hypot(keeper.x - ball.x, keeper.z - ball.z)
+    const keeperGap = Math.min(state.defenderGap, Math.hypot(keeper.x - ball.x, keeper.z - ball.z))
 
     // Trigger on actual foot contact. Ignore missed kicks and short passes.
     if (state.strikeId !== this.strike) {

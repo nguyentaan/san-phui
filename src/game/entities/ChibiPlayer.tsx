@@ -1,4 +1,7 @@
-import { shotAngle } from '../systems/BallControlSystem'
+import type { Squad } from '../systems/Squad'
+import { kickoffAfter, restartAngle } from '../systems/Restarts'
+import { useStore } from 'zustand'
+import { assistedShot } from '../systems/BallControlSystem'
 import { duel } from '../systems/Duel'
 import { useRef } from 'react'
 import { useFrame } from '@react-three/fiber'
@@ -19,27 +22,71 @@ const HALF_HEIGHT = Math.max(0.01, (PLAYER_CONFIG.height - PLAYER_CONFIG.radius 
 const bindings = { KeyE: 'pass', KeyQ: 'tackle', KeyF: 'fall', KeyC: 'celebrate' } as const
 
 /** Physics/controller wrapper. All appearance and joint animation live in PlayerModel. */
-export function ChibiPlayer({ spawn, pitch }: { spawn: Vec2; pitch: PitchConfig }) {
+export function ChibiPlayer({ spawn, pitch, squad }: { squad?: Squad; spawn: Vec2; pitch: PitchConfig }) {
+  const number = useStore(duel, state=>state.number)
   const body = useRef<RapierRigidBody>(null)
   const visual = useRef<THREE.Group>(null)
   const arrow = useRef<THREE.Group>(null)
   const animation = useRef<PlayerAnimationState['current']>('idle')
   const action = useRef<{ name: keyof typeof ACTION_DURATION; time: number } | null>(null)
   const movement = useRef<MovementState>({ position: { ...spawn }, velocity: { x: 0, z: 0 }, facing: Math.PI / 2 })
+  const initial = useRef(true)
   const delay = useRef(0)
   const bounds = getFieldBounds(pitch)
   useFrame((_, rawDelta) => {
     const dt = Math.min(rawDelta, 0.05), state = movement.current
     const sprinting = inputManager.isSprinting()
     const result = duel.getState().result
-    const reset = inputManager.consume('KeyR')
+    const reset = inputManager.consume('KeyR') || initial.current
+    initial.current = false
     const released = inputManager.consume('shoot')
     const direction = inputManager.getMoveDirection()
+    const restart = duel.getState().restart
+    if (squad?.handoff && !reset) {
+      const next = squad.takeHandoff()!
+      state.position = {x:next.x,z:next.z}
+      state.facing = next.facing
+      state.velocity = {x:0,z:0}
+      action.current = null
+      gameRuntime.charging = false
+      gameRuntime.ballActionConsumed = false
+      gameRuntime.playerPosition.set(next.x,BODY_CENTER_Y,next.z)
+      gameRuntime.playerVelocity.set(0,0,0)
+      body.current?.setTranslation({x:next.x,y:BODY_CENTER_Y,z:next.z},true)
+      duel.setState({power:0})
+    }
+    if (restart && squad && !reset) {
+      const red = restart.team === 1
+      const facing = restartAngle(restart,direction)
+      const pass = inputManager.consume('KeyE')
+      for (const key of ['KeyC','KeyF','KeyQ']) inputManager.consume(key)
+      action.current = null
+      gameRuntime.action = null
+      gameRuntime.charging = false
+      gameRuntime.playerVelocity.set(0,0,0)
+      state.velocity = {x:0,z:0}
+      if (red) {
+        if (!squad.hasKeepers || (restart.kind !== 'keeper' && restart.kind !== 'clearance')) state.facing = facing
+        gameRuntime.shotAngle = facing
+        if (released || pass) gameRuntime.action = pass ? 'pass' : 'kick'
+      }
+      if (visual.current) visual.current.rotation.y = state.facing
+      if (arrow.current) {
+        arrow.current.visible = red && (!squad.hasKeepers || (restart.kind !== 'keeper' && restart.kind !== 'clearance'))
+        arrow.current.position.x = restart.kind === 'kickoff' ? -state.position.x : 0
+        arrow.current.position.z = restart.kind === 'kickoff' ? -state.position.z : 0
+        arrow.current.rotation.y = facing
+      }
+      animation.current = gameRuntime.action ?? 'idle'
+      body.current?.setNextKinematicTranslation({...state.position,y:BODY_CENTER_Y})
+      return
+    }
     if (result) delay.current += dt
     if (reset || delay.current >= 1.65) {
       delay.current = 0
       inputManager.resetAim()
       action.current = null
+      gameRuntime.kickoffTeam = kickoffAfter(result).team
       gameRuntime.resetBall = true
       gameRuntime.charging = false
       gameRuntime.shotPower = 0
@@ -64,7 +111,7 @@ export function ChibiPlayer({ spawn, pitch }: { spawn: Vec2; pitch: PitchConfig 
       if (gameRuntime.charging) duel.setState({ power: 0 })
       gameRuntime.charging = false
     }
-    if (!reset && !result) {
+    if (!reset && !result && !squad?.holdingStep) {
       const { x, z } = state.position
       updateMovement(state, direction, sprinting, dt, bounds.halfLength, bounds.halfWidth, gameRuntime.controllingBall)
       if (dt > 0) gameRuntime.playerVelocity.set((state.position.x - x) / dt, 0, (state.position.z - z) / dt)
@@ -73,9 +120,10 @@ export function ChibiPlayer({ spawn, pitch }: { spawn: Vec2; pitch: PitchConfig 
     // Snapshot direction at release. Movement during follow-through cannot steer a shot.
     if (action.current?.name !== 'kick' || action.current.time === 0) {
       const facing = direction.x || direction.z ? Math.atan2(direction.x, direction.z) : state.facing
-      gameRuntime.shotAngle = shotAngle(facing, inputManager.shotDirection())
+      gameRuntime.shotAngle = assistedShot(facing, inputManager.shotDirection(), gameRuntime.ballPosition, bounds.halfLength, pitch.goalWidth)
     }
     if (arrow.current) {
+      arrow.current.position.x = arrow.current.position.z = 0
       arrow.current.rotation.y = gameRuntime.shotAngle
       arrow.current.visible = gameRuntime.controllingBall && !result
     }
@@ -92,7 +140,7 @@ export function ChibiPlayer({ spawn, pitch }: { spawn: Vec2; pitch: PitchConfig 
       if (action.current.time >= ACTION_DURATION[action.current.name]) action.current = null
     }
     const speed = Math.hypot(state.velocity.x, state.velocity.z)
-    animation.current = action.current?.name ?? (speed < 0.15 ? 'idle' : speed < 3 ? 'walk' : sprinting ? 'sprint' : 'run')
+    animation.current = (squad?.holdingStep && squad.untouched?.team === 1 ? gameRuntime.strikeKind : null) ?? action.current?.name ?? (speed < 0.15 ? 'idle' : speed < 3 ? 'walk' : sprinting ? 'sprint' : 'run')
     gameRuntime.action = action.current?.name as PlayerAnimation ?? null
     gameRuntime.actionTime = action.current?.time ?? 0
     gameRuntime.playerPosition.set(state.position.x, BODY_CENTER_Y, state.position.z)
@@ -110,7 +158,7 @@ export function ChibiPlayer({ spawn, pitch }: { spawn: Vec2; pitch: PitchConfig 
     </group>
     <group ref={visual}>
       <group position={[0, -BODY_CENTER_Y, 0]}>
-        <PlayerModel team="home" number={10} scale={PLAYER_ASSET_CONFIG.scale} animation={animation} />
+        <PlayerModel team="home" number={number} scale={PLAYER_ASSET_CONFIG.scale} animation={animation} />
       </group>
       <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, -BODY_CENTER_Y + 0.02, 0]}>
         <ringGeometry args={[0.46, 0.55, 32]} />

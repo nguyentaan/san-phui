@@ -18,8 +18,8 @@ export function createKeeper() {
   }))
   const center = new Vector3()
   function pose(m: KeeperMotion, x: number) {
-    root.position.set(x, m.y * scale, m.z)
-    root.rotation.set(m.roll, -Math.PI / 2, 0, 'XYZ')
+    root.position.set(x, m.y * scale, Math.sign(x) * m.z)
+    root.rotation.set(m.roll * Math.sign(x), -Math.sign(x) * Math.PI / 2, 0, 'XYZ')
     const reach = m.reach
     const overhead = Math.max(m.high, Math.abs(m.roll) / 1.5)
     spine.rotation.x = 0.19 - reach * 0.16

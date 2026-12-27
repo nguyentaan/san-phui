@@ -166,3 +166,127 @@ for(const fps of [20,30,60,120]){
   assert.ok(Math.abs(motion.zoom-camera.passZoom)<0.005)
   console.log('Camera passed at',fps,'FPS')
 }
+
+const {Squad}=await import('./src/game/systems/Squad.ts')
+const {duel,finish}=await import('./src/game/systems/Duel.ts')
+const bounds=getFieldBounds(p)
+for(let size=1;size<=5;size++){
+  const squad=new Squad(size)
+  const keepers=Number(size>=2)
+  const red=squad.players.filter(bot=>bot.side===1)
+  const blue=squad.players.filter(bot=>bot.side===-1)
+  assert.equal(red.length+keepers+1,size)
+  assert.equal(blue.length+keepers,size)
+  const spawn=squad.players.map(bot=>[bot.x,bot.z])
+  const world=new R.World({x:0,y:-9.81,z:0})
+  const ball=world.createRigidBody(R.RigidBodyDesc.dynamic().setTranslation(-2.75,b.radius,0))
+  world.createCollider(R.ColliderDesc.ball(b.radius).setMass(b.mass),ball)
+  Object.assign(g,{action:'pass',actionTime:0.2,controllingBall:true,ballActionConsumed:false,playerFacing:Math.PI/2,strikeKind:null})
+  g.playerPosition.set(-3.5,0,0)
+  g.playerVelocity.set(0,0,0)
+  touchBall(ball,0,-1,b.radius,0,squad)
+  if(red.length) {
+    const v=ball.linvel()
+    assert.ok(red.some(bot=>Math.abs((bot.x+2.75)*v.z-bot.z*v.x)<0.001))
+  }
+  squad.update(ball,bounds,1/60)
+  assert.ok(squad.active)
+  squad.reset()
+  assert.deepEqual(squad.players.map(bot=>[bot.x,bot.z]),spawn)
+  const striker=blue[0]
+  striker.x=-8
+  striker.z=0
+  ball.setTranslation({x:-8.65,y:b.radius,z:0},true)
+  ball.setLinvel({x:0,y:0,z:0},true)
+  squad.update(ball,bounds,1/60)
+  assert.ok(ball.linvel().x<0)
+  assert.equal(g.strikeKind,'kick')
+  world.free()
+  console.log('Squad passed',size)
+}
+for(const side of [-1,1]){
+  const start={x:side*(line-0.2),y:b.radius,z:0}
+  const end={...start,x:side*(line+0.4)}
+  assert.ok(crossesGoal(start,end,p,b.radius,side))
+  assert.ok(!crossesGoal(start,end,p,b.radius,-side))
+  duel.setState(duel.getInitialState())
+  const result=side===1?'goal':'away'
+  finish(result)
+  finish(result)
+  assert.equal(duel.getState().away,Number(side<0))
+  assert.equal(duel.getState().goals,Number(side>0))
+}
+console.log('Both goal lines passed')
+
+const {boundaryRestart,timeoutRestart,canScoreDirect}=await import('./src/game/systems/Restarts.ts')
+const {assistedShot}=await import('./src/game/systems/BallControlSystem.ts')
+for(const side of [-1,1]){
+  const from={x:2,z:side*bounds.halfWidth}
+  assert.equal(boundaryRestart(from,{x:2,z:from.z+side*0.1},bounds,b.radius,1),null)
+  const r=boundaryRestart(from,{x:2,z:from.z+side*0.4},bounds,b.radius,-1)
+  assert.deepEqual(r,{...from,kind:'line',team:1})
+  assert.equal(timeoutRestart(r,bounds).team,-1)
+  assert.equal(canScoreDirect(r,1),false)
+  const end={x:side*(line+0.5),z:5}
+  const corner=boundaryRestart({x:0,z:5},end,bounds,b.radius,-side)
+  assert.equal(corner.kind,'corner')
+  assert.equal(canScoreDirect(corner,side),true)
+  assert.equal(timeoutRestart(corner,bounds).kind,'indirect')
+  assert.equal(boundaryRestart({x:0,z:5},end,bounds,b.radius,side).kind,'clearance')
+}
+const team=new Squad(5)
+team.reset()
+const testWorld=new R.World({x:0,y:0,z:0})
+const testBall=testWorld.createRigidBody(R.RigidBodyDesc.dynamic())
+const kickIn={kind:'line',team:1,x:1,z:bounds.halfWidth}
+team.startRestart(kickIn)
+for(const p of team.players.filter(p=>p.side<0)) assert.ok(Math.hypot(p.x-1,p.z-kickIn.z)>=5)
+team.resume(testBall,kickIn,Math.PI,false)
+team.recordTouch(duel.getState().number,{x:0,z:4},bounds)
+assert.equal(team.violation.kind,'indirect')
+team.reset()
+const mate=team.players.find(p=>p.side>0 && p.number===7)
+testBall.setTranslation({x:mate.x+0.65,y:b.radius,z:mate.z},true)
+testBall.setLinvel({x:0,y:0,z:0},true)
+g.playerPosition.set(-3.5,0,0)
+g.controllingBall=false
+g.strikeKind='pass'
+team.update(testBall,bounds,1/60)
+assert.equal(duel.getState().number,7)
+assert.equal(mate.number,10)
+assert.ok(team.takeHandoff())
+testWorld.free()
+const spot={x:0,z:4}
+assert.equal(assistedShot(-Math.PI/2,0,spot,line,p.goalWidth),-Math.PI/2)
+assert.equal(assistedShot(0,0,spot,line,p.goalWidth),0)
+assert.ok(assistedShot(Math.PI/2,0,spot,line,p.goalWidth)>Math.PI/2)
+console.log('Restart, handoff and assist checks passed')
+
+const {kickoffAfter,restartAngle}=await import('./src/game/systems/Restarts.ts')
+for(const size of [1,2,3,4,5]) for(const result of ['', 'goal', 'away']){
+  const squad=new Squad(size)
+  const kickoff=kickoffAfter(result)
+  assert.equal(kickoff.team,result==='goal'?-1:1)
+  assert.equal(kickoff.x,0)
+  assert.equal(kickoff.z,0)
+  squad.startRestart(kickoff)
+  const human=squad.takeHandoff()
+  for(const player of [...squad.players,{...human,side:1}]){
+    assert.ok(player.x*player.side<0)
+    if(player.side!==kickoff.team) assert.ok(Math.hypot(player.x,player.z)>=3)
+  }
+  const facing=restartAngle(kickoff,{x:0,z:0})
+  assert.ok(Math.sin(facing)*kickoff.team<0)
+  assert.ok(Math.sin(restartAngle(kickoff,{x:kickoff.team,z:0}))*kickoff.team>0)
+  assert.ok(canScoreDirect(kickoff,kickoff.team))
+  const world=new R.World({x:0,y:-9.81,z:0})
+  const ball=world.createRigidBody(R.RigidBodyDesc.dynamic())
+  world.createCollider(R.ColliderDesc.ball(b.radius),ball)
+  squad.resume(ball,kickoff,facing,false)
+  assert.ok(ball.linvel().x*kickoff.team<0)
+  if(size>=3) assert.ok(ball.linvel().z < -3)
+  squad.recordTouch(10*kickoff.team,{x:1,z:0},bounds)
+  assert.equal(squad.violation.kind,'indirect')
+  world.free()
+}
+console.log('15 kickoff cases passed')

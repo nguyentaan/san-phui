@@ -1,17 +1,19 @@
+import type { Restart } from './Restarts'
 import { createStore } from 'zustand/vanilla'
 import type { PitchConfig } from '../../shared/types/game'
 import { getFieldBounds } from '../core/FieldBounds'
 
 export const duel = createStore(() => ({
-  goals: 0, saves: 0, result: '' as '' | 'goal' | 'save',
+  seconds: 4, restart: null as Restart | null, number: 10,
+  size: 5, away: 0, goals: 0, saves: 0, result: '' as '' | 'goal' | 'save' | 'away',
   power: 0, aim: 0,
 }))
 
-export function finish(result: 'goal' | 'save') {
+export function finish(result: 'goal' | 'save' | 'away') {
   const state = duel.getState()
   if (state.result) return
   duel.setState({
-    result, goals: state.goals + Number(result === 'goal'),
+    result, away: state.away + Number(result === 'away'), goals: state.goals + Number(result === 'goal'),
     saves: state.saves + Number(result === 'save'), power: 0, aim: 0,
   })
 }
@@ -19,10 +21,10 @@ export function finish(result: 'goal' | 'save') {
 type Point = { x: number; y: number; z: number }
 
 // Check the trailing edge at the instant the whole ball clears the line.
-export function crossesGoal(prev: Point, next: Point, pitch: PitchConfig, radius: number) {
+export function crossesGoal(prev: Point, next: Point, pitch: PitchConfig, radius: number, side = 1) {
   const line = getFieldBounds(pitch).halfLength + radius
-  if (prev.x >= line || next.x < line) return false
-  const t = (line - prev.x) / (next.x - prev.x)
+  if (side * prev.x >= line || side * next.x < line) return false
+  const t = (side * line - prev.x) / (next.x - prev.x)
   return Math.abs(prev.z + (next.z - prev.z) * t) + radius < pitch.goalWidth / 2 &&
     prev.y + (next.y - prev.y) * t + radius < pitch.goalHeight
 }

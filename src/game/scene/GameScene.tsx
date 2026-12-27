@@ -1,3 +1,8 @@
+import { useMemo } from 'react'
+import { useStore } from 'zustand'
+import { Squad } from '../systems/Squad'
+import { duel } from '../systems/Duel'
+import { FieldBot } from '../entities/FieldBot'
 import { Goalkeeper } from '../entities/Goalkeeper'
 import { Football } from '../entities/Football'
 import { CuboidCollider, Physics, RigidBody } from '@react-three/rapier'
@@ -10,6 +15,8 @@ import { Pitch } from './Pitch'
 
 /** Active match scene: only the selected map's content is mounted. */
 export function GameScene({ config }: { config: MapConfig }) {
+  const size = useStore(duel, state => state.size)
+  const squad = useMemo(() => size ? new Squad(size) : undefined, [size])
   const { halfLength, halfWidth } = getFieldBounds(config.pitch)
   // Must match Environment B40Fence footprint (visual fence sits at this boundary).
   const fenceHalfL = halfLength + 1.2
@@ -20,10 +27,13 @@ export function GameScene({ config }: { config: MapConfig }) {
       <SidelineCamera />
       <Environment config={config} />
       <Pitch config={config.pitch} />
-      <ChibiPlayer spawn={config.spawnPoints.player} pitch={config.pitch} />
-
-      <Football pitch={config.pitch} spawn={[config.spawnPoints.player.x + 0.75, config.spawnPoints.player.z]} />
-      <Goalkeeper x={halfLength - 1} width={config.pitch.goalWidth} />
+      <group key={size}>
+        <ChibiPlayer squad={squad} spawn={config.spawnPoints.player} pitch={config.pitch} />
+        <Football squad={squad} pitch={config.pitch} spawn={[config.spawnPoints.player.x + 0.75, config.spawnPoints.player.z]} />
+        {squad?.players.map(p => <FieldBot key={p.side * p.original} player={p} />)}
+        {size !== 1 && <Goalkeeper x={halfLength - 1} width={config.pitch.goalWidth} />}
+        {size >= 2 && <Goalkeeper x={1 - halfLength} width={config.pitch.goalWidth} />}
+      </group>
       <RigidBody type="fixed" colliders={false} name="pitch-bounds">
         <CuboidCollider args={[fenceHalfL + 1, 0.1, fenceHalfW + 1]} position={[0, -0.1, 0]} />
         <CuboidCollider args={[fenceHalfL, 1.5, 0.12]} position={[0, 1.5, -fenceHalfW]} />

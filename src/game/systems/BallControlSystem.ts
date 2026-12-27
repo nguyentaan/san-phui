@@ -1,3 +1,4 @@
+import type { Squad } from './Squad'
 import type { RapierRigidBody } from '@react-three/rapier'
 import { gameRuntime } from '../core/GameRuntime'
 import { BALL_CONFIG } from '../core/AssetConfig'
@@ -7,8 +8,22 @@ export function shotAngle(facing: number, trim: number) {
   return facing - trim * Math.PI / 30
 }
 
+/** Blend towards the goal mouth only within a narrow forward cone. */
+export function assistedShot(facing: number, trim: number, ball: {x:number;z:number}, line: number, width: number) {
+  const raw = shotAngle(facing,trim)
+  const dx = line-ball.x
+  if (dx<=0 || Math.sin(facing)<=0) return raw
+  const center = Math.atan2(dx,-ball.z)
+  const error = Math.abs(Math.atan2(Math.sin(facing-center),Math.cos(facing-center)))
+  const blend = Math.max(0,Math.min(1,(Math.PI/9-error)/(Math.PI/15)))
+  const margin = width/2-0.38
+  const target = trim ? trim*margin : Math.max(-margin,Math.min(margin,ball.z+dx/Math.tan(facing)))
+  const delta = Math.atan2(dx,target-ball.z)-raw
+  return raw + Math.atan2(Math.sin(delta),Math.cos(delta))*blend*0.8
+}
+
 /** Discrete velocity-change impulses. No parenting, teleporting or per-frame ball pinning. */
-export function touchBall(body: RapierRigidBody, time: number, previousTouch: number, radius: number, dt = 0): number {
+export function touchBall(body: RapierRigidBody, time: number, previousTouch: number, radius: number, dt = 0, squad?: Squad): number {
   const ball = body.translation()
   const player = gameRuntime.playerPosition
   // The kinematic target is one render step ahead of the simulated ball.
@@ -31,7 +46,7 @@ export function touchBall(body: RapierRigidBody, time: number, previousTouch: nu
     const shooting = action === 'kick'
     const power = gameRuntime.shotPower
     const speed = shooting ? BALL_CONFIG.kickSpeed * (0.92 + power * 0.58) : BALL_CONFIG.passSpeed
-    const angle = shooting ? gameRuntime.shotAngle : gameRuntime.playerFacing
+    const angle = shooting ? gameRuntime.shotAngle : (squad?.passTarget(ball, gameRuntime.playerFacing) ?? gameRuntime.playerFacing)
     const lift = shooting ? 1.2 + 4 * power : 0.25
     body.applyImpulse({
       x: (Math.sin(angle) * speed - velocity.x) * BALL_CONFIG.mass,

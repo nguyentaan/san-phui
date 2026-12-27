@@ -1,0 +1,63 @@
+import type { Vec2 } from '../../shared/types/game'
+import type { FieldBounds } from '../core/FieldBounds'
+
+export type Restart = Vec2 & { team: number; kind: 'kickoff' | 'line' | 'corner' | 'clearance' | 'keeper' | 'indirect' }
+
+// Test the whole ball and use the first crossed edge near a corner.
+export function boundaryRestart(a: Vec2, b: Vec2, field: FieldBounds, radius: number, last: number): Restart | null {
+  const { halfLength: l, halfWidth: w } = field
+  const sx = Math.sign(b.x), sz = Math.sign(b.z)
+  const tx = Math.abs(b.x) >= l + radius && sx*(b.x-a.x)>0 ? (sx*(l+radius)-a.x)/(b.x-a.x) : Infinity
+  const tz = Math.abs(b.z) >= w + radius && sz*(b.z-a.z)>0 ? (sz*(w+radius)-a.z)/(b.z-a.z) : Infinity
+  if (Math.min(tx,tz) > 1 || Math.min(tx,tz) < 0) return null
+  if (tz <= tx) return { kind:'line', team:-last, x:Math.max(-l,Math.min(l,a.x+(b.x-a.x)*tz)), z:sz*w }
+  if (last === -sx) return { kind:'corner', team:sx, x:sx*l, z:(sz || 1)*w }
+  return { kind:'clearance', team:-sx, x:sx*(l-1.9), z:0 }
+}
+
+export function kickoffAfter(result: string): Restart {
+  return { kind: 'kickoff', team: result === 'goal' ? -1 : 1, x: 0, z: 0 }
+}
+
+export function restartAngle(r: Restart, direction: Vec2) {
+  let x = direction.x, z = direction.z
+  // House rule: open backwards by default, with free directional input.
+  if (r.kind === 'kickoff') return x || z ? Math.atan2(x,z) : Math.atan2(-r.team,-0.45)
+  if ((r.kind==='line'||r.kind==='indirect') && (x||z)) return Math.atan2(x,z)
+  if (r.kind === 'line' || r.kind === 'corner') {
+    z = -Math.sign(r.z)*Math.max(0.32,Math.abs(z))
+    if (r.kind === 'corner') x = -Math.sign(r.x)*Math.max(0.32,Math.abs(x))
+  } else x = r.team*Math.max(0.4,Math.abs(x))
+  return Math.atan2(x,z)
+}
+
+export function indirect(at: Vec2, team: number, field: FieldBounds): Restart {
+  const x = Math.max(-field.halfLength, Math.min(field.halfLength,at.x))
+  const z = Math.max(-field.halfWidth, Math.min(field.halfWidth,at.z))
+  // Project onto the six-metre arc around the nearest post.
+  const side = Math.sign(x)
+  const dx = field.halfLength - Math.abs(x)
+  const dz = Math.max(0,Math.abs(z)-1.5)
+  const d = Math.hypot(dx,dz)
+  if (d>=6) return {x,z,team,kind:'indirect'}
+  return {kind:'indirect', team, x:side*(field.halfLength-(d?6*dx/d:6)),
+    z:dz ? Math.sign(z)*(1.5+6*dz/d) : z}
+}
+
+export function timeoutRestart(r: Restart,field: FieldBounds): Restart {
+  if (r.kind==='line') return {...r,team:-r.team}
+  if (r.kind==='corner') return {...r,team:-r.team,kind:'indirect'}
+  return indirect(r,-r.team,field)
+}
+
+export function inArea(p:Vec2,defending:number,field:FieldBounds) {
+  return Math.hypot(field.halfLength+defending*p.x, Math.max(0,Math.abs(p.z)-1.5)) < 6
+}
+
+export function keeperRestart(r:Restart) {
+  return r.kind==='keeper'||(r.kind==='clearance')
+}
+
+export function canScoreDirect(restart: Restart | null | undefined, goal: number) {
+  return !restart || ((restart.kind==='corner' || restart.kind==='kickoff') && restart.team===goal)
+}
