@@ -14,3 +14,7 @@ export function normalize2D(x: number, z: number): Vec2 {
   if (length < 1e-5) return { x: 0, z: 0 }
   return { x: x / length, z: z / length }
 }
+
+export function distance(a: Vec2, b: Vec2): number {
+  return Math.hypot(a.x - b.x, a.z - b.z)
+}

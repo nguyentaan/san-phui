@@ -14,8 +14,9 @@ import { PLAYER_CONFIG, TACKLE_CONFIG } from '../core/GameConfig'
 import { PLAYER_ASSET_CONFIG } from '../core/AssetConfig'
 import { getFieldBounds } from '../core/FieldBounds'
 import { updateMovement, updateTackle, type MovementState } from '../systems/MovementSystem'
-import { PlayerModel, type PlayerAnimationState } from './player/PlayerModel'
-import { ACTION_DURATION, type PlayerAnimation } from './player/PlayerAnimations'
+import type { PlayerAnimation, PlayerAnimationState } from '../../shared/types/animation'
+import { PlayerModel } from './player/PlayerModel'
+import { ACTION_DURATION } from './player/PlayerAnimations'
 
 const BODY_CENTER_Y = PLAYER_CONFIG.height / 2
 const HALF_HEIGHT = Math.max(0.01, (PLAYER_CONFIG.height - PLAYER_CONFIG.radius * 2) / 2)

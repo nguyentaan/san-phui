@@ -1,6 +1,6 @@
 import * as THREE from 'three'
+import type { PlayerAnimation } from '../../../shared/types/animation'
 
-export type PlayerAnimation = 'idle' | 'walk' | 'run' | 'sprint' | 'kick' | 'pass' | 'tackle' | 'fall' | 'celebrate'
 export const ACTION_DURATION = { kick: 0.65, pass: 0.5, tackle: 0.85, fall: 1.3, celebrate: 1.8 } as const
 const joints = ['Hips', 'Spine', 'Head', 'LeftArm', 'RightArm', 'LeftForearm', 'RightForearm', 'LeftThigh', 'RightThigh', 'LeftShin', 'RightShin'] as const
 type Joint = typeof joints[number]

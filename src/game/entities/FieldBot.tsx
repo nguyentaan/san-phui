@@ -4,7 +4,7 @@ import { useRef } from 'react'
 import { useFrame } from '@react-three/fiber'
 import { RigidBody, CapsuleCollider, type RapierRigidBody } from '@react-three/rapier'
 import type { Group } from 'three'
-import type { Outfielder } from '../systems/Squad'
+import type { Outfielder } from '../systems/Outfielder'
 import { PlayerModel } from './player/PlayerModel'
 import { PLAYER_ASSET_CONFIG } from '../core/AssetConfig'
 
