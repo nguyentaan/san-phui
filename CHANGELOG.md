@@ -1,5 +1,15 @@
 # SÂN PHỦI · Version history
 
+## v0.14.1 · Match fixes
+
+- A ball wedged on top of players now bounces clear. Before, nobody could reach it and the match stood still while the clock ran.
+- In 2v2, a restart is a short tap and the taker may play on, as in 1v1. Before, every restart gave the ball away.
+- Bots no longer foul themselves by touching their own restart twice.
+- Pressing X repeatedly no longer stops blue from playing.
+- The controlled player keeps its running animation after a switch.
+- A kickoff that brushes its own taker is no longer a foul, and hiding the browser tab no longer uses up the 4-second limit.
+- Space can press a focused button.
+
 ## v0.14.0 · Pause and how to play
 
 - Press P or Escape, or use the button in the bottom right corner, to pause. The match resumes exactly where it stopped.

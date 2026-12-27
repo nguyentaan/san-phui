@@ -289,8 +289,8 @@ for(const size of [1,2,3,4,5]) for(const result of ['', 'goal', 'away']){
   assert.ok(ball.linvel().x*kickoff.team<0)
   if(size>=3) assert.ok(ball.linvel().z < -3)
   squad.recordTouch(10*kickoff.team,{x:1,z:0},bounds)
-  // Alone in 1v1, the taker may play the ball again.
-  assert.equal(squad.violation?.kind,size===1?undefined:'indirect')
+  // Alone in 1v1 and 2v2, the taker may play the ball again.
+  assert.equal(squad.violation?.kind,size<=2?undefined:'indirect')
   world.free()
 }
 console.log('15 kickoff cases passed')
@@ -645,3 +645,77 @@ console.log('Player switching checks passed')
   assert.equal(match.getState().paused,false)
 }
 console.log('Pause checks passed')
+
+// Restarts lead somewhere: with an idle human, blue keeps its own kick-ins and corners at every size.
+function idleRestart(size,restart,seconds){
+  setMode(0)
+  setMode(size)
+  const squad=new Squad(size)
+  const world=new R.World({x:0,y:-9.81,z:0})
+  world.createCollider(R.ColliderDesc.cuboid(30,0.1,20).setTranslation(0,-0.1,0))
+  const ball=world.createRigidBody(R.RigidBodyDesc.dynamic().setTranslation(restart.x,b.radius,restart.z).setLinearDamping(b.linearDamping).setAngularDamping(b.angularDamping))
+  world.createCollider(R.ColliderDesc.ball(b.radius).setMass(b.mass).setFriction(b.friction).setRestitution(b.restitution),ball)
+  g.playerPosition.set(-12,0,8)
+  g.controllingBall=false
+  squad.startRestart(restart)
+  squad.takeHandoff()
+  g.playerPosition.set(-12,0,8)
+  squad.resume(ball,restart,squad.awayRestartAngle(restart),false)
+  let touches=0, foul=null
+  const touch=squad.recordTouch.bind(squad)
+  squad.recordTouch=(...args)=>{touches++;touch(...args)}
+  for(let t=0;t<seconds && !foul;t+=1/60){
+    world.step()
+    squad.update(ball,bounds,1/60)
+    foul=squad.violation
+  }
+  world.free()
+  return {touches,foul}
+}
+for(const size of [1,2,3,4,5]) for(const side of [-1,1]) for(const restart of [
+    {kind:'line',team:-1,x:3,z:side*bounds.halfWidth},{kind:'corner',team:-1,x:-bounds.halfLength,z:side*bounds.halfWidth}]){
+  const {touches,foul}=idleRestart(size,restart,2.5)
+  assert.equal(foul,null,`Blue fouled itself from a ${restart.kind} in ${size}v${size}`)
+  assert.ok(touches>0,`Nobody reached the ${restart.kind} in ${size}v${size}`)
+}
+// Pressing X in the same frame must not stop blue from playing the ball at its feet.
+for(const tapped of [false,true]){
+  setMode(0)
+  setMode(5)
+  const squad=new Squad(5)
+  const world=new R.World({x:0,y:0,z:0})
+  const ball=world.createRigidBody(R.RigidBodyDesc.dynamic().setTranslation(0,b.radius,0))
+  Object.assign(squad.players.find(p=>p.side<0 && p.number===10),{x:0.6,z:0})
+  Object.assign(g,{controllingBall:false,strikeKind:null})
+  g.playerPosition.set(-12,0,8)
+  squad.active=true
+  if(tapped) squad.switchPlayer(ball.translation())
+  squad.update(ball,bounds,1/60)
+  assert.equal(squad.lastTeam,-1,'X stopped blue from playing')
+  world.free()
+}
+// A ball squeezed between two players must come loose by itself.
+for(const at of [{x:12.4,z:-0.4},{x:2.6,z:-7.4}]){
+  setMode(0)
+  setMode(5)
+  const squad=new Squad(5)
+  const world=new R.World({x:0,y:-9.81,z:0})
+  world.createCollider(R.ColliderDesc.cuboid(30,0.1,20).setTranslation(0,-0.1,0))
+  for(const dx of [-0.4,0.4]) world.createCollider(R.ColliderDesc.capsule(0.35,0.32).setTranslation(at.x+dx,0.67,at.z))
+  const ball=world.createRigidBody(R.RigidBodyDesc.dynamic().setTranslation(at.x,0.8,at.z).setCcdEnabled(true))
+  world.createCollider(R.ColliderDesc.ball(b.radius).setMass(b.mass).setFriction(b.friction).setRestitution(b.restitution),ball)
+  Object.assign(g,{controllingBall:false,strikeKind:null})
+  g.playerPosition.set(-12,0,8)
+  squad.active=true
+  let low=false
+  for(let t=0;t<2.5;t+=1/60){
+    // Physics and the squad alternate as in the game, but no bot may play the ball here.
+    for(const p of squad.players) p.cooldown=1
+    world.step()
+    squad.update(ball,bounds,1/60)
+    low||=ball.translation().y<0.45
+  }
+  assert.ok(low,'A wedged ball stayed out of reach')
+  world.free()
+}
+console.log('Restart follow-up checks passed')

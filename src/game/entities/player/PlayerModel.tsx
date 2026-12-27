@@ -18,11 +18,13 @@ export function PlayerModel({ team = 'home', number = 10, jerseyColor, scale = 1
     const actions = Object.fromEntries(Object.entries(clips).map(([name, clip]) => [name, mixer.clipAction(clip)])) as Record<PlayerAnimation, THREE.AnimationAction>
     return { mixer, actions }
   }, [asset])
+  const active = useRef<PlayerAnimation | null>(null)
   useEffect(() => () => {
+    // A new shirt number builds a new mixer, which has to start its animation again.
+    active.current = null
     controller.mixer.stopAllAction()
     asset.dispose()
   }, [asset, controller])
-  const active = useRef<PlayerAnimation | null>(null)
   useFrame((_, dt) => {
     if (active.current !== animation.current) {
       const next = controller.actions[animation.current]
