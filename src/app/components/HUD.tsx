@@ -3,6 +3,7 @@ import { sound, toggleMuted } from '../../game/audio/Sound'
 import { inputManager } from '../../game/controls/InputManager'
 import type { Difficulty } from '../../game/core/GameConfig'
 import { match, setDifficulty, setMode } from '../../game/systems/Match'
+import { PauseMenu } from './PauseMenu'
 import type { MapConfig } from '../../shared/types/game'
 
 const MODES = ['Tập sút', '1v1', '2v2', '3v3', '4v4', '5v5']
@@ -21,7 +22,7 @@ const CONTROL_HINTS = [
 ]
 
 export function HUD({ mapConfig }: { mapConfig: MapConfig }) {
-  const { phase, clock, seconds, number, size, difficulty, away, goals, saves, power, aim } = useStore(match)
+  const { phase, clock, seconds, number, size, difficulty, paused, away, goals, saves, power, aim } = useStore(match)
   const { muted } = useStore(sound)
   const restart = phase.kind === 'restart' ? phase.restart : null
   const result = phase.kind === 'result' ? phase.result : null
@@ -103,6 +104,14 @@ export function HUD({ mapConfig }: { mapConfig: MapConfig }) {
         </div>
 
         <div className="flex flex-col items-end gap-2">
+          <button type="button"
+            onClick={event => {
+              event.currentTarget.blur()
+              inputManager.press('KeyP')
+            }}
+            className="pointer-events-auto cursor-pointer rounded-xl bg-charcoal/90 px-3 py-1.5 text-xs font-bold text-cream shadow-lg transition-colors hover:bg-charcoal">
+            Tạm dừng (P)
+          </button>
           <button type="button" aria-pressed={!muted}
             onClick={event => {
               event.currentTarget.blur()
@@ -116,6 +125,7 @@ export function HUD({ mapConfig }: { mapConfig: MapConfig }) {
           </div>
         </div>
       </footer>
+      {paused && <PauseMenu />}
     </div>
   )
 }

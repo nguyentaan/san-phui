@@ -168,7 +168,7 @@ for(const fps of [20,30,60,120]){
 }
 
 const {Squad}=await import('./src/game/systems/Squad.ts')
-const {match,setMode,resetPlay,score,beginRestart,resumePlay,setControlled,setShot,tick,restartTimedOut,awayRestartReady,celebrationOver,playStopped,judgeBall}=await import('./src/game/systems/Match.ts')
+const {match,setMode,resetPlay,score,beginRestart,resumePlay,setControlled,setShot,tick,restartTimedOut,awayRestartReady,celebrationOver,playStopped,judgeBall,togglePause}=await import('./src/game/systems/Match.ts')
 const bounds=getFieldBounds(p)
 for(let size=1;size<=5;size++){
   const squad=new Squad(size)
@@ -624,3 +624,24 @@ for(const size of [1,5]){
   assert.deepEqual(squad.players.filter(p=>p.side>0).map(p=>p.number).sort(),[10,7,9])
 }
 console.log('Player switching checks passed')
+
+// Pause: any phase resumes unchanged, a new match is never paused, and full time cannot be paused.
+{
+  setMode(0)
+  setMode(5)
+  tick(10)
+  score('goal')
+  const before=match.getState()
+  togglePause()
+  assert.deepEqual(match.getState(),{...before,paused:true})
+  togglePause()
+  assert.deepEqual(match.getState(),before)
+  togglePause()
+  setMode(4)
+  assert.equal(match.getState().paused,false)
+  tick(1000)
+  assert.equal(phase(),'fullTime')
+  togglePause()
+  assert.equal(match.getState().paused,false)
+}
+console.log('Pause checks passed')

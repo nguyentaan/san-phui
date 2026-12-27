@@ -1,5 +1,7 @@
 import { useLayoutEffect } from 'react'
 import { useFrame } from '@react-three/fiber'
+import { inputManager } from '../controls/InputManager'
+import { match, togglePause } from '../systems/Match'
 
 /** Gameplay runs in this order each frame. The ball step runs ball touch, squad AI and match rules. */
 const ORDER = ['player', 'ball'] as const
@@ -20,6 +22,13 @@ export function useGameStep(name: StepName, step: Step) {
 
 export function useGameLoop() {
   useFrame(({ clock }, dt) => {
+    const pause = inputManager.consume('KeyP')
+    if (inputManager.consume('Escape') || pause) {
+      togglePause()
+      // Keys pressed while paused must not kick the ball on return.
+      inputManager.clearQueue()
+    }
+    if (match.getState().paused) return
     for (const name of ORDER) steps[name]?.(dt, clock.elapsedTime)
   })
 }

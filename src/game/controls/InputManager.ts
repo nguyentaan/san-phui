@@ -22,7 +22,7 @@ class InputManager {
 
   attach(): () => void {
     const onKeyDown = (event: KeyboardEvent) => {
-      if (event.code in MOVE_KEYS || ['Digit1', 'Digit2', 'Digit3', 'KeyZ', 'ShiftLeft', 'ShiftRight', 'Space', 'KeyE', 'KeyQ', 'KeyX', 'KeyF', 'KeyC', 'KeyR'].includes(event.code)) {
+      if (event.code in MOVE_KEYS || ['Digit1', 'Digit2', 'Digit3', 'KeyZ', 'ShiftLeft', 'ShiftRight', 'Space', 'KeyE', 'KeyQ', 'KeyX', 'KeyF', 'KeyC', 'KeyR', 'KeyP', 'Escape'].includes(event.code)) {
         if (event.code === 'Space') event.preventDefault()
         if (!event.repeat && !this.pressed.has(event.code)) this.queued.add(event.code)
         if (event.code.startsWith('Arrow')) event.preventDefault()
@@ -72,6 +72,11 @@ class InputManager {
   /** Lets an on-screen button share the keyboard's path. */
   press(code: string) {
     this.queued.add(code)
+  }
+
+  /** Forget key presses that nothing has acted on yet. */
+  clearQueue() {
+    this.queued.clear()
   }
 
   resetAim() {
