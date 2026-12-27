@@ -31,7 +31,7 @@ const CONTROL_HINTS = [
 ]
 
 export function HUD({ mapConfig }: { mapConfig: MapConfig }) {
-  const { phase, clock, seconds, number, size, difficulty, paused, away, goals, saves, power, aim } = useStore(match)
+  const { phase, clock, seconds, number, size, difficulty, paused, away, goals, saves, power, aim, summary } = useStore(match)
   const { muted } = useStore(sound)
   const restart = phase.kind === 'restart' ? phase.restart : null
   const result = phase.kind === 'result' ? phase.result : null
@@ -87,6 +87,19 @@ export function HUD({ mapConfig }: { mapConfig: MapConfig }) {
           <p className="text-cream/70">HẾT GIỜ</p>
           <p className="mt-1 text-2xl text-warm-yellow">{goals > away ? 'ĐỘI ĐỎ THẮNG!' : goals < away ? 'ĐỘI XANH THẮNG!' : 'HÒA!'}</p>
           <p className="mt-2 text-4xl font-extrabold tabular-nums"><span className="text-coral">{goals}</span> – <span className="text-sky-300">{away}</span></p>
+          {summary && <table className="mx-auto mt-4 tabular-nums">
+            <tbody>
+              {[
+                ['Cú sút', summary.shots.red, summary.shots.blue],
+                ['Giữ bóng', `${summary.possession}%`, `${100 - summary.possession}%`],
+                ['Xoạc trúng bóng', summary.tackles, '–'],
+              ].map(([label, red, blue]) => <tr key={label}>
+                <td className="text-right text-coral">{red}</td>
+                <th scope="row" className="px-4 py-0.5 font-medium text-cream/80">{label}</th>
+                <td className="text-left text-sky-300">{blue}</td>
+              </tr>)}
+            </tbody>
+          </table>}
           <button type="button" onClick={() => inputManager.press('KeyR')}
             className="pointer-events-auto mt-5 cursor-pointer rounded-lg bg-warm-yellow px-5 py-2 text-charcoal transition-colors hover:bg-cream">
             Đấu lại (R)

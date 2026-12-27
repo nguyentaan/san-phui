@@ -93,7 +93,7 @@ export function Football({ pitch, squad, spawn, radius = BALL_CONFIG.radius }: {
     if (!guarded && !squad?.holdingStep) lastTouch.current = touchBall(body.current, time, lastTouch.current, radius, Math.min(dt, 0.05), squad)
     if (squad && lastTouch.current !== before) squad.recordTouch(match.getState().number,body.current.translation(),bounds)
     squad?.update(body.current, bounds, Math.min(dt, 0.05))
-    tick(Math.min(dt, 0.05))
+    tick(Math.min(dt, 0.05), squad?.lastTeam)
     if (playStopped()) squad?.rest()
     const p = body.current.translation()
     gameRuntime.ballPosition.set(p.x, p.y, p.z)

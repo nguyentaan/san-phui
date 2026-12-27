@@ -189,7 +189,7 @@ export class SquadRestarts {
     const speed = shoot ? 15 : this.alone && !thrown ? 5 : 10
     // Keepers throw over nearby players, because a throw touched inside the area is retaken.
     const lift = shoot ? 1.8 : thrown ? 4 : 0.2
-    strikeBall(body,shoot?'kick':'pass',{ x:Math.sin(angle)*speed,y:lift,z:Math.cos(angle)*speed })
+    strikeBall(body,shoot?'kick':'pass',{ x:Math.sin(angle)*speed,y:lift,z:Math.cos(angle)*speed },r.team)
     body.setAngvel({x:0,y:0,z:0},true)
     if (this.taker) {
       this.taker.cooldown = this.alone ? 0.3 : 0.65

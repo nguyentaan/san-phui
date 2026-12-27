@@ -4,6 +4,7 @@ import { gameRuntime } from '../core/GameRuntime'
 import { BALL_CONFIG } from '../core/AssetConfig'
 import { emit } from '../core/GameEvents'
 import { TACKLE_CONFIG } from '../core/GameConfig'
+import { recordStrike } from './Match'
 
 /** Optional six-degree adjustment relative to the direction of play. */
 export function shotAngle(facing: number, trim: number) {
@@ -25,12 +26,13 @@ export function assistedShot(facing: number, trim: number, ball: {x:number;z:num
 }
 
 /** The only way to strike the ball, so every strike gets the same trail, camera and sound cues. */
-export function strikeBall(body: RapierRigidBody, kind: 'kick' | 'pass' | 'tackle', velocity: { x: number; y: number; z: number }) {
+export function strikeBall(body: RapierRigidBody, kind: 'kick' | 'pass' | 'tackle', velocity: { x: number; y: number; z: number }, team = 1) {
   body.setLinvel(velocity, true)
   gameRuntime.strikeOrigin.copy(body.translation())
   gameRuntime.strikeKind = kind
   gameRuntime.strikeId++
   gameRuntime.controllingBall = false
+  recordStrike(kind, team)
   emit({ kind: 'kick', speed: Math.hypot(velocity.x, velocity.y, velocity.z) })
 }
 
