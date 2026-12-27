@@ -68,11 +68,18 @@ export class SquadRestarts {
     this.locked = 0.27
   }
 
+  nearestMate(ball: Vec2) {
+    let nearest: Outfielder | undefined
+    for (const p of this.players) {
+      if (p.side > 0 && (!nearest || distance(p,ball) < distance(nearest,ball))) nearest = p
+    }
+    return nearest
+  }
+
   /** Hand control to the teammate nearest the ball. */
   switchPlayer(ball: Vec2) {
-    const mates = this.players.filter(p => p.side > 0)
-    if (!mates.length) return
-    const next = mates.reduce((a,b) => distance(b,ball) < distance(a,ball) ? b : a)
+    const next = this.nearestMate(ball)
+    if (!next) return
     const { locked, receiver } = this
     this.swap(next,{x:next.x,z:next.z},next.facing)
     // Switching must not interrupt what blue is doing.

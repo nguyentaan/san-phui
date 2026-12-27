@@ -2,6 +2,7 @@ import { useMemo } from 'react'
 import { useStore } from 'zustand'
 import { Squad } from '../systems/Squad'
 import { match } from '../systems/Match'
+import { TeammateMarker } from '../entities/TeammateMarker'
 import { FieldBot } from '../entities/FieldBot'
 import { Goalkeeper } from '../entities/Goalkeeper'
 import { Football } from '../entities/Football'
@@ -39,6 +40,7 @@ export function GameScene({ config }: { config: MapConfig }) {
         <ChibiPlayer squad={squad} spawn={config.spawnPoints.player} pitch={config.pitch} />
         <Football squad={squad} pitch={config.pitch} spawn={[config.spawnPoints.player.x + 0.75, config.spawnPoints.player.z]} />
         {squad?.players.map(p => <FieldBot key={p.side * p.original} player={p} />)}
+        {squad && <TeammateMarker squad={squad} />}
         {size !== 1 && <Goalkeeper x={halfLength - 1} width={config.pitch.goalWidth} />}
         {size >= 2 && <Goalkeeper x={1 - halfLength} width={config.pitch.goalWidth} />}
       </group>
