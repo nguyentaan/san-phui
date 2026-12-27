@@ -1,0 +1,16 @@
+import type { Vec2 } from '../types/game'
+
+export function clamp(value: number, min: number, max: number): number {
+  return Math.min(max, Math.max(min, value))
+}
+
+export function clampToPitch(position: Vec2, halfLength: number, halfWidth: number, radius: number): void {
+  position.x = clamp(position.x, -halfLength + radius, halfLength - radius)
+  position.z = clamp(position.z, -halfWidth + radius, halfWidth - radius)
+}
+
+export function normalize2D(x: number, z: number): Vec2 {
+  const length = Math.hypot(x, z)
+  if (length < 1e-5) return { x: 0, z: 0 }
+  return { x: x / length, z: z / length }
+}

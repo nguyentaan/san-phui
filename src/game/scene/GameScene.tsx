@@ -1,0 +1,37 @@
+import { Goalkeeper } from '../entities/Goalkeeper'
+import { Football } from '../entities/Football'
+import { CuboidCollider, Physics, RigidBody } from '@react-three/rapier'
+import { SidelineCamera } from '../camera/SidelineCamera'
+import { getFieldBounds } from '../core/FieldBounds'
+import { ChibiPlayer } from '../entities/ChibiPlayer'
+import type { MapConfig } from '../../shared/types/game'
+import { Environment } from './Environment'
+import { Pitch } from './Pitch'
+
+/** Active match scene: only the selected map's content is mounted. */
+export function GameScene({ config }: { config: MapConfig }) {
+  const { halfLength, halfWidth } = getFieldBounds(config.pitch)
+  // Must match Environment B40Fence footprint (visual fence sits at this boundary).
+  const fenceHalfL = halfLength + 1.2
+  const fenceHalfW = halfWidth + 1.2
+
+  return (
+    <Physics gravity={[0, -9.81, 0]}>
+      <SidelineCamera />
+      <Environment config={config} />
+      <Pitch config={config.pitch} />
+      <ChibiPlayer spawn={config.spawnPoints.player} pitch={config.pitch} />
+
+      <Football pitch={config.pitch} spawn={[config.spawnPoints.player.x + 0.75, config.spawnPoints.player.z]} />
+      <Goalkeeper x={halfLength - 1} width={config.pitch.goalWidth} />
+      <RigidBody type="fixed" colliders={false} name="pitch-bounds">
+        <CuboidCollider args={[fenceHalfL + 1, 0.1, fenceHalfW + 1]} position={[0, -0.1, 0]} />
+        <CuboidCollider args={[fenceHalfL, 1.5, 0.12]} position={[0, 1.5, -fenceHalfW]} />
+        <CuboidCollider args={[fenceHalfL, 1.5, 0.12]} position={[0, 1.5, fenceHalfW]} />
+        <CuboidCollider args={[0.12, 1.5, fenceHalfW]} position={[-fenceHalfL, 1.5, 0]} />
+        <CuboidCollider args={[0.12, 1.5, fenceHalfW]} position={[fenceHalfL, 1.5, 0]} />
+      </RigidBody>
+    </Physics>
+  )
+}
+
