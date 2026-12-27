@@ -1,0 +1,132 @@
+import { createStore } from 'zustand/vanilla'
+import type { PitchConfig } from '../../shared/types/game'
+import { getFieldBounds } from '../core/FieldBounds'
+import { boundaryRestart, canScoreDirect, kickoffAfter, type Restart } from './Restarts'
+
+export type MatchResult = 'goal' | 'save' | 'away'
+export type Phase =
+  | { kind: 'playing' }
+  | { kind: 'restart'; restart: Restart }
+  | { kind: 'result'; result: MatchResult }
+
+export interface MatchState {
+  phase: Phase
+  /** Players per side. Zero is shooting practice. */
+  size: number
+  /** Shirt number of the player under human control. */
+  number: number
+  goals: number
+  away: number
+  saves: number
+  /** Whole seconds left to take the restart. */
+  seconds: number
+  power: number
+  aim: number
+}
+
+const RESTART_LIMIT = 4
+const AWAY_RESTART_DELAY = 1.25
+const CELEBRATION = 1.65
+
+const store = createStore<MatchState>(() => ({
+  phase: { kind: 'playing' }, size: 5, number: 10,
+  goals: 0, away: 0, saves: 0, seconds: RESTART_LIMIT, power: 0, aim: 0,
+}))
+
+/** Read-only outside this file. Change the match through the commands below. */
+export const match: Pick<typeof store, 'getState' | 'getInitialState' | 'subscribe'> = store
+
+let elapsed = 0
+
+function enter(phase: Phase, changes: Partial<MatchState> = {}) {
+  elapsed = 0
+  store.setState({ ...changes, phase })
+}
+
+/** Start a new match, or shooting practice, from nil-nil. */
+export function setMode(size: number) {
+  if (size !== store.getState().size) enter({ kind: 'playing' }, { ...store.getInitialState(), size })
+}
+
+/** Leave any phase, keep the score and return the kickoff that follows. */
+export function resetPlay(): Restart {
+  const { phase } = store.getState()
+  enter({ kind: 'playing' }, { number: 10, power: 0, aim: 0 })
+  return kickoffAfter(phase.kind === 'result' ? phase.result : '')
+}
+
+export function score(result: MatchResult) {
+  const state = store.getState()
+  if (state.phase.kind !== 'playing') return
+  enter({ kind: 'result', result }, {
+    away: state.away + Number(result === 'away'), goals: state.goals + Number(result === 'goal'),
+    saves: state.saves + Number(result === 'save'), power: 0, aim: 0,
+  })
+}
+
+/** Also replaces a restart that timed out. */
+export function beginRestart(restart: Restart) {
+  if (store.getState().phase.kind === 'result') return
+  enter({ kind: 'restart', restart }, {
+    power: 0, seconds: RESTART_LIMIT, ...(restart.kind === 'kickoff' && { number: 10 }),
+  })
+}
+
+export function resumePlay() {
+  if (store.getState().phase.kind === 'restart') enter({ kind: 'playing' })
+}
+
+export function setControlled(number: number) {
+  store.setState({ number })
+}
+
+export function setShot(shot: Partial<Pick<MatchState, 'power' | 'aim'>>) {
+  store.setState(shot)
+}
+
+/** Advance the timer of the current phase. */
+export function tick(dt: number) {
+  elapsed += dt
+  const { phase, seconds } = store.getState()
+  if (phase.kind !== 'restart' || phase.restart.kind === 'kickoff') return
+  const left = Math.max(0, Math.ceil(RESTART_LIMIT - elapsed))
+  if (left !== seconds) store.setState({ seconds: left })
+}
+
+export function restartTimedOut() {
+  const { phase } = store.getState()
+  return phase.kind === 'restart' && phase.restart.kind !== 'kickoff' && elapsed >= RESTART_LIMIT
+}
+
+export function awayRestartReady() {
+  const { phase } = store.getState()
+  return phase.kind === 'restart' && phase.restart.team < 0 && elapsed >= AWAY_RESTART_DELAY
+}
+
+export function celebrationOver() {
+  return store.getState().phase.kind === 'result' && elapsed >= CELEBRATION
+}
+
+/** Judge one physics step: award a goal, or return the restart if the ball went out. */
+export function judgeBall(prev: Point, next: Point, pitch: PitchConfig, radius: number,
+  squad?: { untouched: Restart | null; lastTeam: number }): Restart | null {
+  if (store.getState().phase.kind !== 'playing') return null
+  const goal = crossesGoal(prev, next, pitch, radius) ? 1 :
+    squad && crossesGoal(prev, next, pitch, radius, -1) ? -1 : 0
+  if (goal && canScoreDirect(squad?.untouched, goal)) {
+    score(goal === 1 ? 'goal' : 'away')
+    return null
+  }
+  return squad ? boundaryRestart(prev, next, getFieldBounds(pitch), radius, squad.lastTeam) : null
+}
+
+type Point = { x: number; y: number; z: number }
+
+// Check the trailing edge at the instant the whole ball clears the line.
+export function crossesGoal(prev: Point, next: Point, pitch: PitchConfig, radius: number, side = 1) {
+  const line = getFieldBounds(pitch).halfLength + radius
+  if (side * prev.x >= line || side * next.x < line) return false
+  const t = (side * line - prev.x) / (next.x - prev.x)
+  return Math.abs(prev.z + (next.z - prev.z) * t) + radius < pitch.goalWidth / 2 &&
+    prev.y + (next.y - prev.y) * t + radius < pitch.goalHeight
+}

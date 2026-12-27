@@ -11,8 +11,8 @@ const PARKED_BIKES: Array<{ x: number; z: number; rot: number; color: BikeColor 
 ]
 
 /**
- * Covered motorbike parking bay (nhà giữ xe) with green corrugated roof,
- * red-on-white "GIỮ XE" sign, parked scooters and a hanging bulb.
+ * Covered motorbike parking bay with green corrugated roof,
+ * red-on-white parking sign, parked scooters and a hanging bulb.
  */
 export function ParkingShed({
   position,
@@ -89,7 +89,7 @@ export function ParkingShed({
       />
       <mesh geometry={GEO.box} material={MAT.roofDark} position={[0, eaveFrontY - 0.04, eaveFrontZ + 0.02]} scale={[roofW, 0.14, 0.08]} />
 
-      {/* GIỮ XE sign fixed under the front eave */}
+      {/* Parking sign fixed under the front eave */}
       <SignBoard position={[0, 2.68, frontZ + 0.16]} width={2.12} height={0.8} material={assets.parkingSign} backing={MAT.trim} backingDepth={0.08} />
 
       {/* hanging bulb + warm pool of light */}

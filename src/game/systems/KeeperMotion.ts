@@ -1,8 +1,18 @@
 import { MathUtils } from 'three'
-import { keeperStep } from './Duel'
 import type { GameRuntime } from '../core/GameRuntime'
 
 const smooth = MathUtils.smoothstep
+
+type Point = { x: number; y: number; z: number }
+
+function keeperStep(z: number, ball: Point, velocity: Point, x: number, width: number, dt: number) {
+  const flight = velocity.x > 3 ? (x - ball.x) / velocity.x : Infinity
+  const tracking = flight > 0 && flight < 0.30
+  const target = tracking ? ball.z + velocity.z * flight : ball.z * Math.min(0.48, 1.1 / Math.max(1, x - ball.x))
+  const limit = width / 2 - 0.35
+  const step = (tracking ? 2.65 : 1.9) * dt
+  return Math.max(-limit, Math.min(limit, z + Math.max(-step, Math.min(step, target - z))))
+}
 
 /** Fixed-step motion. Commit to one intercept and let the ball beat the keeper. */
 export class KeeperMotion {

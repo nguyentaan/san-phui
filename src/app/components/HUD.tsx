@@ -1,5 +1,5 @@
 import { useStore } from 'zustand'
-import { duel } from '../../game/systems/Duel'
+import { match, setMode } from '../../game/systems/Match'
 import type { MapConfig } from '../../shared/types/game'
 
 const MODES = ['Tập sút', '1v1', '2v2', '3v3', '4v4', '5v5']
@@ -15,7 +15,9 @@ const CONTROL_HINTS = [
 ]
 
 export function HUD({ mapConfig }: { mapConfig: MapConfig }) {
-  const { seconds, restart, number, size, away, goals, saves, result, power, aim } = useStore(duel)
+  const { phase, seconds, number, size, away, goals, saves, power, aim } = useStore(match)
+  const restart = phase.kind === 'restart' ? phase.restart : null
+  const result = phase.kind === 'result' ? phase.result : null
   return (
     <div className="pointer-events-none absolute inset-0 flex flex-col justify-between p-5 text-cream">
       <header className="flex items-start justify-between gap-4">
@@ -42,7 +44,7 @@ export function HUD({ mapConfig }: { mapConfig: MapConfig }) {
             className={`cursor-pointer rounded-lg px-2.5 py-1.5 text-xs font-bold transition-colors ${size === index ? 'bg-warm-yellow text-charcoal' : 'text-cream hover:bg-white/15'}`}
             onClick={event => {
               event.currentTarget.blur()
-              if (index !== size) duel.setState({ ...duel.getInitialState(), size: index })
+              setMode(index)
             }}>{label}</button>
         ))}
       </nav>

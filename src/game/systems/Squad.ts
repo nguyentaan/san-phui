@@ -1,4 +1,4 @@
-import { duel } from './Duel'
+import { beginRestart, match, resumePlay, setControlled } from './Match'
 import type { Restart } from './Restarts'
 import { inArea, indirect, keeperRestart, restartAngle } from './Restarts'
 import type { RapierRigidBody } from '@react-three/rapier'
@@ -59,7 +59,6 @@ export class Squad {
   active = false
   lastTeam = 1
   handoff: (Vec2 & { facing: number }) | null = null
-  restartTime = 0
   private taker?: Outfielder
   private kickoffSupport?: Outfielder
   untouched: Restart | null = null
@@ -75,13 +74,6 @@ export class Squad {
     return next
   }
 
-  tickRestart(dt:number) {
-    this.restartTime += dt
-    if (duel.getState().restart?.kind === 'kickoff') return
-    const seconds = Math.max(0,Math.ceil(4-this.restartTime))
-    if (seconds !== duel.getState().seconds) duel.setState({seconds})
-  }
-
   recordTouch(id:number, ball:Vec2, bounds:FieldBounds) {
     if (this.untouched && !this.violation) {
       if (this.throwing && inArea(ball,this.untouched.team,bounds)) this.violation=this.untouched
@@ -92,8 +84,8 @@ export class Squad {
   }
 
   private swap(p: Outfielder, at: Vec2, facing: number) {
-    const old = duel.getState().number
-    duel.setState({ number: p.number })
+    const old = match.getState().number
+    setControlled(p.number)
     p.number = old
     p.x = game.playerPosition.x
     p.z = game.playerPosition.z
@@ -106,7 +98,6 @@ export class Squad {
   }
 
   startRestart(r: Restart) {
-    this.restartTime = 0
     this.releaseDelay = 0
     this.untouched = this.violation = null
     this.receiver = undefined
@@ -141,7 +132,7 @@ export class Squad {
         Object.assign(blue, at, { facing })
         this.handoff = { x: -3.5, z: 1.4, facing: Math.PI / 2 }
       }
-      duel.setState({restart:r, power:0, number:10})
+      beginRestart(r)
       return
     }
     const candidates = this.players.filter(p=>p.side===r.team).sort((a,b)=>distance(a,r)-distance(b,r))
@@ -171,14 +162,14 @@ export class Squad {
         p.z = r.z + Math.cos(angle)*gap
       }
     }
-    duel.setState({restart:r, power:0, seconds:4})
+    beginRestart(r)
   }
 
   resume(body: RapierRigidBody, r: Restart, angle: number, shoot: boolean) {
     this.releaseDelay=0.24
     this.untouched=r
     this.throwing=this.hasKeepers && r.kind==='clearance'
-    this.kicker = r.team * (this.hasKeepers && keeperRestart(r) ? 1 : this.taker?.number ?? duel.getState().number)
+    this.kicker = r.team * (this.hasKeepers && keeperRestart(r) ? 1 : this.taker?.number ?? match.getState().number)
     if (r.kind === 'kickoff' && !shoot && Math.abs(angle-restartAngle(r,{x:0,z:0})) < 0.001) {
       const support = this.kickoffSupport
       if (support) {
@@ -200,12 +191,13 @@ export class Squad {
     game.strikeOrigin.copy(body.translation())
     game.ballVelocity.copy(body.linvel())
     game.ballActionConsumed=true
-    duel.setState({restart:null})
+    resumePlay()
   }
   private locked = 0
   private receiver: Outfielder | undefined
   private receiveTime = 0
 
+  /** Positions only. `resetPlay` in Match.ts resets the phase and controlled number. */
   reset() {
     for (const p of this.players) p.reset()
     this.active = false
@@ -213,7 +205,6 @@ export class Squad {
     this.handoff = null
     this.untouched = this.violation = null
     this.taker = undefined
-    duel.setState({ restart:null, number:10 })
     this.lastTeam = 1
     this.locked = this.receiveTime = 0
     this.receiver = undefined

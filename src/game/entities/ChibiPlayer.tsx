@@ -1,8 +1,8 @@
 import type { Squad } from '../systems/Squad'
-import { kickoffAfter, restartAngle } from '../systems/Restarts'
+import { restartAngle } from '../systems/Restarts'
 import { useStore } from 'zustand'
 import { assistedShot } from '../systems/BallControlSystem'
-import { duel } from '../systems/Duel'
+import { celebrationOver, match, resetPlay, setShot, tick } from '../systems/Match'
 import { useRef } from 'react'
 import { useFrame } from '@react-three/fiber'
 import { CapsuleCollider, RigidBody, type RapierRigidBody } from '@react-three/rapier'
@@ -23,7 +23,7 @@ const bindings = { KeyE: 'pass', KeyQ: 'tackle', KeyF: 'fall', KeyC: 'celebrate'
 
 /** Physics/controller wrapper. All appearance and joint animation live in PlayerModel. */
 export function ChibiPlayer({ spawn, pitch, squad }: { squad?: Squad; spawn: Vec2; pitch: PitchConfig }) {
-  const number = useStore(duel, state=>state.number)
+  const number = useStore(match, state=>state.number)
   const body = useRef<RapierRigidBody>(null)
   const visual = useRef<THREE.Group>(null)
   const arrow = useRef<THREE.Group>(null)
@@ -31,17 +31,17 @@ export function ChibiPlayer({ spawn, pitch, squad }: { squad?: Squad; spawn: Vec
   const action = useRef<{ name: keyof typeof ACTION_DURATION; time: number } | null>(null)
   const movement = useRef<MovementState>({ position: { ...spawn }, velocity: { x: 0, z: 0 }, facing: Math.PI / 2 })
   const initial = useRef(true)
-  const delay = useRef(0)
   const bounds = getFieldBounds(pitch)
   useFrame((_, rawDelta) => {
     const dt = Math.min(rawDelta, 0.05), state = movement.current
     const sprinting = inputManager.isSprinting()
-    const result = duel.getState().result
+    const { phase } = match.getState()
+    const result = phase.kind === 'result' ? phase.result : null
+    const restart = phase.kind === 'restart' ? phase.restart : null
     const reset = inputManager.consume('KeyR') || initial.current
     initial.current = false
     const released = inputManager.consume('shoot')
     const direction = inputManager.getMoveDirection()
-    const restart = duel.getState().restart
     if (squad?.handoff && !reset) {
       const next = squad.takeHandoff()!
       state.position = {x:next.x,z:next.z}
@@ -53,7 +53,7 @@ export function ChibiPlayer({ spawn, pitch, squad }: { squad?: Squad; spawn: Vec
       gameRuntime.playerPosition.set(next.x,BODY_CENTER_Y,next.z)
       gameRuntime.playerVelocity.set(0,0,0)
       body.current?.setTranslation({x:next.x,y:BODY_CENTER_Y,z:next.z},true)
-      duel.setState({power:0})
+      setShot({power:0})
     }
     if (restart && squad && !reset) {
       const red = restart.team === 1
@@ -81,16 +81,14 @@ export function ChibiPlayer({ spawn, pitch, squad }: { squad?: Squad; spawn: Vec
       body.current?.setNextKinematicTranslation({...state.position,y:BODY_CENTER_Y})
       return
     }
-    if (result) delay.current += dt
-    if (reset || delay.current >= 1.65) {
-      delay.current = 0
+    if (result) tick(dt)
+    if (reset || celebrationOver()) {
       inputManager.resetAim()
       action.current = null
-      gameRuntime.kickoffTeam = kickoffAfter(result).team
+      gameRuntime.kickoffTeam = resetPlay().team
       gameRuntime.resetBall = true
       gameRuntime.charging = false
       gameRuntime.shotPower = 0
-      duel.setState({ result: '', power: 0, aim: 0 })
       state.position = { ...spawn }
       state.velocity = { x: 0, z: 0 }
       state.facing = Math.PI / 2
@@ -106,16 +104,16 @@ export function ChibiPlayer({ spawn, pitch, squad }: { squad?: Squad; spawn: Vec
         action.current = { name: 'kick', time: 0 }
         gameRuntime.ballActionConsumed = false
       }
-      duel.setState({ power: released ? 0 : Math.ceil(gameRuntime.shotPower * 20) * 5, aim: inputManager.shotDirection() })
+      setShot({ power: released ? 0 : Math.ceil(gameRuntime.shotPower * 20) * 5, aim: inputManager.shotDirection() })
     } else {
-      if (gameRuntime.charging) duel.setState({ power: 0 })
+      if (gameRuntime.charging) setShot({ power: 0 })
       gameRuntime.charging = false
     }
     if (!reset && !result && !squad?.holdingStep) {
       const { x, z } = state.position
       updateMovement(state, direction, sprinting, dt, bounds.halfLength, bounds.halfWidth, gameRuntime.controllingBall)
       if (dt > 0) gameRuntime.playerVelocity.set((state.position.x - x) / dt, 0, (state.position.z - z) / dt)
-      if (duel.getState().aim !== inputManager.shotDirection()) duel.setState({ aim: inputManager.shotDirection() })
+      if (match.getState().aim !== inputManager.shotDirection()) setShot({ aim: inputManager.shotDirection() })
     }
     // Snapshot direction at release. Movement during follow-through cannot steer a shot.
     if (action.current?.name !== 'kick' || action.current.time === 0) {

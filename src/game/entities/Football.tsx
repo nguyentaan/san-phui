@@ -1,8 +1,8 @@
-import { canScoreDirect, boundaryRestart, keeperRestart, timeoutRestart, restartAngle, type Restart } from '../systems/Restarts'
+import { keeperRestart, timeoutRestart, restartAngle, type Restart } from '../systems/Restarts'
 import type { Squad } from '../systems/Squad'
 import { getFieldBounds } from '../core/FieldBounds'
 import type { PitchConfig } from '../../shared/types/game'
-import { crossesGoal, duel, finish } from '../systems/Duel'
+import { awayRestartReady, judgeBall, match, restartTimedOut, score, tick } from '../systems/Match'
 import { useRef } from 'react'
 import { useFrame } from '@react-three/fiber'
 import { BallCollider, RigidBody, useAfterPhysicsStep, type RapierRigidBody } from '@react-three/rapier'
@@ -21,24 +21,16 @@ export function Football({ pitch, squad, spawn, radius = BALL_CONFIG.radius }: {
   const previous = useRef({ x: spawn[0], y: radius, z: spawn[1] })
   useAfterPhysicsStep(() => {
     const ball = body.current
-    if (!ball || duel.getState().restart || pending.current || duel.getState().result) return
+    if (!ball || pending.current || match.getState().phase.kind !== 'playing') return
     const p = ball.translation()
-    const goal = crossesGoal(previous.current,p,pitch,radius) ? 1 :
-      squad && crossesGoal(previous.current,p,pitch,radius,-1) ? -1 : 0
-    const direct = squad?.untouched
-    if (goal && canScoreDirect(direct,goal)) {
-      finish(goal===1?'goal':'away')
-    }
-    if (squad && !duel.getState().result) {
-      pending.current = boundaryRestart(previous.current,p,bounds,radius,squad.lastTeam)
-    }
+    pending.current = judgeBall(previous.current,p,pitch,radius,squad)
     previous.current = p
     gameRuntime.ballPosition.set(p.x, p.y, p.z)
     const v = ball.linvel()
     gameRuntime.ballVelocity.set(v.x, v.y, v.z)
     // A glancing touch can still go in. Wait until the ball is clear.
     if (parried.current && (v.x <= 0 || Math.abs(p.z) > pitch.goalWidth / 2 + radius)) {
-      finish('save')
+      score('save')
       parried.current = false
     }
   })
@@ -60,7 +52,7 @@ export function Football({ pitch, squad, spawn, radius = BALL_CONFIG.radius }: {
       body.current.setAngvel({ x: 0, y: 0, z: 0 }, true)
       gameRuntime.resetBall = false
     }
-    if (duel.getState().result) return
+    if (match.getState().phase.kind === 'result') return
     if (squad?.violation) pending.current=squad.violation
     if (squad && pending.current) {
       const r = pending.current
@@ -77,16 +69,17 @@ export function Football({ pitch, squad, spawn, radius = BALL_CONFIG.radius }: {
       gameRuntime.action=null
       lastTouch.current=-1
     }
-    const r = duel.getState().restart
-    if (squad && r) {
-      squad.tickRestart(dt)
-      if (r.kind !== 'kickoff' && squad.restartTime >= 4) {
+    const { phase } = match.getState()
+    if (squad && phase.kind === 'restart') {
+      const r = phase.restart
+      tick(dt)
+      if (restartTimedOut()) {
         pending.current = timeoutRestart(r,bounds)
         return
       }
       const red = r.team === 1
       const shoot = gameRuntime.action === 'kick'
-      if (red ? (shoot || gameRuntime.action === 'pass') : squad.restartTime >= 1.25) {
+      if (red ? (shoot || gameRuntime.action === 'pass') : awayRestartReady()) {
         const angle = red ? gameRuntime.shotAngle : restartAngle(r,r.kind === 'kickoff' ? {x:0,z:0} : {x:-0.8,z:-Math.sign(r.z)})
         body.current.setEnabled(true)
         body.current.setTranslation(previous.current,true)
@@ -98,7 +91,7 @@ export function Football({ pitch, squad, spawn, radius = BALL_CONFIG.radius }: {
     const guarded = squad?.untouched && squad.untouched.team===1 && !keeperRestart(squad.untouched) &&
       Math.hypot(gameRuntime.ballPosition.x-squad.untouched.x,gameRuntime.ballPosition.z-squad.untouched.z)<1.4
     if (!guarded && !squad?.holdingStep) lastTouch.current = touchBall(body.current, clock.elapsedTime, lastTouch.current, radius, Math.min(dt, 0.05), squad)
-    if (squad && lastTouch.current !== before) squad.recordTouch(duel.getState().number,body.current.translation(),bounds)
+    if (squad && lastTouch.current !== before) squad.recordTouch(match.getState().number,body.current.translation(),bounds)
     squad?.update(body.current, bounds, Math.min(dt, 0.05))
     const p = body.current.translation()
     gameRuntime.ballPosition.set(p.x, p.y, p.z)
@@ -110,16 +103,16 @@ export function Football({ pitch, squad, spawn, radius = BALL_CONFIG.radius }: {
   <RigidBody ref={body} colliders={false} position={[spawn[0], radius + 0.03, spawn[1]]}
     onCollisionEnter={({ other }) => {
       const name = other.rigidBodyObject?.name
-      if (squad && !duel.getState().restart && !duel.getState().result && !gameRuntime.resetBall) {
+      if (squad && match.getState().phase.kind === 'playing' && !gameRuntime.resetBall) {
         const id = name === 'home-keeper' ? 1 : name === 'goalkeeper' ? -1 :
-          name === 'human-player' ? duel.getState().number : Number(name)
+          name === 'human-player' ? match.getState().number : Number(name)
         if (id) squad.recordTouch(id,gameRuntime.ballPosition,bounds)
         if (name === 'home-keeper' && body.current && !pending.current && !squad.violation) {
           const v = body.current.linvel()
           if (Math.hypot(v.x,v.y,v.z)<5) pending.current = {kind:'keeper',team:1,x:-bounds.halfLength+1.85,z:gameRuntime.ballPosition.z}
         }
       }
-      if (!squad && other.rigidBodyObject?.name === 'goalkeeper' && !gameRuntime.resetBall && !duel.getState().result) parried.current = true
+      if (!squad && other.rigidBodyObject?.name === 'goalkeeper' && !gameRuntime.resetBall && match.getState().phase.kind === 'playing') parried.current = true
     }}
     ccd linearDamping={BALL_CONFIG.linearDamping} angularDamping={BALL_CONFIG.angularDamping} name="football">
     <BallCollider args={[radius]} mass={BALL_CONFIG.mass} friction={BALL_CONFIG.friction} restitution={BALL_CONFIG.restitution} />

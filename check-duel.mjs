@@ -8,7 +8,7 @@ registerHooks({resolve(id,ctx,next) {
   if (url.endsWith('/GameRuntime.ts')) return {...module,source:module.source.toString().replace('import.meta.env.DEV','false')}
   return module
 }})
-const {crossesGoal}=await import('./src/game/systems/Duel.ts')
+const {crossesGoal}=await import('./src/game/systems/Match.ts')
 const {gameRuntime:g}=await import('./src/game/core/GameRuntime.ts')
 const {touchBall,shotAngle}=await import('./src/game/systems/BallControlSystem.ts')
 const {DEFAULT_PITCH:p}=await import('./src/game/core/GameConfig.ts')
@@ -168,7 +168,7 @@ for(const fps of [20,30,60,120]){
 }
 
 const {Squad}=await import('./src/game/systems/Squad.ts')
-const {duel,finish}=await import('./src/game/systems/Duel.ts')
+const {match,setMode,resetPlay,score,beginRestart,resumePlay,setControlled,setShot,tick,restartTimedOut,awayRestartReady,celebrationOver,judgeBall}=await import('./src/game/systems/Match.ts')
 const bounds=getFieldBounds(p)
 for(let size=1;size<=5;size++){
   const squad=new Squad(size)
@@ -209,12 +209,13 @@ for(const side of [-1,1]){
   const end={...start,x:side*(line+0.4)}
   assert.ok(crossesGoal(start,end,p,b.radius,side))
   assert.ok(!crossesGoal(start,end,p,b.radius,-side))
-  duel.setState(duel.getInitialState())
+  setMode(0)
+  setMode(5)
   const result=side===1?'goal':'away'
-  finish(result)
-  finish(result)
-  assert.equal(duel.getState().away,Number(side<0))
-  assert.equal(duel.getState().goals,Number(side>0))
+  score(result)
+  score(result)
+  assert.equal(match.getState().away,Number(side<0))
+  assert.equal(match.getState().goals,Number(side>0))
 }
 console.log('Both goal lines passed')
 
@@ -236,15 +237,17 @@ for(const side of [-1,1]){
 }
 const team=new Squad(5)
 team.reset()
+resetPlay()
 const testWorld=new R.World({x:0,y:0,z:0})
 const testBall=testWorld.createRigidBody(R.RigidBodyDesc.dynamic())
 const kickIn={kind:'line',team:1,x:1,z:bounds.halfWidth}
 team.startRestart(kickIn)
 for(const p of team.players.filter(p=>p.side<0)) assert.ok(Math.hypot(p.x-1,p.z-kickIn.z)>=5)
 team.resume(testBall,kickIn,Math.PI,false)
-team.recordTouch(duel.getState().number,{x:0,z:4},bounds)
+team.recordTouch(match.getState().number,{x:0,z:4},bounds)
 assert.equal(team.violation.kind,'indirect')
 team.reset()
+resetPlay()
 const mate=team.players.find(p=>p.side>0 && p.number===7)
 testBall.setTranslation({x:mate.x+0.65,y:b.radius,z:mate.z},true)
 testBall.setLinvel({x:0,y:0,z:0},true)
@@ -252,7 +255,7 @@ g.playerPosition.set(-3.5,0,0)
 g.controllingBall=false
 g.strikeKind='pass'
 team.update(testBall,bounds,1/60)
-assert.equal(duel.getState().number,7)
+assert.equal(match.getState().number,7)
 assert.equal(mate.number,10)
 assert.ok(team.takeHandoff())
 testWorld.free()
@@ -290,3 +293,90 @@ for(const size of [1,2,3,4,5]) for(const result of ['', 'goal', 'away']){
   world.free()
 }
 console.log('15 kickoff cases passed')
+
+// Every phase transition in docs/architecture.md that exists so far.
+const phase=()=>match.getState().phase.kind
+const throwIn={kind:'line',team:-1,x:0,z:bounds.halfWidth}
+const kickoffSpot={kind:'kickoff',team:-1,x:0,z:0}
+const at=(x,z)=>({x,y:b.radius,z})
+const over=[at(line-0.2,0),at(line+0.4,0)]
+const free={untouched:null,lastTeam:1}
+setMode(0)
+assert.deepEqual(match.getState(),{...match.getInitialState(),size:0})
+// Shooting practice: goals count at one end only, and there are no restarts.
+assert.equal(judgeBall(at(0,bounds.halfWidth),at(0,bounds.halfWidth+0.4),p,b.radius),null)
+judgeBall(at(0.2-line,0),at(-line-0.4,0),p,b.radius)
+assert.equal(phase(),'playing')
+score('save')
+assert.equal(match.getState().saves,1)
+assert.equal(judgeBall(...over,p,b.radius),null)
+assert.equal(match.getState().goals,0)
+tick(1.6)
+assert.ok(!celebrationOver())
+tick(0.1)
+assert.ok(celebrationOver())
+resetPlay()
+assert.equal(phase(),'playing')
+assert.equal(match.getState().saves,1)
+assert.ok(!celebrationOver())
+
+setMode(5)
+assert.equal(match.getState().saves,0)
+setShot({power:50,aim:1})
+setControlled(7)
+beginRestart(kickoffSpot)
+assert.equal(phase(),'restart')
+assert.equal(match.getState().number,10)
+assert.equal(match.getState().power,0)
+assert.equal(match.getState().aim,1)
+score('goal')
+assert.equal(match.getState().goals,0)
+assert.equal(judgeBall(...over,p,b.radius,free),null)
+tick(1.2)
+assert.ok(!awayRestartReady())
+tick(10)
+assert.ok(awayRestartReady())
+assert.ok(!restartTimedOut())
+resumePlay()
+assert.equal(phase(),'playing')
+
+const out=judgeBall(at(0,bounds.halfWidth),at(0,bounds.halfWidth+0.4),p,b.radius,free)
+assert.deepEqual(out,throwIn)
+setControlled(7)
+beginRestart(out)
+assert.equal(match.getState().number,7)
+tick(3.5)
+assert.equal(match.getState().seconds,1)
+assert.ok(!restartTimedOut())
+tick(0.5)
+assert.equal(match.getState().seconds,0)
+assert.ok(restartTimedOut())
+beginRestart(timeoutRestart(out,bounds))
+assert.equal(match.getState().phase.restart.team,1)
+assert.equal(match.getState().seconds,4)
+assert.ok(!restartTimedOut())
+tick(2)
+assert.ok(!awayRestartReady())
+resumePlay()
+
+// A direct kick-in cannot score. It becomes a clearance instead.
+assert.equal(judgeBall(...over,p,b.radius,{untouched:{...throwIn,team:1},lastTeam:1}).kind,'clearance')
+assert.equal(phase(),'playing')
+for(const [result,ball,next] of [['goal',over,-1],['away',[at(0.2-line,0),at(-line-0.4,0)],1]]){
+  assert.equal(judgeBall(...ball,p,b.radius,free),null)
+  assert.equal(match.getState().phase.result,result)
+  beginRestart(throwIn)
+  resumePlay()
+  assert.equal(phase(),'result')
+  assert.equal(resetPlay().team,next)
+}
+assert.equal(match.getState().goals,1)
+assert.equal(match.getState().away,1)
+// R restarts play from a restart and keeps the score.
+beginRestart(throwIn)
+assert.equal(resetPlay().team,1)
+assert.equal(phase(),'playing')
+assert.equal(match.getState().goals,1)
+setMode(5)
+assert.equal(match.getState().goals,1)
+console.log('Match phase checks passed')
