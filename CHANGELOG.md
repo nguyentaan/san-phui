@@ -1,37 +1,44 @@
-# SÂN PHỦI · Lịch sử phiên bản
+# SÂN PHỦI · Version history
 
-## v0.8.0 · Giao bóng giữa sân và hiệu ứng đường bóng
+## v0.8.1 · Separate match rules
 
-- Từ 1v1 đến 5v5, đội Đỏ giao bóng đầu trận tại tâm sân. Sau bàn thắng, đội vừa thủng lưới giao lại. Đối thủ đứng cách tâm ít nhất 3 m. Theo luật tùy chỉnh, nhấn E để chuyền về sân nhà theo mặc định, WASD để đổi hướng hoặc Space để sút. Có thể ghi bàn trực tiếp.
-- Đường chuyền có vệt xanh ngắn, cú sút có vệt vàng cam dài hơn. Hiệu ứng bám theo quỹ đạo bóng, không thay đổi vật lý.
-- Chế độ Tập sút giữ nguyên điểm xuất phát.
+- Match state, the score and restarts now live in `src/game/systems/Match.ts`, which replaces `Duel.ts`. Gameplay is unchanged.
+- Added the architecture document at `docs/architecture.md`.
+- `check-duel.mjs` now also checks the transitions between match phases.
+- Translated the changelog and code comments into English. In-game text stays in Vietnamese.
 
-## v0.7.0 · Đá biên, nhận bóng và hỗ trợ sút
+## v0.8.0 · Centre kickoffs and ball trails
 
-- Trong trận đấu, bóng ra hết biên dọc sẽ được đặt tại điểm ra biên cho đội không chạm cuối. Biên ngang có phạt góc và phát bóng. Dùng WASD để ngắm, E hoặc Space để đưa bóng vào sân.
-- Theo [luật bóng đá 5 người VFF năm 1998](https://vff.org.vn/luat-van-ban/luat-bong-da-5-nguoi-do-uy-ban-the-duc-the-thao-ban-hanh/), đá biên quá 4 giây sẽ mất quyền đá, đối thủ phải cách 5 m. Đá biên trực tiếp không tính bàn. Phạt góc trực tiếp có thể ghi bàn. Chạm lần hai trước cầu thủ khác bị phạt gián tiếp.
-- Tự chuyển điều khiển khi đồng đội đỏ nhận bóng. Số áo hiện trên HUD. Khi thủ môn nhà giữ được bóng, bạn chọn hướng phát.
-- Hỗ trợ ngắm nhẹ trong phạm vi 20° quanh hướng cầu môn. Các cú sút ngang và ngược hướng vẫn tự do.
+- From 1v1 to 5v5, the Red team kicks off from the centre spot at the start of a match. After a goal, the team that conceded kicks off. Opponents stand at least 3 m from the centre. Under a house rule, press E to pass back towards your own half by default, WASD to change direction or Space to shoot. A kickoff can score directly.
+- Passes leave a short blue trail and shots a longer yellow-orange one. The effect follows the ball's path and does not change the physics.
+- Shooting practice keeps its original starting point.
 
-## v0.6.0 · Chọn số người và thi đấu với AI
+## v0.7.0 · Kick-ins, receiving and shot assistance
 
-- Chọn 1v1, 2v2, 3v3, 4v4 hoặc 5v5 ngay trên sân. Chuyển chế độ sẽ bắt đầu lại tỷ số. Chế độ Tập sút giữ bài tập với thủ môn của v0.5.0.
-- 1v1 có hai cầu thủ sân. Từ 2v2 mỗi bên có một thủ môn và các vị trí còn lại là cầu thủ sân.
-- Điều khiển số 10 đội đỏ, tấn công sang phải. Đồng đội chạy chỗ và nhận đường chuyền E. Đội xanh áp sát, chuyền và sút về cầu môn trái.
-- Tính bàn thắng ở hai đầu sân. Bóng bật ra từ thủ môn vẫn trong cuộc khi thi đấu.
+- In a match, a ball that fully crosses a sideline is placed where it went out, for the team that did not touch it last. The goal lines have corners and goal clearances. Aim with WASD, then press E or Space to put the ball in play.
+- Following the [1998 VFF five-a-side rules](https://vff.org.vn/luat-van-ban/luat-bong-da-5-nguoi-do-uy-ban-the-duc-the-thao-ban-hanh/), a team that takes longer than 4 seconds over a kick-in loses it, and opponents must stay 5 m away. A direct kick-in does not count as a goal. A corner can score directly. A second touch before another player touches the ball gives away an indirect free kick.
+- Control switches automatically when a red teammate receives the ball. The HUD shows the shirt number. When the home goalkeeper holds the ball, you choose where to release it.
+- Light aim assistance applies within 20° of the direction of the goal. Sideways and backward shots remain free.
 
-## v0.5.0 · Rê bóng, sút tự do và camera bám bóng
+## v0.6.0 · Team sizes and matches against AI
 
-### Thay đổi so với v0.4.0
+- Choose 1v1, 2v2, 3v3, 4v4 or 5v5 on the pitch. Changing mode resets the score. Shooting practice keeps the goalkeeper drill from v0.5.0.
+- 1v1 has two outfield players. From 2v2 up, each side has one goalkeeper and the rest are outfield players.
+- You control red number 10 and attack to the right. Teammates make runs and receive passes with E. The blue team presses, passes and shoots at the left goal.
+- Goals count at both ends. In a match, a rebound off the goalkeeper stays in play.
 
-- **Rê bóng** — Bóng đi sát chân hơn khi đổi hướng và được hãm khi thả phím. Giữ **Z** để rê sát hoặc **Shift** để đẩy bóng dài hơn khi tăng tốc.
-- **Sút tự do** — Bóng đi theo hướng WASD lúc nhả **Space**, hoặc hướng cầu thủ đang nhìn nếu đứng yên. Trước đây, cú sút luôn hướng về cầu môn đối phương. Phím **1 / 2 / 3** giờ chỉnh lệch trái 6°, sút thẳng hoặc lệch phải 6° so với hướng sút. Mũi tên vàng cho biết hướng bóng trước khi sút.
-- **Camera bám bóng** — Góc nhìn gần hơn, giữ ổn định đường chân trời. Camera zoom gần 10% khi cầu thủ và thủ môn cùng áp sát bóng, zoom xa 12% khi đường chuyền đi ít nhất 3,5 m và 17% khi sút. Giới hạn tốc độ chuyển động và khoảng chờ giúp giảm thay đổi khung hình liên tục.
-- **Khả năng quan sát** — Phần bóng bị cầu thủ hoặc cảnh vật che khuất hiện dưới dạng bóng mờ.
-- **Hai đầu sân** — Thêm lối đi, bồn cây, ghế gỗ và bàn trà có dù ngoài hàng rào. Các chi tiết tĩnh dùng chung một mesh và một vật liệu.
+## v0.5.0 · Dribbling, free shooting and a ball-following camera
 
-### Kiểm thử
+### Changes since v0.4.0
 
-Chạy `node check-duel.mjs` để kiểm tra 9 tình huống đối đầu thủ môn, 8 hướng sút, 12 trường hợp rê bóng và chuyển động camera ở 20, 30, 60 và 120 FPS mô phỏng.
+- **Dribbling** — The ball stays closer to the feet on turns and slows down when you release the keys. Hold **Z** for close control or **Shift** to push the ball further ahead while sprinting.
+- **Free shooting** — The ball follows the WASD direction at the moment you release **Space**, or the direction the player faces when standing still. Previously, shots always went towards the opponent's goal. Keys **1 / 2 / 3** now adjust the shot 6° left, straight or 6° right of the shot direction. A yellow arrow shows the ball's direction before the shot.
+- **Ball-following camera** — The view is closer and keeps the horizon steady. The camera zooms in by almost 10% when the player and goalkeeper both close in on the ball, and zooms out by 12% when a pass travels at least 3.5 m and by 17% on a shot. Speed limits and hold times reduce constant changes of framing.
+- **Visibility** — The part of the ball hidden behind players or scenery appears as a faded ball.
+- **Ends of the pitch** — Added walkways, planters, wooden benches and tea tables with parasols outside the fence. Static details share one mesh and one material.
 
-Bản này vẫn là chế độ tập 1 đấu 1 với thủ môn.
+### Testing
+
+Run `node check-duel.mjs` to check 9 goalkeeper duels, 8 shot directions, 12 dribbling cases and camera motion at a simulated 20, 30, 60 and 120 FPS.
+
+This version is still a 1-on-1 practice mode against a goalkeeper.

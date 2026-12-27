@@ -70,13 +70,13 @@ export interface TubeHouseProps {
   side?: -1 | 0 | 1
   detail?: 'full' | 'lite'
   balcony?: boolean
-  /** Open glowing shopfront (tạp hóa / tiệm) instead of roller shutter. */
+  /** Open glowing shopfront (grocery / small shop) instead of roller shutter. */
   shopfront?: boolean
   groundDoor?: 'shutter' | 'wood'
 }
 
 /**
- * Low-rise Vietnamese tube house (nhà ống) with plastered façade, roller shutter
+ * Low-rise Vietnamese tube house with plastered façade, roller shutter
  * or lit shopfront, framed windows, balconies, AC units, rain awning and a rooftop
  * water tank. Reused with different seeds / palettes for the whole neighbourhood.
  */

@@ -1,7 +1,7 @@
 import { useMemo } from 'react'
 import { useStore } from 'zustand'
 import { Squad } from '../systems/Squad'
-import { duel } from '../systems/Duel'
+import { match } from '../systems/Match'
 import { FieldBot } from '../entities/FieldBot'
 import { Goalkeeper } from '../entities/Goalkeeper'
 import { Football } from '../entities/Football'
@@ -15,7 +15,7 @@ import { Pitch } from './Pitch'
 
 /** Active match scene: only the selected map's content is mounted. */
 export function GameScene({ config }: { config: MapConfig }) {
-  const size = useStore(duel, state => state.size)
+  const size = useStore(match, state => state.size)
   const squad = useMemo(() => size ? new Squad(size) : undefined, [size])
   const { halfLength, halfWidth } = getFieldBounds(config.pitch)
   // Must match Environment B40Fence footprint (visual fence sits at this boundary).

@@ -6,7 +6,7 @@ import { SignBoard } from './VenueSignage'
 const BOTTLE_MATS: THREE.Material[] = [MAT.plasticYellow, MAT.binGreen, MAT.plasticRed, MAT.plate, MAT.plasticBlue, MAT.plasticYellow]
 
 /**
- * Small neighbourhood drink shop (cà phê – giải khát):
+ * Small neighbourhood drink shop:
  * open wooden counter, glowing interior, coffee machine, bottles, striped awning,
  * hanging bulbs and a chalk menu board.
  */

@@ -33,7 +33,7 @@ export function SignBoard({
   )
 }
 
-/** Large blue "SÂN BÓNG MINI SÀI GÒN" banner on its own steel frame. */
+/** Large blue venue-name banner on its own steel frame. */
 export function VenueBanner({
   position,
   assets,

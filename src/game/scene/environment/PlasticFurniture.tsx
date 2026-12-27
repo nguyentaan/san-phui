@@ -106,7 +106,7 @@ export function PlasticStool({
   )
 }
 
-/** Public green wheelie bin (thùng rác) found on every Saigon sidewalk. */
+/** Public green wheelie bin found on every Saigon sidewalk. */
 export function TrashBin({ position, rotation = 0 }: { position: V3; rotation?: number }) {
   return (
     <group position={position} rotation={[0, rotation, 0]} name="trash-bin">
@@ -120,7 +120,7 @@ export function TrashBin({ position, rotation = 0 }: { position: V3; rotation?: 
   )
 }
 
-/** Blue-and-white striped street parasol (dù xếp). */
+/** Blue-and-white striped street parasol. */
 export function Parasol({
   position,
   canopy,

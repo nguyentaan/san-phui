@@ -3,7 +3,7 @@ import { useEffect, useMemo, useRef } from 'react'
 import { BallCollider, CapsuleCollider, RigidBody, useBeforePhysicsStep, type RapierRigidBody } from '@react-three/rapier'
 import { gameRuntime } from '../core/GameRuntime'
 import { PLAYER_ASSET_CONFIG } from '../core/AssetConfig'
-import { duel } from '../systems/Duel'
+import { match } from '../systems/Match'
 import { KeeperMotion } from '../systems/KeeperMotion'
 import { createKeeper } from './player/KeeperRig'
 
@@ -23,7 +23,7 @@ export function Goalkeeper({ x, width }: { x: number; width: number }) {
       mirrored.ballPosition.copy(gameRuntime.ballPosition).applyAxisAngle(up, Math.PI)
       mirrored.ballVelocity.copy(gameRuntime.ballVelocity).applyAxisAngle(up, Math.PI)
     }
-    motion.current.update(x < 0 ? mirrored : gameRuntime, Math.abs(x), width, world.timestep, !!duel.getState().result)
+    motion.current.update(x < 0 ? mirrored : gameRuntime, Math.abs(x), width, world.timestep, match.getState().phase.kind === 'result')
     rig.pose(motion.current, x)
     if (x > 0) gameRuntime.keeperPosition.copy(rig.center)
     body.current?.setNextKinematicTranslation(rig.center)

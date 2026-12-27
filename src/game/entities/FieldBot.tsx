@@ -1,5 +1,5 @@
 import { useStore } from 'zustand'
-import { duel } from '../systems/Duel'
+import { match } from '../systems/Match'
 import { useRef } from 'react'
 import { useFrame } from '@react-three/fiber'
 import { RigidBody, CapsuleCollider, type RapierRigidBody } from '@react-three/rapier'
@@ -9,7 +9,7 @@ import { PlayerModel } from './player/PlayerModel'
 import { PLAYER_ASSET_CONFIG } from '../core/AssetConfig'
 
 export function FieldBot({ player }: { player: Outfielder }) {
-  useStore(duel, state => state.number)
+  useStore(match, state => state.number)
   const body = useRef<RapierRigidBody>(null)
   const visual = useRef<Group>(null)
   useFrame(() => {

@@ -29,7 +29,7 @@ const CANOPY: Array<[number, number, number, number, number, number, LeafMat]> =
 ]
 
 /**
- * Tropical street tree (cây bàng / me style) with a broad leafy crown.
+ * Tropical street tree (tropical almond / tamarind style) with a broad leafy crown.
  * The same low-poly component is reused for the hero tree and smaller yard trees.
  */
 export function TropicalTree({
@@ -87,7 +87,7 @@ export function TropicalTree({
   )
 }
 
-/** Potted tropical plant (chậu cây) for sidewalks, balconies and shop fronts. */
+/** Potted tropical plant for sidewalks, balconies and shop fronts. */
 export function PottedPlant({
   position,
   scale = 1,

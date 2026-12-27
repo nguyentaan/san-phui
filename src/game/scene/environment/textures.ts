@@ -59,7 +59,7 @@ export function createStripedTexture(colorA: string, colorB: string, repeatX = 1
   return texture
 }
 
-/** Corrugated metal roofing sheet (ti-tôn) texture. */
+/** Corrugated metal roofing sheet texture. */
 export function createCorrugatedTexture(base: string, shade: string): THREE.CanvasTexture {
   const texture = canvasTexture(64, 64, (ctx) => {
     ctx.fillStyle = base
@@ -113,7 +113,7 @@ export function createSignTexture(
   })
 }
 
-/** Main far-side venue banner: "SÂN BÓNG MINI SÀI GÒN" with a football on the right. */
+/** Main far-side banner: the venue name with a football on the right. */
 export function createBannerTexture(): THREE.CanvasTexture {
   return canvasTexture(1024, 256, (ctx, w, h) => {
     const gradient = ctx.createLinearGradient(0, 0, 0, h)
