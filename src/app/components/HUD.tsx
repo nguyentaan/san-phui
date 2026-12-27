@@ -1,4 +1,5 @@
 import { useStore } from 'zustand'
+import { sound, toggleMuted } from '../../game/audio/Sound'
 import { inputManager } from '../../game/controls/InputManager'
 import { match, setMode } from '../../game/systems/Match'
 import type { MapConfig } from '../../shared/types/game'
@@ -17,6 +18,7 @@ const CONTROL_HINTS = [
 
 export function HUD({ mapConfig }: { mapConfig: MapConfig }) {
   const { phase, clock, seconds, number, size, away, goals, saves, power, aim } = useStore(match)
+  const { muted } = useStore(sound)
   const restart = phase.kind === 'restart' ? phase.restart : null
   const result = phase.kind === 'result' ? phase.result : null
   const fullTime = phase.kind === 'fullTime'
@@ -84,8 +86,18 @@ export function HUD({ mapConfig }: { mapConfig: MapConfig }) {
           ))}
         </div>
 
-        <div className="rounded-xl border border-white/10 bg-charcoal/65 px-3 py-1.5 text-[11px] text-cream/60 backdrop-blur-sm">
-          F · Ngã   C · Ăn mừng
+        <div className="flex flex-col items-end gap-2">
+          <button type="button" aria-pressed={!muted}
+            onClick={event => {
+              event.currentTarget.blur()
+              toggleMuted()
+            }}
+            className="pointer-events-auto cursor-pointer rounded-xl bg-charcoal/90 px-3 py-1.5 text-xs font-bold text-cream shadow-lg transition-colors hover:bg-charcoal">
+            Âm thanh: {muted ? 'Tắt' : 'Bật'}
+          </button>
+          <div className="rounded-xl border border-white/10 bg-charcoal/65 px-3 py-1.5 text-[11px] text-cream/60 backdrop-blur-sm">
+            F · Ngã   C · Ăn mừng
+          </div>
         </div>
       </footer>
     </div>

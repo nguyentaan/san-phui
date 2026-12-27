@@ -1,6 +1,7 @@
 import { createStore } from 'zustand/vanilla'
 import type { PitchConfig } from '../../shared/types/game'
 import { getFieldBounds } from '../core/FieldBounds'
+import { emit } from '../core/GameEvents'
 import { boundaryRestart, canScoreDirect, kickoffAfter, type Restart } from './Restarts'
 
 export type MatchResult = 'goal' | 'save' | 'away'
@@ -79,6 +80,7 @@ export function score(result: MatchResult) {
     away: state.away + Number(result === 'away'), goals: state.goals + Number(result === 'goal'),
     saves: state.saves + Number(result === 'save'), power: 0, aim: 0,
   })
+  emit(result === 'save' ? { kind: 'save' } : { kind: 'goal', team: result === 'goal' ? 1 : -1 })
 }
 
 /** Also replaces a restart that timed out. */
@@ -87,6 +89,8 @@ export function beginRestart(restart: Restart) {
   enter({ kind: 'restart', restart }, {
     power: 0, seconds: RESTART_LIMIT, ...(restart.kind === 'kickoff' && { number: 10 }),
   })
+  // A keeper picking the ball up is normal play, so the referee stays quiet.
+  if (restart.kind !== 'keeper') emit({ kind: 'whistle' })
 }
 
 export function resumePlay() {
@@ -107,7 +111,10 @@ export function tick(dt: number) {
   const { phase, seconds, size, clock } = store.getState()
   if (phase.kind === 'playing' && size) {
     remaining -= dt
-    if (remaining <= 0) return enter({ kind: 'fullTime' }, { clock: 0, power: 0, aim: 0 })
+    if (remaining <= 0) {
+      enter({ kind: 'fullTime' }, { clock: 0, power: 0, aim: 0 })
+      return emit({ kind: 'fullTime' })
+    }
     if (Math.ceil(remaining) !== clock) store.setState({ clock: Math.ceil(remaining) })
   }
   if (phase.kind !== 'restart' || phase.restart.kind === 'kickoff') return
