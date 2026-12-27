@@ -1,5 +1,9 @@
 # SÂN PHỦI · Version history
 
+## v0.19.1 · Continuous integration
+
+- GitHub now runs lint, the build and `check-duel.mjs` on every pull request.
+
 ## v0.19.0 · Full-time summary
 
 - The full-time card shows shots and possession for both teams, and how many tackles red won.
