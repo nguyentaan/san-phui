@@ -1,5 +1,11 @@
 # SÂN PHỦI · Version history
 
+## v0.18.0 · Accident protection
+
+- Leaving the game window pauses the match.
+- Changing the mode during a match asks first, because it starts again from 0 – 0.
+- Pressing R in open play gives the kickoff to blue. Before, red always got it, so R could rescue a lost ball.
+
 ## v0.17.0 · Whistle reasons
 
 - When the referee stops play, the message now says why: over 4 seconds, a second touch, a goal that does not count, or a throw touched inside the area.
