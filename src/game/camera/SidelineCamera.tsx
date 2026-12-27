@@ -5,36 +5,25 @@ import * as THREE from 'three'
 import { CAMERA_CONFIG } from '../core/GameConfig'
 import { gameRuntime } from '../core/GameRuntime'
 
-const desiredTarget = new THREE.Vector3()
+import { BroadcastMotion } from './BroadcastMotion'
 
-/**
- * Fixed horizontal sideline camera.
- * Sits outside the +Z long sideline and looks across the pitch toward -Z.
- * The pitch plane is XZ (length = X, width = Z) so this is parallel to the sideline
- * and gives an arcade side-view without isometric elevation.
- */
 export function SidelineCamera() {
   const cameraRef = useRef<THREE.PerspectiveCamera>(null)
-  const currentTarget = useRef(new THREE.Vector3(CAMERA_CONFIG.target.x, CAMERA_CONFIG.target.y, CAMERA_CONFIG.target.z))
+  const motion = useRef(new BroadcastMotion())
 
   useFrame((_, delta) => {
     const camera = cameraRef.current
     if (!camera) return
 
-    // Drift the aim slightly with the player, but keep framing stable and on the pitch.
-    desiredTarget.set(
-      CAMERA_CONFIG.target.x + gameRuntime.playerPosition.x * CAMERA_CONFIG.followStrengthX,
-      CAMERA_CONFIG.target.y,
-      CAMERA_CONFIG.target.z + gameRuntime.playerPosition.z * CAMERA_CONFIG.followStrengthZ,
-    )
-    currentTarget.current.lerp(desiredTarget, Math.min(1, CAMERA_CONFIG.followLerp * delta))
-
-    camera.position.set(
-      CAMERA_CONFIG.position.x + (currentTarget.current.x - CAMERA_CONFIG.target.x),
-      CAMERA_CONFIG.position.y,
-      CAMERA_CONFIG.position.z + (currentTarget.current.z - CAMERA_CONFIG.target.z),
-    )
-    camera.lookAt(currentTarget.current)
+    motion.current.update(gameRuntime, delta)
+    const { target, zoom } = motion.current
+    if (Math.abs(camera.zoom - zoom) > 0.0001) {
+      camera.zoom = zoom
+      camera.updateProjectionMatrix()
+    }
+    // Move vertically with the filtered target to keep pitch and horizon steady.
+    camera.position.set(target.x, CAMERA_CONFIG.position.y + target.y - CAMERA_CONFIG.target.y, CAMERA_CONFIG.position.z + target.z)
+    camera.lookAt(target)
   })
 
   return (

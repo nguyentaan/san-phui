@@ -68,6 +68,10 @@ export function FootballModel({ radius = BALL_CONFIG.radius }: { radius?: number
   return <group scale={radius} name="football-model">
     <mesh geometry={sphere} material={white} castShadow />
     <mesh geometry={geometry.panels} material={black} />
+    {/* Draw only the portion occluded by the player or scenery. */}
+    <mesh geometry={sphere} scale={1.012} renderOrder={4}>
+      <meshBasicMaterial color="#fff5cc" transparent opacity={0.58} depthWrite={false} depthFunc={THREE.GreaterDepth} />
+    </mesh>
     <lineSegments geometry={geometry.seams} material={seam} />
   </group>
 }

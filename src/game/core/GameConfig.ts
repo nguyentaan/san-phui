@@ -12,30 +12,22 @@ export const PLAYER_CONFIG = {
 } as const
 
 export const CAMERA_CONFIG = {
-  /**
-   * Fixed TV-broadcast sideline camera.
-   * Positioned outside the +Z long sideline, looking across the pitch toward -Z.
-   * Pitch plane is XZ (length = X goal-to-goal, width = Z sideline-to-sideline).
-   * Tune without touching scene code.
-   */
-  mode: 'fixed-sideline' as const,
-  /**
-   * Camera position (metres). Angle above pitch:
-   *   atan2(position.y - target.y, position.z - target.z) ≈ 23° (TV broadcast feel).
-   */
-  position: { x: 0, y: 12, z: 26 },
-  /** Look-at point (metres). */
-  target: { x: 0, y: 1.0, z: 0 },
-  /** Perspective vertical FOV (degrees). */
-  fov: 48,
+  // Translate parallel to the pitch to preserve screen-relative WASD.
+  mode: 'ball-sideline',
+  position: { x: 0, y: 9, z: 17 },
+  target: { x: 0, y: 0.48, z: 0 },
+  fov: 44,
   near: 0.1,
   far: 200,
-  /**
-   * Gentle follow (0 = fully fixed, 1 = lock to player). Small values keep framing stable.
-   */
-  followStrengthX: 0.12,
-  followStrengthZ: 0.06,
-  followLerp: 2.5,
+  followLerp: 14,
+  heightFollow: 0.22,
+  // Optical zoom ratios and time constants for the broadcast camera.
+  closeZoom: 1.10,
+  shotZoom: 0.83,
+  passZoom: 0.88,
+  longPassDistance: 3.5,
+  zoomRate: 0.39,
+  maxPanSpeed: 29,
 } as const
 
 export const DEFAULT_PITCH: PitchConfig = {

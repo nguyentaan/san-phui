@@ -1,5 +1,4 @@
 import type { PitchConfig } from '../../shared/types/game'
-import { getFieldBounds } from '../core/FieldBounds'
 import { crossesGoal, duel, finish } from '../systems/Duel'
 import { useRef } from 'react'
 import { useFrame } from '@react-three/fiber'
@@ -13,7 +12,6 @@ export function Football({ pitch, spawn, radius = BALL_CONFIG.radius }: { pitch:
   const body = useRef<RapierRigidBody>(null)
   const lastTouch = useRef(-1)
   const parried = useRef(false)
-  const goalX = getFieldBounds(pitch).halfLength
   const previous = useRef({ x: spawn[0], y: radius, z: spawn[1] })
   useAfterPhysicsStep(() => {
     const ball = body.current
@@ -30,19 +28,21 @@ export function Football({ pitch, spawn, radius = BALL_CONFIG.radius }: { pitch:
       parried.current = false
     }
   })
-  useFrame(({ clock }) => {
+  useFrame(({ clock }, dt) => {
     if (!body.current) return
     if (gameRuntime.resetBall) {
       previous.current = { x: spawn[0], y: radius + 0.03, z: spawn[1] }
       body.current.setTranslation(previous.current, true)
       parried.current = false
+      gameRuntime.controllingBall = false
+      gameRuntime.strikeKind = null
       lastTouch.current = -1
       body.current.setLinvel({ x: 0, y: 0, z: 0 }, true)
       body.current.setAngvel({ x: 0, y: 0, z: 0 }, true)
       gameRuntime.resetBall = false
     }
     if (duel.getState().result) return
-    lastTouch.current = touchBall(body.current, clock.elapsedTime, lastTouch.current, radius, goalX, pitch.goalWidth)
+    lastTouch.current = touchBall(body.current, clock.elapsedTime, lastTouch.current, radius, Math.min(dt, 0.05))
     const p = body.current.translation()
     gameRuntime.ballPosition.set(p.x, p.y, p.z)
     const v = body.current.linvel(), a = body.current.angvel()

@@ -1,3 +1,4 @@
+import { shotAngle } from '../systems/BallControlSystem'
 import { duel } from '../systems/Duel'
 import { useRef } from 'react'
 import { useFrame } from '@react-three/fiber'
@@ -21,6 +22,7 @@ const bindings = { KeyE: 'pass', KeyQ: 'tackle', KeyF: 'fall', KeyC: 'celebrate'
 export function ChibiPlayer({ spawn, pitch }: { spawn: Vec2; pitch: PitchConfig }) {
   const body = useRef<RapierRigidBody>(null)
   const visual = useRef<THREE.Group>(null)
+  const arrow = useRef<THREE.Group>(null)
   const animation = useRef<PlayerAnimationState['current']>('idle')
   const action = useRef<{ name: keyof typeof ACTION_DURATION; time: number } | null>(null)
   const movement = useRef<MovementState>({ position: { ...spawn }, velocity: { x: 0, z: 0 }, facing: Math.PI / 2 })
@@ -52,20 +54,30 @@ export function ChibiPlayer({ spawn, pitch }: { spawn: Vec2; pitch: PitchConfig 
     } else if (!action.current && (inputManager.isCharging() || released)) {
       if (!gameRuntime.charging) gameRuntime.shotPower = 0
       gameRuntime.shotPower = Math.min(1, gameRuntime.shotPower + dt / 0.95)
-      gameRuntime.shotAim = inputManager.shotDirection()
       gameRuntime.charging = !released
       if (released) {
         action.current = { name: 'kick', time: 0 }
         gameRuntime.ballActionConsumed = false
       }
-      duel.setState({ power: released ? 0 : Math.ceil(gameRuntime.shotPower * 20) * 5, aim: gameRuntime.shotAim })
+      duel.setState({ power: released ? 0 : Math.ceil(gameRuntime.shotPower * 20) * 5, aim: inputManager.shotDirection() })
     } else {
       if (gameRuntime.charging) duel.setState({ power: 0 })
       gameRuntime.charging = false
     }
     if (!reset && !result) {
-      updateMovement(state, direction, sprinting, dt, bounds.halfLength, bounds.halfWidth)
+      const { x, z } = state.position
+      updateMovement(state, direction, sprinting, dt, bounds.halfLength, bounds.halfWidth, gameRuntime.controllingBall)
+      if (dt > 0) gameRuntime.playerVelocity.set((state.position.x - x) / dt, 0, (state.position.z - z) / dt)
       if (duel.getState().aim !== inputManager.shotDirection()) duel.setState({ aim: inputManager.shotDirection() })
+    }
+    // Snapshot direction at release. Movement during follow-through cannot steer a shot.
+    if (action.current?.name !== 'kick' || action.current.time === 0) {
+      const facing = direction.x || direction.z ? Math.atan2(direction.x, direction.z) : state.facing
+      gameRuntime.shotAngle = shotAngle(facing, inputManager.shotDirection())
+    }
+    if (arrow.current) {
+      arrow.current.rotation.y = gameRuntime.shotAngle
+      arrow.current.visible = gameRuntime.controllingBall && !result
     }
     body.current?.setNextKinematicTranslation({ x: state.position.x, y: BODY_CENTER_Y, z: state.position.z })
     if (visual.current) visual.current.rotation.y = state.facing
@@ -84,12 +96,18 @@ export function ChibiPlayer({ spawn, pitch }: { spawn: Vec2; pitch: PitchConfig 
     gameRuntime.action = action.current?.name as PlayerAnimation ?? null
     gameRuntime.actionTime = action.current?.time ?? 0
     gameRuntime.playerPosition.set(state.position.x, BODY_CENTER_Y, state.position.z)
-    gameRuntime.playerVelocity.set(state.velocity.x, 0, state.velocity.z)
+    if (gameRuntime.resetBall) gameRuntime.playerVelocity.set(0, 0, 0)
     gameRuntime.playerFacing = state.facing
     gameRuntime.isSprinting = sprinting
   })
   return <RigidBody ref={body} type="kinematicPosition" colliders={false} position={[spawn.x, BODY_CENTER_Y, spawn.z]} name="human-player">
     <CapsuleCollider args={[HALF_HEIGHT, PLAYER_CONFIG.radius]} />
+    <group ref={arrow} position={[0, -BODY_CENTER_Y + 0.035, 0]}>
+      <mesh renderOrder={5} position={[0, 0, 1.21]} rotation={[Math.PI / 2, 0, 0]}>
+        <coneGeometry args={[0.105, 0.23, 4]} />
+        <meshBasicMaterial color="#ffda68" transparent depthTest={false} depthWrite={false} />
+      </mesh>
+    </group>
     <group ref={visual}>
       <group position={[0, -BODY_CENTER_Y, 0]}>
         <PlayerModel team="home" number={10} scale={PLAYER_ASSET_CONFIG.scale} animation={animation} />

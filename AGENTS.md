@@ -9,17 +9,18 @@
 - `npm run build` — `tsc -b && vite build` (typecheck + production build). Must pass before handoff.
 - `npm run lint` — `oxlint` (no ESLint). Filter out `legacy-echo-courier/` when judging SÂN PHỦI changes.
 - `npm run preview` — serve production build.
-- No test script is configured. There is no single-test command.
+- Run `node check-duel.mjs` to verify ball physics, dribbling, shot direction and camera motion.
 
 ## Architecture (non-obvious)
 - `src/game/` = simulation/rendering (core, systems, entities, controls, camera, maps, scene). `src/app/` = React UI shell/HUD. `src/shared/` = types/constants/utils. Keep gameplay logic out of React components; keep React UI state separate from sim state.
 - Per-frame game state lives in mutable refs / `src/game/core/GameRuntime.ts` and is updated inside R3F `useFrame` (and Rapier bodies). Do **not** drive player/ball positions with React state per frame.
 - Coordinate system (verified): pitch plane is **XZ**. `X` = goal-to-goal length (`-X` left goal, `+X` right goal). `Z` = sideline-to-sideline width. `Y` is up. Movement/bounds use X/Z (`MovementSystem.ts`, `FieldBounds.ts`, `GameConfig.ts`).
-- Camera: fixed TV-broadcast sideline perspective in `src/game/camera/SidelineCamera.tsx`, tuned via `CAMERA_CONFIG` in `src/game/core/GameConfig.ts`. Camera sits on the `+Z` long sideline looking toward `-Z`. WASD is world-mapped to match this view (`A/D` = `-X/+X` screen left/right, `W/S` = `-Z/+Z` toward far/near sideline); keep movement camera-relative in feel when changing camera.
+- Camera: ball-following sideline camera with smooth automatic zoom in `src/game/camera/SidelineCamera.tsx`, tuned via `CAMERA_CONFIG` in `src/game/core/GameConfig.ts`. Camera sits on the `+Z` long sideline looking toward `-Z`. WASD is world-mapped to match this view (`A/D` = `-X/+X` screen left/right, `W/S` = `-Z/+Z` toward far/near sideline); keep movement camera-relative in feel when changing camera.
 - Input is polled via `src/game/controls/InputManager.ts` (window key listeners) from the frame loop, not React events.
 - Maps are data-driven: add config under `src/game/maps/configurations/` and register in `MapRegistry.ts`. Load only the active map/assets.
 
 ## Conventions / gotchas
+- For each future change set, bump the SemVer version (patch for fixes, minor for features), sync `package.json`, `package-lock.json` and `index.html`, and document changes from the previous version in `CHANGELOG.md`.
 - TypeScript is strict about unused locals/params (`noUnusedLocals`, `noUnusedParameters`); unused values fail `npm run build`.
 - Placeholder art is procedural Three.js geometry and is intentionally labelled as placeholder; do not claim GLB/animation assets exist.
 - Prefer small, verifiable gameplay increments. Do not rewrite unrelated systems or reintroduce the old isometric camera unless asked.

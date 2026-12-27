@@ -8,7 +8,7 @@ export const BALL_CONFIG = {
   linearDamping: 0.18,
   angularDamping: 0.28,
   touchReach: 1.05,
-  touchInterval: 0.22,
+  touchInterval: 0.095,
   kickSpeed: 18,
   passSpeed: 10,
 } as const

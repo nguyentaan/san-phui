@@ -2,49 +2,80 @@ import type { RapierRigidBody } from '@react-three/rapier'
 import { gameRuntime } from '../core/GameRuntime'
 import { BALL_CONFIG } from '../core/AssetConfig'
 
+/** Optional six-degree adjustment relative to the direction of play. */
+export function shotAngle(facing: number, trim: number) {
+  return facing - trim * Math.PI / 30
+}
+
 /** Discrete velocity-change impulses. No parenting, teleporting or per-frame ball pinning. */
-export function touchBall(body: RapierRigidBody, time: number, previousTouch: number, radius: number, goalX: number, goalWidth: number): number {
+export function touchBall(body: RapierRigidBody, time: number, previousTouch: number, radius: number, dt = 0): number {
   const ball = body.translation()
   const player = gameRuntime.playerPosition
-  const dx = ball.x - player.x, dz = ball.z - player.z
+  // The kinematic target is one render step ahead of the simulated ball.
+  const dx = ball.x - player.x + gameRuntime.playerVelocity.x * dt
+  const dz = ball.z - player.z + gameRuntime.playerVelocity.z * dt
   const distance = Math.hypot(dx, dz)
-  if (distance > BALL_CONFIG.touchReach || ball.y > radius * 3.5) return previousTouch
+  const held = gameRuntime.controllingBall
+  if (distance > BALL_CONFIG.touchReach + (held ? 0.24 : 0) || ball.y > radius * 3.5) {
+    gameRuntime.controllingBall = false
+    return previousTouch
+  }
   const fx = Math.sin(gameRuntime.playerFacing), fz = Math.cos(gameRuntime.playerFacing)
   const action = gameRuntime.action
   const speed = gameRuntime.playerVelocity.length()
-  const windingUp = action === 'kick' && !gameRuntime.ballActionConsumed && gameRuntime.actionTime < 0.25
-  // Take a settling touch only when stopping, never freeze a running dribble.
-  if ((windingUp || gameRuntime.charging) && speed < 0.5 && dx * fx + dz * fz > 0 &&
-      Math.hypot(body.linvel().x, body.linvel().z) > 0.5 && time - previousTouch > 0.06) {
-    body.setLinvel({ x: 0, y: 0, z: 0 }, true)
-    body.setAngvel({ x: 0, y: 0, z: 0 }, true)
-    return time
-  }
-  const striking = (action === 'kick' || action === 'pass') && dx * fx + dz * fz > 0 &&
+  const windingUp = (action === 'kick' || action === 'pass') && !gameRuntime.ballActionConsumed
+  const striking = (action === 'kick' || action === 'pass') && (held || dx * fx + dz * fz > 0) &&
     gameRuntime.actionTime >= (action === 'kick' ? 0.25 : 0.19) && gameRuntime.actionTime < 0.36 && !gameRuntime.ballActionConsumed
   if (striking) {
     const velocity = body.linvel()
     const shooting = action === 'kick'
     const power = gameRuntime.shotPower
     const speed = shooting ? BALL_CONFIG.kickSpeed * (0.92 + power * 0.58) : BALL_CONFIG.passSpeed
-    const angle = shooting ? Math.atan2(goalX - ball.x, gameRuntime.shotAim * (goalWidth / 2 - 0.45) - ball.z) : gameRuntime.playerFacing
+    const angle = shooting ? gameRuntime.shotAngle : gameRuntime.playerFacing
     const lift = shooting ? 1.2 + 4 * power : 0.25
     body.applyImpulse({
       x: (Math.sin(angle) * speed - velocity.x) * BALL_CONFIG.mass,
       y: (lift - velocity.y) * BALL_CONFIG.mass,
       z: (Math.cos(angle) * speed - velocity.z) * BALL_CONFIG.mass,
     }, true)
+    gameRuntime.controllingBall = false
+    gameRuntime.strikeOrigin.set(ball.x, ball.y, ball.z)
+    gameRuntime.strikeKind = action
+    gameRuntime.strikeId++
     gameRuntime.ballActionConsumed = true
     return time
   }
-  const interval = speed < 3 ? 0.14 : BALL_CONFIG.touchInterval
-  if ((action && !windingUp) || speed < 0.5 || time - previousTouch < interval || dx * fx + dz * fz < -0.1) return previousTouch
+
   const velocity = body.linvel()
-  const lead = gameRuntime.isSprinting ? 0.97 : speed < 3 ? 0.63 : 0.79
-  const target = Math.max(0, Math.min(speed + (lead - distance) / interval + 0.3, gameRuntime.isSprinting ? 10 : 7))
-  const vx = fx * target - dx * 0.3, vz = fz * target - dz * 0.3
-  body.applyImpulse({ x: (vx - velocity.x) * BALL_CONFIG.mass, y: 0, z: (vz - velocity.z) * BALL_CONFIG.mass }, true)
-  // Physical rolling spin, free to change through Rapier contact/friction.
-  body.setAngvel({ x: vz / radius, y: 0, z: -vx / radius }, true)
+  const rollingSpeed = Math.hypot(velocity.x, velocity.z)
+  if ((action && !windingUp) || ball.y > radius * 2 || Math.abs(velocity.y) > 2 ||
+      (!held && (rollingSpeed > 11 || dx * fx + dz * fz < -0.16))) {
+    gameRuntime.controllingBall = false
+    return previousTouch
+  }
+  gameRuntime.controllingBall = true
+  const movement = gameRuntime.playerVelocity
+  const close = speed < 3
+  const sprint = gameRuntime.isSprinting && !close
+  const interval = close ? 0.06 : sprint ? 0.12 : BALL_CONFIG.touchInterval
+  const change = Math.hypot(velocity.x - movement.x, velocity.z - movement.z)
+  const stopping = speed < 0.1
+  if (stopping && rollingSpeed < 0.005 && distance < 0.94) return previousTouch
+  // Shorten the next touch immediately on braking or changing direction.
+  if (held && time - previousTouch < (stopping ? 0 : change > 1.8 ? 0.032 : interval)) return previousTouch
+
+  // Move the contact point around the capsule on turns instead of kicking through it.
+  const lead = sprint ? 0.9 : close ? 0.65 : 0.74
+  const bearing = Math.atan2(dx, dz)
+  const error = gameRuntime.playerFacing - bearing
+  const turn = Math.atan2(Math.sin(error), Math.cos(error))
+  const next = bearing + Math.max(-0.58, Math.min(0.58, turn))
+  const horizon = Math.abs(turn) > 0.45 ? 0.062 : interval
+  const settle = stopping && distance < 0.94
+  const vx = settle ? 0 : movement.x + (Math.sin(next) * lead - dx) / horizon
+  const vz = settle ? 0 : movement.z + (Math.cos(next) * lead - dz) / horizon
+  const limit = Math.min(1, 12 / Math.max(0.01, Math.hypot(vx, vz)))
+  body.applyImpulse({ x: (vx * limit - velocity.x) * BALL_CONFIG.mass, y: 0, z: (vz * limit - velocity.z) * BALL_CONFIG.mass }, true)
+  body.setAngvel({ x: vz * limit / radius, y: 0, z: -vx * limit / radius }, true)
   return time
 }

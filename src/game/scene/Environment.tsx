@@ -3,6 +3,7 @@ import * as THREE from 'three'
 import type { MapConfig } from '../../shared/types/game'
 import { getFieldBounds } from '../core/FieldBounds'
 import { createEnvAssets } from './environment/assets'
+import { SideCourts } from './environment/SideCourts'
 import { B40Fence } from './environment/B40Fence'
 import { DrinkShop } from './environment/DrinkShop'
 import { FloodlightRig } from './environment/Floodlight'
@@ -145,6 +146,7 @@ export function Environment({ config }: { config: MapConfig }) {
       <mesh geometry={GEO.box} material={MAT.concreteDark} position={[0, 0.004, -17.5]} scale={[82, 0.012, 0.22]} receiveShadow />
 
       {/* ── B40 FENCE ───────────────────────────────────────────────── */}
+      <SideCourts edge={fenceHalfL} />
       <group position={[0, -0.03, 0]}>
         <B40Fence halfLength={fenceHalfL} halfWidth={fenceHalfW} farHeight={fenceHeightFar} nearHeight={fenceHeightNear} assets={assets} />
       </group>

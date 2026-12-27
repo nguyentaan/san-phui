@@ -37,11 +37,11 @@ export function HUD({ mapConfig }: { mapConfig: MapConfig }) {
       <div aria-live="polite" className="absolute bottom-24 left-1/2 -translate-x-1/2 rounded-xl bg-charcoal/90 px-5 py-3 text-center text-sm font-bold shadow-lg">
         {result ? <span className="text-xl text-warm-yellow">{result === 'goal' ? 'VÀOOO!' : 'THỦ MÔN CẢN PHÁ!'}</span> :
           power ? <>
-            {aim < 0 ? 'Góc xa ↑' : aim > 0 ? 'Góc gần ↓' : 'Chính giữa'} · {power}%
+            {aim < 0 ? 'Lệch trái 6°' : aim > 0 ? 'Lệch phải 6°' : 'Sút thẳng'} · {power}%
             <div className="mt-2 h-2 w-52 overflow-hidden rounded-full bg-white/20">
               <div className="h-full bg-warm-yellow" style={{ width: power + '%' }} />
             </div>
-          </> : <span>1 / 2 / 3 · Chọn góc　<strong className="text-warm-yellow">{aim < 0 ? 'Xa ↑' : aim > 0 ? 'Gần ↓' : 'Giữa →'}</strong></span>}
+          </> : <span>WASD · Hướng sút　1 / 2 / 3 · Chỉnh góc　<strong className="text-warm-yellow">{aim < 0 ? 'Lệch trái 6°' : aim > 0 ? 'Lệch phải 6°' : 'Sút thẳng'}</strong></span>}
       </div>
 
       <footer className="flex items-end justify-between gap-4">
@@ -61,5 +61,3 @@ export function HUD({ mapConfig }: { mapConfig: MapConfig }) {
     </div>
   )
 }
-
-

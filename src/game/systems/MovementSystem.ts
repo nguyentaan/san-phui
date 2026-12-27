@@ -19,8 +19,12 @@ export function updateMovement(
   dt: number,
   halfLength: number,
   halfWidth: number,
+  controlling = false,
 ): void {
-  const maxSpeed = sprinting ? PLAYER_CONFIG.sprintSpeed : PLAYER_CONFIG.walkSpeed
+  // Plant the supporting foot on a sharp cut before accelerating away.
+  const alignment = inputDirection.x * Math.sin(state.facing) + inputDirection.z * Math.cos(state.facing)
+  const turning = controlling && alignment < 0.15
+  const maxSpeed = turning ? 2.6 : sprinting ? PLAYER_CONFIG.sprintSpeed : PLAYER_CONFIG.walkSpeed
   const targetVx = inputDirection.x * maxSpeed
   const targetVz = inputDirection.z * maxSpeed
   const hasInput = inputDirection.x !== 0 || inputDirection.z !== 0

@@ -18,6 +18,7 @@ export function Goalkeeper({ x, width }: { x: number; width: number }) {
   useBeforePhysicsStep(world => {
     motion.current.update(gameRuntime, x, width, world.timestep, !!duel.getState().result)
     rig.pose(motion.current, x)
+    gameRuntime.keeperPosition.copy(rig.center)
     body.current?.setNextKinematicTranslation(rig.center)
     body.current?.setNextKinematicRotation(rig.root.quaternion)
     left.current?.setNextKinematicTranslation(rig.sides[0].hand)

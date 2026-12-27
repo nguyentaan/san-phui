@@ -28,7 +28,6 @@ class InputManager {
         if (event.code.startsWith('Arrow')) event.preventDefault()
         this.pressed.add(event.code)
         if (!event.repeat && event.code.startsWith('Digit')) this.aim = Number(event.code.slice(-1)) - 2
-        if (MOVE_KEYS[event.code]?.z) this.aim = MOVE_KEYS[event.code].z
       }
     }
     const onKeyUp = (event: KeyboardEvent) => {
