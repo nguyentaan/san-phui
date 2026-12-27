@@ -98,7 +98,7 @@ stateDiagram-v2
 
 - **Binds:** all
 - **Prevents:** direct writes that skip a rule, such as scoring twice for one goal.
-- **Rule:** only `Match.ts` calls `setState` on the store. Other files call named commands: `setMode`, `resetPlay`, `score`, `beginRestart`, `resumePlay`, `setShot` and `setControlled`. Later steps add commands for the rematch and pause. The exported store has no `setState`, so a direct write fails the build. Any file may read. A command that is illegal in the current phase does nothing.
+- **Rule:** only `Match.ts` calls `setState` on the store. Other files call named commands: `setMode`, `resetPlay`, `score`, `beginRestart`, `resumePlay`, `setShot` and `setControlled`. `resetPlay` starts a rematch after full time. A later step adds a command for pause. The exported store has no `setState`, so a direct write fails the build. Any file may read. A command that is illegal in the current phase does nothing.
 - **Trade-off:** a few more function names, in exchange for one place to look when the score is wrong.
 
 ### AD-3: The phase is one value
@@ -170,7 +170,7 @@ No additions. Installed versions, read from `node_modules` on 2026-12-28:
 
 ## Rollout
 
-Each step ships alone and leaves the game playable. Step 1 is implemented in v0.8.1.
+Each step ships alone and leaves the game playable. Step 1 is implemented in v0.8.1 and step 2 in v0.9.0.
 
 | Step | Change | Decisions | Ships with |
 |---|---|---|---|
@@ -201,7 +201,7 @@ Each step ships alone and leaves the game playable. Step 1 is implemented in v0.
 
 ## Open questions
 
-For the product owner. Step 2 needs these answers; step 1 does not:
+For the product owner. v0.9.0 uses the assumed answers, so change the code if an answer differs:
 
 1. How long is a match? `[ASSUMPTION: 3 minutes]`
 2. Does the clock stop during restarts and goal celebrations? `[ASSUMPTION: yes, it runs only in "playing"]`

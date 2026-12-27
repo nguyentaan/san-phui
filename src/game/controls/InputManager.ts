@@ -69,6 +69,11 @@ class InputManager {
     return direction
   }
 
+  /** Lets an on-screen button share the keyboard's path. */
+  press(code: string) {
+    this.queued.add(code)
+  }
+
   resetAim() {
     this.aim = 0
   }

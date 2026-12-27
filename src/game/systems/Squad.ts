@@ -193,6 +193,11 @@ export class Squad {
     game.ballActionConsumed=true
     resumePlay()
   }
+
+  /** Stop bots running on the spot once updates end. */
+  rest() {
+    for (const p of this.players) p.animation.current = 'idle'
+  }
   private locked = 0
   private receiver: Outfielder | undefined
   private receiveTime = 0

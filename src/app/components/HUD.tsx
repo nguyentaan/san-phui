@@ -1,4 +1,5 @@
 import { useStore } from 'zustand'
+import { inputManager } from '../../game/controls/InputManager'
 import { match, setMode } from '../../game/systems/Match'
 import type { MapConfig } from '../../shared/types/game'
 
@@ -15,9 +16,10 @@ const CONTROL_HINTS = [
 ]
 
 export function HUD({ mapConfig }: { mapConfig: MapConfig }) {
-  const { phase, seconds, number, size, away, goals, saves, power, aim } = useStore(match)
+  const { phase, clock, seconds, number, size, away, goals, saves, power, aim } = useStore(match)
   const restart = phase.kind === 'restart' ? phase.restart : null
   const result = phase.kind === 'result' ? phase.result : null
+  const fullTime = phase.kind === 'fullTime'
   return (
     <div className="pointer-events-none absolute inset-0 flex flex-col justify-between p-5 text-cream">
       <header className="flex items-start justify-between gap-4">
@@ -34,7 +36,10 @@ export function HUD({ mapConfig }: { mapConfig: MapConfig }) {
 
         <div className="flex items-center gap-4 rounded-2xl border border-white/15 bg-charcoal/90 px-5 py-2 shadow-lg">
           <div className="text-center text-xs font-bold text-coral">{size ? 'ĐỎ' : 'BÀN THẮNG'}<div className="text-2xl text-white">{goals}</div></div>
-          <span className="text-white/40">/</span>
+          {size ? <span role="timer" aria-label="Thời gian còn lại"
+            className={`w-14 text-center text-xl font-extrabold tabular-nums ${clock <= 10 ? 'text-coral' : 'text-warm-yellow'}`}>
+            {Math.floor(clock / 60)}:{String(clock % 60).padStart(2, '0')}
+          </span> : <span className="text-white/40">/</span>}
           <div className="text-center text-xs font-bold text-sky-300">{size ? 'XANH' : 'CẢN PHÁ'}<div className="text-2xl text-white">{size ? away : saves}</div></div>
         </div>
       </header>
@@ -48,8 +53,16 @@ export function HUD({ mapConfig }: { mapConfig: MapConfig }) {
             }}>{label}</button>
         ))}
       </nav>
-      <div aria-live="polite" className="absolute bottom-24 left-1/2 -translate-x-1/2 rounded-xl bg-charcoal/90 px-5 py-3 text-center text-sm font-bold shadow-lg">
-        {restart ? <span className="text-warm-yellow">
+      <div aria-live="polite" className={`absolute left-1/2 -translate-x-1/2 rounded-xl bg-charcoal/90 text-center text-sm font-bold shadow-lg ${fullTime ? 'top-1/2 -translate-y-1/2 px-10 py-7' : 'bottom-24 px-5 py-3'}`}>
+        {fullTime ? <>
+          <p className="text-cream/70">HẾT GIỜ</p>
+          <p className="mt-1 text-2xl text-warm-yellow">{goals > away ? 'ĐỘI ĐỎ THẮNG!' : goals < away ? 'ĐỘI XANH THẮNG!' : 'HÒA!'}</p>
+          <p className="mt-2 text-4xl font-extrabold tabular-nums"><span className="text-coral">{goals}</span> – <span className="text-sky-300">{away}</span></p>
+          <button type="button" onClick={() => inputManager.press('KeyR')}
+            className="pointer-events-auto mt-5 cursor-pointer rounded-lg bg-warm-yellow px-5 py-2 text-charcoal transition-colors hover:bg-cream">
+            Đấu lại (R)
+          </button>
+        </> : restart ? <span className="text-warm-yellow">
           {restart.team === 1 ? 'ĐỎ' : 'XANH'} · {{kickoff:'Giao bóng',line:'Đá biên',corner:'Phạt góc',indirect:'Phạt gián tiếp',clearance:size >= 2 ? 'Ném phát bóng' : 'Phát bóng',keeper:'Thủ môn giữ bóng'}[restart.kind]}{restart.kind !== 'kickoff' && ` · ${seconds}s`}
           {restart.team < 0 ? ' · Chờ đối thủ đá' : restart.kind === 'kickoff' ? ' · E chuyền về · WASD đổi hướng' : ' · WASD ngắm · E chuyền / Space sút'}
         </span> : result ? <span className="text-xl text-warm-yellow">{result === 'away' ? 'ĐỘI XANH GHI BÀN!' : result === 'goal' ? 'VÀOOO!' : 'THỦ MÔN CẢN PHÁ!'}</span> :
