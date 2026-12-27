@@ -79,7 +79,8 @@ export class Squad {
   recordTouch(id:number, ball:Vec2, bounds:FieldBounds) {
     if (this.untouched && !this.violation) {
       if (this.throwing && inArea(ball,this.untouched.team,bounds)) this.violation=this.untouched
-      else if (id===this.kicker) this.violation=indirect(ball,-Math.sign(id),bounds)
+      // Alone in 1v1, the taker has nobody to pass to and may play the ball again.
+      else if (id===this.kicker && this.hasKeepers) this.violation=indirect(ball,-Math.sign(id),bounds)
       this.untouched=null
     }
     this.lastTeam=Math.sign(id)
@@ -167,6 +168,22 @@ export class Squad {
     beginRestart(r)
   }
 
+  /** The blue keeper throws to the teammate furthest from red. */
+  awayRestartAngle(r: Restart) {
+    if (this.hasKeepers && keeperRestart(r)) {
+      let best = 0, target: Outfielder | undefined
+      for (const p of this.players) {
+        if (p.side > 0) continue
+        const space = Math.min(distance(p,game.playerPosition), ...this.players.filter(q=>q.side>0).map(q=>distance(p,q)))
+        if (space > best) { best = space; target = p }
+      }
+      if (target) return Math.atan2(target.x-r.x,target.z-r.z)
+    }
+    // With no teammate behind, open forwards and away from the human.
+    if (r.kind === 'kickoff') return restartAngle(r,this.hasKeepers ? {x:0,z:0} : {x:-1,z:-Math.sign(game.playerPosition.z)})
+    return restartAngle(r,{x:-0.8,z:-Math.sign(r.z)})
+  }
+
   resume(body: RapierRigidBody, r: Restart, angle: number, shoot: boolean) {
     this.releaseDelay=0.24
     this.untouched=r
@@ -180,11 +197,14 @@ export class Squad {
         angle = Math.atan2(support.x,support.z)
       }
     }
-    const speed = shoot ? 15 : 10
-    strikeBall(body,shoot?'kick':'pass',{ x:Math.sin(angle)*speed,y:shoot?1.8:0.2,z:Math.cos(angle)*speed })
+    // With no teammate, a restart is a tap the taker can run on to.
+    const speed = shoot ? 15 : this.hasKeepers ? 10 : 5
+    // Keepers throw over nearby players, because a throw touched inside the area is retaken.
+    const lift = shoot ? 1.8 : this.hasKeepers && keeperRestart(r) ? 4 : 0.2
+    strikeBall(body,shoot?'kick':'pass',{ x:Math.sin(angle)*speed,y:lift,z:Math.cos(angle)*speed })
     body.setAngvel({x:0,y:0,z:0},true)
     if (this.taker) {
-      this.taker.cooldown = 0.65
+      this.taker.cooldown = this.hasKeepers ? 0.65 : 0.3
       this.taker.animation.current='pass'
     }
     this.active = true
