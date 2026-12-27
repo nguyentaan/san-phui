@@ -127,6 +127,7 @@ type Phase =
 - **Binds:** tackle and later features
 - **Prevents:** gameplay changing because someone moved a component.
 - **Rule:** one `useFrame` calls gameplay in this order: input and player, ball touch, squad AI, match rules, then `Match.tick`. Camera and visual effects keep their own `useFrame` and never write game state.
+- **Where:** `src/game/core/GameLoop.ts`. Components register a step with `useGameStep`.
 - **Rejected:** `useFrame` priorities. They spread the order across files, and a positive priority turns off React Three Fiber's automatic rendering.
 - **Note:** Rapier's step stays outside this loop and runs first in the frame, as today.
 
@@ -170,7 +171,7 @@ No additions. Installed versions, read from `node_modules` on 2026-12-28:
 
 ## Rollout
 
-Each step ships alone and leaves the game playable. Step 1 is implemented in v0.8.1 and step 2 in v0.9.0.
+Each step ships alone and leaves the game playable. Step 1 is implemented in v0.8.1, step 2 in v0.9.0 and step 3 in v0.10.0.
 
 | Step | Change | Decisions | Ships with |
 |---|---|---|---|
@@ -193,7 +194,7 @@ Each step ships alone and leaves the game playable. Step 1 is implemented in v0.
 
 | What | Decide when |
 |---|---|
-| How a tackle wins the ball | Working tackle |
+| Fouls and AI tackles | Playtests show the tackle needs them |
 | Sound files and mixing | Sound |
 | Difficulty settings | Difficulty levels |
 | Input for touch or a second player | Either feature is chosen; `InputManager` serves one keyboard player today |

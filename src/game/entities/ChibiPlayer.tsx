@@ -4,16 +4,16 @@ import { useStore } from 'zustand'
 import { assistedShot } from '../systems/BallControlSystem'
 import { celebrationOver, match, resetPlay, setShot, tick } from '../systems/Match'
 import { useRef } from 'react'
-import { useFrame } from '@react-three/fiber'
 import { CapsuleCollider, RigidBody, type RapierRigidBody } from '@react-three/rapier'
 import * as THREE from 'three'
 import type { PitchConfig, Vec2 } from '../../shared/types/game'
 import { inputManager } from '../controls/InputManager'
+import { useGameStep } from '../core/GameLoop'
 import { gameRuntime } from '../core/GameRuntime'
-import { PLAYER_CONFIG } from '../core/GameConfig'
+import { PLAYER_CONFIG, TACKLE_CONFIG } from '../core/GameConfig'
 import { PLAYER_ASSET_CONFIG } from '../core/AssetConfig'
 import { getFieldBounds } from '../core/FieldBounds'
-import { updateMovement, type MovementState } from '../systems/MovementSystem'
+import { updateMovement, updateTackle, type MovementState } from '../systems/MovementSystem'
 import { PlayerModel, type PlayerAnimationState } from './player/PlayerModel'
 import { ACTION_DURATION, type PlayerAnimation } from './player/PlayerAnimations'
 
@@ -32,7 +32,7 @@ export function ChibiPlayer({ spawn, pitch, squad }: { squad?: Squad; spawn: Vec
   const movement = useRef<MovementState>({ position: { ...spawn }, velocity: { x: 0, z: 0 }, facing: Math.PI / 2 })
   const initial = useRef(true)
   const bounds = getFieldBounds(pitch)
-  useFrame((_, rawDelta) => {
+  useGameStep('player', rawDelta => {
     const dt = Math.min(rawDelta, 0.05), state = movement.current
     const sprinting = inputManager.isSprinting()
     const { phase, goals, away } = match.getState()
@@ -113,7 +113,8 @@ export function ChibiPlayer({ spawn, pitch, squad }: { squad?: Squad; spawn: Vec
     }
     if (!reset && !result && !squad?.holdingStep) {
       const { x, z } = state.position
-      updateMovement(state, direction, sprinting, dt, bounds.halfLength, bounds.halfWidth, gameRuntime.controllingBall)
+      if (action.current?.name === 'tackle') updateTackle(state, action.current.time, gameRuntime.ballActionConsumed, dt, bounds.halfLength, bounds.halfWidth)
+      else updateMovement(state, direction, sprinting, dt, bounds.halfLength, bounds.halfWidth, gameRuntime.controllingBall)
       if (dt > 0) gameRuntime.playerVelocity.set((state.position.x - x) / dt, 0, (state.position.z - z) / dt)
       if (match.getState().aim !== inputManager.shotDirection()) setShot({ aim: inputManager.shotDirection() })
     }
@@ -130,14 +131,18 @@ export function ChibiPlayer({ spawn, pitch, squad }: { squad?: Squad; spawn: Vec
     body.current?.setNextKinematicTranslation({ x: state.position.x, y: BODY_CENTER_Y, z: state.position.z })
     if (visual.current) visual.current.rotation.y = state.facing
     for (const [key, name] of Object.entries(bindings)) {
-      if (inputManager.consume(key) && !action.current && !gameRuntime.charging) {
+      if (inputManager.consume(key) && !action.current && !gameRuntime.charging &&
+          (name !== 'tackle' || !gameRuntime.controllingBall)) {
         action.current = { name, time: 0 }
         gameRuntime.ballActionConsumed = false
       }
     }
     if (action.current) {
       action.current.time += dt
-      if (action.current.time >= ACTION_DURATION[action.current.name]) action.current = null
+      const { name, time } = action.current
+      // A won tackle gets up early. A missed one stays down.
+      const won = name === 'tackle' && gameRuntime.ballActionConsumed && time >= TACKLE_CONFIG.followThrough
+      if (won || time >= ACTION_DURATION[name]) action.current = null
     }
     const speed = Math.hypot(state.velocity.x, state.velocity.z)
     animation.current = (squad?.holdingStep && squad.untouched?.team === 1 ? gameRuntime.strikeKind : null) ?? action.current?.name ?? (speed < 0.15 ? 'idle' : speed < 3 ? 'walk' : sprinting ? 'sprint' : 'run')

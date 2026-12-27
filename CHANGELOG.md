@@ -1,5 +1,12 @@
 # SÂN PHỦI · Version history
 
+## v0.10.0 · Working tackle
+
+- Press Q to slide in the direction you face. A slide that reaches a low ball in front of you wins it, and nearby opponents cannot take it back for 0.8 seconds.
+- A missed tackle leaves you on the ground for the rest of its 0.85 seconds. You cannot steer or cancel a slide.
+- Q does nothing while you control the ball.
+- Player, ball, AI and match rules now run in one fixed order each frame, and every kick, pass, restart and tackle goes through one function.
+
 ## v0.9.0 · Match clock, full time and rematch
 
 - Matches from 1v1 to 5v5 last 3 minutes. The clock runs only while the ball is in play and stops for restarts and goal celebrations.

@@ -2,6 +2,7 @@ import type { Squad } from './Squad'
 import type { RapierRigidBody } from '@react-three/rapier'
 import { gameRuntime } from '../core/GameRuntime'
 import { BALL_CONFIG } from '../core/AssetConfig'
+import { TACKLE_CONFIG } from '../core/GameConfig'
 
 /** Optional six-degree adjustment relative to the direction of play. */
 export function shotAngle(facing: number, trim: number) {
@@ -22,6 +23,28 @@ export function assistedShot(facing: number, trim: number, ball: {x:number;z:num
   return raw + Math.atan2(Math.sin(delta),Math.cos(delta))*blend*0.8
 }
 
+/** The only way to strike the ball, so every strike gets the same trail, camera and sound cues. */
+export function strikeBall(body: RapierRigidBody, kind: 'kick' | 'pass' | 'tackle', velocity: { x: number; y: number; z: number }) {
+  body.setLinvel(velocity, true)
+  gameRuntime.strikeOrigin.copy(body.translation())
+  gameRuntime.strikeKind = kind
+  gameRuntime.strikeId++
+  gameRuntime.controllingBall = false
+}
+
+/** Win a low ball in front of the slide. Returns whether it was won. */
+function tackleBall(body: RapierRigidBody, dx: number, dz: number, radius: number, squad?: Squad) {
+  const { actionTime: time, playerFacing: facing } = gameRuntime
+  const distance = Math.hypot(dx, dz)
+  if (gameRuntime.ballActionConsumed || time > TACKLE_CONFIG.winUntil ||
+      distance > TACKLE_CONFIG.reach || body.translation().y > radius * 3.5 ||
+      dx * Math.sin(facing) + dz * Math.cos(facing) < distance * TACKLE_CONFIG.cone) return false
+  strikeBall(body, 'tackle', { x: Math.sin(facing) * TACKLE_CONFIG.ballSpeed, y: 0, z: Math.cos(facing) * TACKLE_CONFIG.ballSpeed })
+  gameRuntime.ballActionConsumed = true
+  squad?.dispossess(body.translation())
+  return true
+}
+
 /** Discrete velocity-change impulses. No parenting, teleporting or per-frame ball pinning. */
 export function touchBall(body: RapierRigidBody, time: number, previousTouch: number, radius: number, dt = 0, squad?: Squad): number {
   const ball = body.translation()
@@ -29,6 +52,10 @@ export function touchBall(body: RapierRigidBody, time: number, previousTouch: nu
   // The kinematic target is one render step ahead of the simulated ball.
   const dx = ball.x - player.x + gameRuntime.playerVelocity.x * dt
   const dz = ball.z - player.z + gameRuntime.playerVelocity.z * dt
+  if (gameRuntime.action === 'tackle') {
+    gameRuntime.controllingBall = false
+    return tackleBall(body, dx, dz, radius, squad) ? time : previousTouch
+  }
   const distance = Math.hypot(dx, dz)
   const held = gameRuntime.controllingBall
   if (distance > BALL_CONFIG.touchReach + (held ? 0.24 : 0) || ball.y > radius * 3.5) {
@@ -42,21 +69,12 @@ export function touchBall(body: RapierRigidBody, time: number, previousTouch: nu
   const striking = (action === 'kick' || action === 'pass') && (held || dx * fx + dz * fz > 0) &&
     gameRuntime.actionTime >= (action === 'kick' ? 0.25 : 0.19) && gameRuntime.actionTime < 0.36 && !gameRuntime.ballActionConsumed
   if (striking) {
-    const velocity = body.linvel()
     const shooting = action === 'kick'
     const power = gameRuntime.shotPower
     const speed = shooting ? BALL_CONFIG.kickSpeed * (0.92 + power * 0.58) : BALL_CONFIG.passSpeed
     const angle = shooting ? gameRuntime.shotAngle : (squad?.passTarget(ball, gameRuntime.playerFacing) ?? gameRuntime.playerFacing)
     const lift = shooting ? 1.2 + 4 * power : 0.25
-    body.applyImpulse({
-      x: (Math.sin(angle) * speed - velocity.x) * BALL_CONFIG.mass,
-      y: (lift - velocity.y) * BALL_CONFIG.mass,
-      z: (Math.cos(angle) * speed - velocity.z) * BALL_CONFIG.mass,
-    }, true)
-    gameRuntime.controllingBall = false
-    gameRuntime.strikeOrigin.set(ball.x, ball.y, ball.z)
-    gameRuntime.strikeKind = action
-    gameRuntime.strikeId++
+    strikeBall(body, action, { x: Math.sin(angle) * speed, y: lift, z: Math.cos(angle) * speed })
     gameRuntime.ballActionConsumed = true
     return time
   }

@@ -423,3 +423,66 @@ setMode(1)
 assert.equal(phase(),'playing')
 assert.equal(match.getState().clock,180)
 console.log('Clock, full time and rematch checks passed')
+
+// Tackles against a moving opponent, in the order the game loop uses.
+const {updateTackle}=await import('./src/game/systems/MovementSystem.ts')
+const {TACKLE_CONFIG:slide}=await import('./src/game/core/GameConfig.ts')
+const {ACTION_DURATION}=await import('./src/game/entities/player/PlayerAnimations.ts')
+function tackle({size=1,start,facing,ball:[bx,bz],height=b.radius,seconds=1.2,fps=60}){
+  setMode(0)
+  setMode(size)
+  const squad=new Squad(size)
+  squad.active=true
+  squad.lastTeam=-1
+  const blue=squad.players.find(bot=>bot.side<0)
+  Object.assign(blue,{x:bx+0.6,z:bz})
+  const world=new R.World({x:0,y:-9.81,z:0})
+  world.createCollider(R.ColliderDesc.cuboid(16,0.1,10).setTranslation(0,-0.1,0))
+  const ball=world.createRigidBody(R.RigidBodyDesc.dynamic().setTranslation(bx,height,bz).setLinearDamping(b.linearDamping).setAngularDamping(b.angularDamping))
+  world.createCollider(R.ColliderDesc.ball(b.radius).setMass(b.mass).setFriction(b.friction).setRestitution(b.restitution),ball)
+  const state={position:{x:start[0],z:start[1]},velocity:{x:0,z:0},facing}
+  Object.assign(g,{action:'tackle',actionTime:0,ballActionConsumed:false,controllingBall:false,isSprinting:false,strikeKind:null})
+  const dt=1/fps
+  let last=-1,wonAt=null,upAt=null,blueAt=null,kept=false,steps=0
+  for(let t=dt;t<seconds;t+=dt){
+    const before={...state.position}
+    if(g.action) updateTackle(state,t,g.ballActionConsumed,dt,bounds.halfLength,bounds.halfWidth)
+    else updateMovement(state,{x:Math.sin(facing),z:Math.cos(facing)},false,dt,bounds.halfLength,bounds.halfWidth,g.controllingBall)
+    if(g.action && (t>=ACTION_DURATION.tackle || (g.ballActionConsumed && t>=slide.followThrough))) {g.action=null;upAt=t}
+    g.actionTime=t
+    g.playerPosition.set(state.position.x,0.66,state.position.z)
+    g.playerVelocity.set((state.position.x-before.x)/dt,0,(state.position.z-before.z)/dt)
+    g.playerFacing=state.facing
+    last=touchBall(ball,t,last,b.radius,dt,squad)
+    if(wonAt===null && g.strikeKind==='tackle') wonAt=t
+    // Possession is only promised while opponents are stunned. After that it is a fair challenge.
+    if(wonAt!==null && t<wonAt+slide.stun) kept=g.controllingBall
+    const v=ball.linvel()
+    squad.update(ball,bounds,dt)
+    const after=ball.linvel()
+    if(wonAt!==null && Math.hypot(after.x-v.x,after.z-v.z)>1) blueAt??=t
+    steps+=dt*60
+    while(steps>=1-1e-9){world.step();steps--}
+  }
+  world.free()
+  return {wonAt,upAt,blueAt,kept}
+}
+for(const fps of [30,60,120]) for(const size of [1,5]){
+  const ahead={facing:Math.PI/2,ball:[0,0],fps,size}
+  // Head-on, from the side, and chasing an opponent who is running away.
+  for(const from of [{start:[-0.7,0]},{start:[-1,0]},{start:[-1.4,0]},{start:[-2.4,0]},{start:[-3.2,0]},{start:[-1,-2.2],facing:0},
+      {start:[1.4,0.5],facing:-Math.PI/2},{start:[2,0.5],facing:-Math.PI/2}]){
+    const won=tackle({...ahead,...from})
+    assert.ok(won.wonAt!==null && won.wonAt<=slide.winUntil)
+    assert.ok(won.upAt<slide.followThrough+0.05)
+    assert.ok(won.kept,'Tackler lost the ball after winning it')
+    assert.ok(won.blueAt===null || won.blueAt>=won.wonAt+slide.stun-0.05,'Opponent won it straight back')
+  }
+  // Out of range, facing away, or too high: no ball, and the full time on the ground.
+  for(const miss of [{start:[-7,0]},{start:[3,0.5],facing:-Math.PI/2},{start:[-1.4,0],facing:-Math.PI/2},{start:[-1.4,0],height:2.6}]){
+    const missed=tackle({...ahead,...miss})
+    assert.equal(missed.wonAt,null)
+    assert.ok(missed.upAt>=ACTION_DURATION.tackle)
+  }
+}
+console.log('Tackle checks passed')

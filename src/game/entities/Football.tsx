@@ -4,9 +4,9 @@ import { getFieldBounds } from '../core/FieldBounds'
 import type { PitchConfig } from '../../shared/types/game'
 import { awayRestartReady, judgeBall, match, playStopped, restartTimedOut, score, tick } from '../systems/Match'
 import { useRef } from 'react'
-import { useFrame } from '@react-three/fiber'
 import { BallCollider, RigidBody, useAfterPhysicsStep, type RapierRigidBody } from '@react-three/rapier'
 import { BALL_CONFIG } from '../core/AssetConfig'
+import { useGameStep } from '../core/GameLoop'
 import { gameRuntime } from '../core/GameRuntime'
 import { touchBall } from '../systems/BallControlSystem'
 import { BallTrail } from './BallTrail'
@@ -34,7 +34,7 @@ export function Football({ pitch, squad, spawn, radius = BALL_CONFIG.radius }: {
       parried.current = false
     }
   })
-  useFrame(({ clock }, dt) => {
+  useGameStep('ball', (dt, time) => {
     if (!body.current) return
     if (gameRuntime.resetBall) {
       pending.current = squad ? { kind:'kickoff', team:gameRuntime.kickoffTeam, x:0, z:0 } : null
@@ -90,7 +90,7 @@ export function Football({ pitch, squad, spawn, radius = BALL_CONFIG.radius }: {
     const before = lastTouch.current
     const guarded = squad?.untouched && squad.untouched.team===1 && !keeperRestart(squad.untouched) &&
       Math.hypot(gameRuntime.ballPosition.x-squad.untouched.x,gameRuntime.ballPosition.z-squad.untouched.z)<1.4
-    if (!guarded && !squad?.holdingStep) lastTouch.current = touchBall(body.current, clock.elapsedTime, lastTouch.current, radius, Math.min(dt, 0.05), squad)
+    if (!guarded && !squad?.holdingStep) lastTouch.current = touchBall(body.current, time, lastTouch.current, radius, Math.min(dt, 0.05), squad)
     if (squad && lastTouch.current !== before) squad.recordTouch(match.getState().number,body.current.translation(),bounds)
     squad?.update(body.current, bounds, Math.min(dt, 0.05))
     tick(Math.min(dt, 0.05))
