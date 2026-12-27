@@ -5,12 +5,12 @@ const smooth = MathUtils.smoothstep
 
 type Point = { x: number; y: number; z: number }
 
-function keeperStep(z: number, ball: Point, velocity: Point, x: number, width: number, dt: number) {
+function keeperStep(z: number, ball: Point, velocity: Point, x: number, width: number, dt: number, skill: number) {
   const flight = velocity.x > 3 ? (x - ball.x) / velocity.x : Infinity
   const tracking = flight > 0 && flight < 0.30
   const target = tracking ? ball.z + velocity.z * flight : ball.z * Math.min(0.48, 1.1 / Math.max(1, x - ball.x))
   const limit = width / 2 - 0.35
-  const step = (tracking ? 2.65 : 1.9) * dt
+  const step = (tracking ? 2.65 : 1.9) * skill * dt
   return Math.max(-limit, Math.min(limit, z + Math.max(-step, Math.min(step, target - z))))
 }
 
@@ -30,7 +30,7 @@ export class KeeperMotion {
   private lift = 0
   private incoming = 0
 
-  update(runtime: GameRuntime, x: number, width: number, dt: number, finished: boolean) {
+  update(runtime: GameRuntime, x: number, width: number, dt: number, finished: boolean, skill = 1) {
     const { ballPosition: p, ballVelocity: v } = runtime
     const flight = v.x > 5 ? (x - p.x) / v.x : Infinity
     this.incoming = flight > 0 && flight < 2 ? this.incoming + dt : 0
@@ -40,7 +40,7 @@ export class KeeperMotion {
         this.stride = 0
         return
       }
-      const next = keeperStep(this.z, p, v, x, width, dt)
+      const next = keeperStep(this.z, p, v, x, width, dt, skill)
       const step = next - this.z
       this.phase += step * 11
       this.stride = MathUtils.damp(this.stride, Math.abs(step) > 0.001 ? Math.sin(this.phase) : 0, 16, dt)
@@ -56,7 +56,7 @@ export class KeeperMotion {
       this.high = smooth(height, 0.55, 1.65)
       const wide = smooth(Math.abs(offset), 0.32, 1.25)
       this.lean = Math.sign(offset) * wide * (1.52 - this.high * 0.68)
-      this.shift = MathUtils.clamp(offset * 0.43, -0.66, 0.66)
+      this.shift = MathUtils.clamp(offset * 0.43 * skill, -0.66 * skill, 0.66 * skill)
       this.lift = 0.36 * this.high + 0.09 * wide
     }
 

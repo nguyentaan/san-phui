@@ -1,5 +1,12 @@
 # SÂN PHỦI · Version history
 
+## v0.12.0 · Difficulty levels
+
+- Choose Dễ, Vừa or Khó next to the mode buttons. The change takes effect at once and keeps the score.
+- Difficulty changes only the blue team: running speed, stealing distance, shooting and the keeper. Vừa plays as before.
+- On Khó, blue also dribbles around red players and passes through open gaps.
+- `Squad.ts` is split: `SquadRestarts.ts` handles restarts and `Squad.ts` keeps the AI.
+
 ## v0.11.1 · Keeper throws and 1v1 restarts
 
 - Keepers now throw over nearby players. Before, running at the blue keeper blocked every throw, and the throw was retaken for ever.

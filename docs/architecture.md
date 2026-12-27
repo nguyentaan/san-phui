@@ -98,7 +98,7 @@ stateDiagram-v2
 
 - **Binds:** all
 - **Prevents:** direct writes that skip a rule, such as scoring twice for one goal.
-- **Rule:** only `Match.ts` calls `setState` on the store. Other files call named commands: `setMode`, `resetPlay`, `score`, `beginRestart`, `resumePlay`, `setShot` and `setControlled`. `resetPlay` starts a rematch after full time. A later step adds a command for pause. The exported store has no `setState`, so a direct write fails the build. Any file may read. A command that is illegal in the current phase does nothing.
+- **Rule:** only `Match.ts` calls `setState` on the store. Other files call named commands: `setMode`, `setDifficulty`, `resetPlay`, `score`, `beginRestart`, `resumePlay`, `setShot` and `setControlled`. `resetPlay` starts a rematch after full time. A later step adds a command for pause. The exported store has no `setState`, so a direct write fails the build. Any file may read. A command that is illegal in the current phase does nothing.
 - **Trade-off:** a few more function names, in exchange for one place to look when the score is wrong.
 
 ### AD-3: The phase is one value
@@ -155,7 +155,7 @@ type Phase =
 | Teams | `1` is red (home, attacks +X), `-1` is blue (away) |
 | Tests | Each new rule adds a case to `check-duel.mjs` |
 
-Two type-only imports break the import rule today: `GameRuntime.ts` and `Squad.ts` both take animation types from `entities/player/`. Move those types to `shared/types` when either file is next changed.
+Animation types live in `shared/types/animation.ts`, so `core/` and `systems/` do not import from `entities/`.
 
 ## Stack
 
@@ -171,7 +171,7 @@ No additions. Installed versions, read from `node_modules` on 2026-12-28:
 
 ## Rollout
 
-Each step ships alone and leaves the game playable. Step 1 is implemented in v0.8.1, step 2 in v0.9.0, step 3 in v0.10.0 and step 4 in v0.11.0.
+Each step ships alone and leaves the game playable. Step 1 is implemented in v0.8.1, step 2 in v0.9.0, step 3 in v0.10.0, step 4 in v0.11.0 and step 5 in v0.12.0.
 
 | Step | Change | Decisions | Ships with |
 |---|---|---|---|
@@ -196,7 +196,6 @@ Each step ships alone and leaves the game playable. Step 1 is implemented in v0.
 |---|---|
 | Fouls and AI tackles | Playtests show the tackle needs them |
 | Recorded sound files, crowd ambience and a volume slider | Playtests show the synthesised sounds are not enough |
-| Difficulty settings | Difficulty levels |
 | Input for touch or a second player | Either feature is chosen; `InputManager` serves one keyboard player today |
 | Online multiplayer | Not planned; it would need a different design |
 

@@ -3,10 +3,22 @@ import type { Outfielder } from './Outfielder'
 import { inArea } from './Restarts'
 import { SquadRestarts } from './SquadRestarts'
 import type { RapierRigidBody } from '@react-three/rapier'
+import { match } from './Match'
+import { DIFFICULTY_CONFIG } from '../core/GameConfig'
 import { gameRuntime as game } from '../core/GameRuntime'
 import type { FieldBounds } from '../core/FieldBounds'
 import type { Vec2 } from '../../shared/types/game'
 import { clamp, distance } from '../../shared/utils/math'
+
+/** How far the nearest rival stands from the straight line between two points. */
+export function clearance(from: Vec2, to: Vec2, rivals: Vec2[]) {
+  const dx = to.x-from.x, dz = to.z-from.z
+  const length2 = Math.max(0.01,dx*dx+dz*dz)
+  return Math.min(...rivals.map(r => {
+    const t = clamp(((r.x-from.x)*dx+(r.z-from.z)*dz)/length2,0,1)
+    return Math.hypot(from.x+dx*t-r.x,from.z+dz*t-r.z)
+  }))
+}
 
 /** Bot decisions while the ball is in play: position, chase, pass and shoot. */
 export class Squad extends SquadRestarts {
@@ -49,8 +61,10 @@ export class Squad extends SquadRestarts {
     if (this.receiver?.side === 1 && (!red || distance(red,ball)>0.91)) red = this.receiver
     if (this.receiver?.side === -1) blue = this.receiver
     const { halfLength: length, halfWidth: width } = bounds
+    const blueSkill = DIFFICULTY_CONFIG[match.getState().difficulty]
     for (const p of this.players) {
       if (p===this.taker && this.holdingStep) continue
+      const skill = p.side < 0 ? blueSkill : DIFFICULTY_CONFIG.normal
       const attacking = p.side === this.lastTeam
       const chase = p === blue || (p === red && !game.controllingBall &&
         (this.receiver === p || distance(human, ball) > 2.3))
@@ -65,7 +79,7 @@ export class Squad extends SquadRestarts {
       let dx = clamp(x,-length+0.5,length-0.5)-p.x
       let dz = clamp(z,-width+0.4,width-0.4)-p.z
       const gap = Math.hypot(dx,dz)
-      const pace = Math.min(gap*4, chase ? 5.15 : 3.65)
+      const pace = Math.min(gap*4, chase ? skill.chase : skill.support)
       dx *= pace / Math.max(0.01,gap)
       dz *= pace / Math.max(0.01,gap)
       for (let i=0; i<=this.players.length; i++) {
@@ -86,7 +100,7 @@ export class Squad extends SquadRestarts {
       if (p.cooldown < 0.2) p.animation.current = moving ? (pace > 3 ? 'run' : 'walk') : 'idle'
       if (this.throwing && this.untouched) continue
       if (!chase || this.locked > 0 || ball.y > 0.55 || distance(p,ball) > 0.91 ||
-          Math.hypot(v.x,v.z) > 13 || (game.controllingBall && distance(p,ball) > 0.65)) continue
+          Math.hypot(v.x,v.z) > 13 || (game.controllingBall && distance(p,ball) > skill.steal)) continue
 
       this.recordTouch(p.side*p.number,ball,bounds)
       if (this.violation) return
@@ -100,22 +114,34 @@ export class Squad extends SquadRestarts {
         return
       }
       const goalDistance = length - p.side * ball.x
-      const shoot = goalDistance < 8 && Math.abs(ball.z) < 5.6
-      let target: Vec2 = { x: p.side*length, z: shoot ? (ball.z > 0 ? -1.48 : 1.48) : 0 }
+      const shoot = goalDistance < skill.shotRange && Math.abs(ball.z) < 5.6
+      let target: Vec2 = { x: p.side*length, z: shoot ? (ball.z > 0 ? -1.48 : 1.48) + (Math.random()*2-1)*skill.shotError : 0 }
+      const rivals = [human, ...this.players.filter(q => q.side !== p.side)]
       this.receiver = undefined
       if (!shoot) {
         let best = -Infinity
         for (const mate of this.players) {
           const gain = (mate.x-ball.x)*p.side
-          if (mate.side !== p.side || gain < 1 || distance(mate,ball) > 13 || gain <= best) continue
+          if (mate.side !== p.side || gain < 1 || distance(mate,ball) > 13 || gain <= best ||
+              (skill.findsSpace && clearance(ball,mate,rivals) < 1.4)) continue
           best = gain
           this.receiver = mate
           target = mate
         }
       }
       const carry = !shoot && !this.receiver
-      const angle = Math.atan2(target.x-ball.x,target.z-ball.z)
-      const speed = shoot ? 17 : carry ? 4.4 : 10
+      let angle = Math.atan2(target.x-ball.x,target.z-ball.z)
+      if (carry && skill.findsSpace) {
+        let best = -Infinity
+        const straight = angle
+        for (const turn of [0,0.5,-0.5,1,-1,1.5,-1.5]) {
+          const to = { x:ball.x+Math.sin(straight+turn)*2.5, z:ball.z+Math.cos(straight+turn)*2.5 }
+          if (Math.abs(to.z) > width-0.6) continue
+          const value = Math.cos(turn) + Math.min(1.6,clearance(ball,to,rivals))
+          if (value > best) { best = value; angle = straight+turn }
+        }
+      }
+      const speed = shoot ? skill.shotSpeed : carry ? skill.carry : 10
       const velocity = { x: Math.sin(angle)*speed, y: shoot ? 3.1 : 0.15, z: Math.cos(angle)*speed }
       if (carry) body.setLinvel(velocity,true)
       else strikeBall(body, shoot ? 'kick' : 'pass', velocity)
