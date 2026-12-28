@@ -98,7 +98,7 @@ stateDiagram-v2
 
 - **Binds:** all
 - **Prevents:** direct writes that skip a rule, such as scoring twice for one goal.
-- **Rule:** only `Match.ts` calls `setState` on the store. Other files call named commands: `setMode`, `setDifficulty`, `resetPlay`, `score`, `beginRestart`, `resumePlay`, `setShot` and `setControlled`. `resetPlay` starts a rematch after full time. A later step adds a command for pause. The exported store has no `setState`, so a direct write fails the build. Any file may read. A command that is illegal in the current phase does nothing.
+- **Rule:** only `Match.ts` calls `setState` on the store. Other files call named commands: `setMode`, `setDifficulty`, `resetPlay`, `score`, `beginRestart`, `resumePlay`, `setShot` and `setControlled`. `resetPlay` starts a rematch after full time. `togglePause` does nothing after full time. The exported store has no `setState`, so a direct write fails the build. Any file may read. A command that is illegal in the current phase does nothing.
 - **Trade-off:** a few more function names, in exchange for one place to look when the score is wrong.
 
 ### AD-3: The phase is one value
@@ -119,7 +119,7 @@ type Phase =
 
 - **Binds:** match ending, pause, tackle
 - **Prevents:** a clock that keeps running while the game is paused or the browser tab is hidden.
-- **Rule:** `Match.tick(dt)` advances every match timer. Match code never uses `setTimeout` or `Date`. The store publishes whole seconds only, so the HUD does not re-render each frame. Pause sets `paused` on Rapier's `<Physics>` and skips gameplay updates.
+- **Rule:** `Match.tick(dt)` advances every match timer. Match code never uses `setTimeout` or `Date`. The store publishes whole seconds only, so the HUD does not re-render each frame. Pause sets `paused` on Rapier's `<Physics>`, and `GameLoop.ts` skips gameplay updates.
 - **Tie-break:** physics runs before `tick`, so a goal in the final frame counts.
 
 ### AD-5: One explicit update order

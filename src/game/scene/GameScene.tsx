@@ -22,6 +22,7 @@ function GameLoop() {
 /** Active match scene: only the selected map's content is mounted. */
 export function GameScene({ config }: { config: MapConfig }) {
   const size = useStore(match, state => state.size)
+  const paused = useStore(match, state => state.paused)
   const squad = useMemo(() => size ? new Squad(size) : undefined, [size])
   const { halfLength, halfWidth } = getFieldBounds(config.pitch)
   // Must match Environment B40Fence footprint (visual fence sits at this boundary).
@@ -29,7 +30,7 @@ export function GameScene({ config }: { config: MapConfig }) {
   const fenceHalfW = halfWidth + 1.2
 
   return (
-    <Physics gravity={[0, -9.81, 0]}>
+    <Physics gravity={[0, -9.81, 0]} paused={paused}>
       <SidelineCamera />
       <GameLoop />
       <Environment config={config} />

@@ -17,6 +17,8 @@ export interface MatchState {
   /** Players per side. Zero is shooting practice. */
   size: number
   difficulty: Difficulty
+  /** Separate from the phase, which must resume unchanged. */
+  paused: boolean
   /** Shirt number of the player under human control. */
   number: number
   goals: number
@@ -36,7 +38,7 @@ const AWAY_RESTART_DELAY = 1.25
 const CELEBRATION = 1.65
 
 const store = createStore<MatchState>(() => ({
-  phase: { kind: 'playing' }, size: 5, difficulty: 'normal', number: 10,
+  phase: { kind: 'playing' }, size: 5, difficulty: 'normal', paused: false, number: 10,
   goals: 0, away: 0, saves: 0, clock: MATCH_LENGTH, seconds: RESTART_LIMIT, power: 0, aim: 0,
 }))
 
@@ -64,6 +66,12 @@ function startMatch(size: number) {
 /** Takes effect at once, without restarting the match. */
 export function setDifficulty(difficulty: Difficulty) {
   store.setState({ difficulty })
+}
+
+/** Nothing is left to pause after full time. */
+export function togglePause() {
+  const { paused, phase } = store.getState()
+  if (paused || phase.kind !== 'fullTime') store.setState({ paused: !paused })
 }
 
 /** Play is over until the next kickoff. */

@@ -1,5 +1,11 @@
 # SÂN PHỦI · Version history
 
+## v0.14.0 · Pause and how to play
+
+- Press P or Escape, or use the button in the bottom right corner, to pause. The match resumes exactly where it stopped.
+- The pause screen lists every control and the house rules in Vietnamese.
+- Keys pressed while paused are ignored on return. There is nothing to pause after full time.
+
 ## v0.13.0 · Manual player switching
 
 - Press X without the ball to control the teammate nearest the ball. The player you leave becomes a bot in the same place.
