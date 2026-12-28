@@ -1,8 +1,9 @@
-import { useState } from 'react'
+import { useState, type KeyboardEvent } from 'react'
 import { useStore } from 'zustand'
 import { MatchOptions } from './MatchOptions'
 import { inputManager } from '../../game/controls/InputManager'
 import { match } from '../../game/systems/Match'
+import { FOCUS } from './touch'
 
 const CONTROLS = [
   ['← ↑ ↓ →', 'Di chuyển và chọn hướng'],
@@ -36,18 +37,27 @@ const RULES = [
 export function PauseMenu() {
   const [showSettings, setShowSettings] = useState(false)
   const fixedLevel = useStore(match, state => !!state.challenge || !!state.cup)
+  // `inert` hides the page behind, but Tab would still leave for the browser's own controls.
+  const wrapTab = (event: KeyboardEvent<HTMLDivElement>) => {
+    if (event.key !== 'Tab') return
+    const buttons = event.currentTarget.querySelectorAll('button')
+    const [from, to] = event.shiftKey ? [0, buttons.length - 1] : [buttons.length - 1, 0]
+    if (event.target !== buttons[from]) return
+    event.preventDefault()
+    buttons[to].focus()
+  }
   return (
-    <div role="dialog" aria-modal="true" aria-labelledby="pause-title"
+    <div role="dialog" onKeyDown={wrapTab} aria-modal="true" aria-labelledby="pause-title"
       className="pointer-events-auto absolute inset-0 z-10 flex items-center justify-center overflow-y-auto bg-charcoal/60 p-4">
       <div className="m-auto max-h-full w-full max-w-xl overflow-y-auto rounded-2xl bg-charcoal px-5 py-4 text-xs text-cream shadow-lg">
         <h2 id="pause-title" className="text-2xl font-extrabold text-warm-yellow">Tạm dừng</h2>
         <div className="mt-2 flex gap-2">
-          <button type="button" onClick={() => inputManager.press('KeyP')}
-            className="rounded-lg bg-warm-yellow px-4 py-2 font-bold text-charcoal hover:bg-cream">
+          <button type="button" autoFocus onClick={() => inputManager.press('KeyP')}
+            className={`rounded-lg bg-warm-yellow px-4 py-2 font-bold text-charcoal hover:bg-cream ${FOCUS}`}>
             Tiếp tục (P)
           </button>
           <button type="button" onClick={() => setShowSettings(!showSettings)}
-            className="rounded-lg bg-white/10 px-4 py-2 font-bold hover:bg-white/20">
+            className={`rounded-lg bg-white/10 px-4 py-2 font-bold hover:bg-white/20 ${FOCUS}`}>
             {showSettings ? 'Cách chơi' : fixedLevel ? 'Chế độ' : 'Chế độ và độ khó'}
           </button>
         </div>

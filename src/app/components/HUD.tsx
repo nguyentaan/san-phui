@@ -12,6 +12,7 @@ import { readRival } from './challengeLink'
 import { BONUS, inBonus, rivalLabel, shotLabel } from './challengeText'
 import { pitchFor } from '../../game/core/GameConfig'
 import { Radar } from './Radar'
+import { FOCUS } from './touch'
 import { PauseMenu } from './PauseMenu'
 import type { MapConfig } from '../../shared/types/game'
 
@@ -33,8 +34,9 @@ export function HUD({ mapConfig }: { mapConfig: MapConfig }) {
   const opponent = cup && CUP[cup.round].name
   const blueTeam = opponent ? opponent.toUpperCase() : 'ĐỘI XANH'
   const champion = cup?.round === CUP.length - 1 && goals > away
-  return (
-    <div className="pointer-events-none absolute inset-0 flex flex-col justify-between p-5 text-cream">
+  const message = fullTime ? !challenge : !!(result || restart)
+  return (<>
+    <div inert={paused} className="pointer-events-none absolute inset-0 flex flex-col justify-between p-5 text-cream">
       <header className="flex items-start justify-between gap-2">
         <div className="flex items-center overflow-hidden rounded-xl bg-[#0a1726]/95 text-xs font-black shadow-lg">
           <div className="flex items-center gap-2 border-l-4 border-[#ff574c] px-3 py-2">
@@ -55,13 +57,13 @@ export function HUD({ mapConfig }: { mapConfig: MapConfig }) {
           <button type="button" aria-pressed={!muted} onClick={event => {
             event.currentTarget.blur()
             toggleMuted()
-          }} className="rounded-lg bg-[#0a1726]/90 px-3 py-2.5 text-xs font-bold hover:bg-night">
+          }} className={`rounded-lg bg-[#0a1726]/90 px-3 py-2.5 text-xs font-bold hover:bg-night ${FOCUS}`}>
             Âm thanh {muted ? 'tắt' : 'bật'}
           </button>
           {!fullTime && <button type="button" onClick={event => {
             event.currentTarget.blur()
             inputManager.press('KeyP')
-          }} className="rounded-lg bg-[#0a1726]/90 px-3 py-2.5 text-xs font-bold hover:bg-night">
+          }} className={`rounded-lg bg-[#0a1726]/90 px-3 py-2.5 text-xs font-bold hover:bg-night ${FOCUS}`}>
             Tạm dừng (P)
           </button>}
         </div>
@@ -80,8 +82,10 @@ export function HUD({ mapConfig }: { mapConfig: MapConfig }) {
         {!result && <div className="mt-1">Nhắm {targetFor(challenge.attempt) === -1 ? 'góc trái (1)' : 'góc phải (3)'} · Giữ D rồi thả</div>}
       </div>}
       {fullTime && challenge && <ChallengeEnd />}
-      {(fullTime ? !challenge : result || restart || power > 0) && <div aria-live="polite" className={`absolute left-1/2 -translate-x-1/2 rounded-xl bg-charcoal/90 text-center text-sm font-bold shadow-lg ${fullTime ? 'top-1/2 -translate-y-1/2 px-10 py-7' : 'bottom-32 max-w-[85vw] px-4 py-2'}`}>
-        {fullTime ? <>
+      <div className={`absolute left-1/2 -translate-x-1/2 text-center text-sm font-bold ${fullTime ? 'top-1/2 -translate-y-1/2' : 'bottom-32 max-w-[85vw]'} ${message || power > 0 ? `rounded-xl bg-charcoal/90 shadow-lg ${fullTime ? 'px-10 py-7' : 'px-4 py-2'}` : ''}`}>
+        {/* Always mounted so each new message is announced. Ticking numbers and hints stay outside it. */}
+        <div aria-live="polite" className="inline">
+        {message && (fullTime ? <>
           <p className="text-cream/70">HẾT GIỜ</p>
           <p className="mt-1 text-2xl text-warm-yellow">{champion ? 'VÔ ĐỊCH KHU PHỐ!' : goals > away ? 'ĐỘI ĐỎ THẮNG!' : goals < away ? `${blueTeam} THẮNG!` : 'HÒA!'}</p>
           <p className="mt-2 text-4xl font-extrabold tabular-nums"><span className="text-coral">{goals}</span> – <span className="text-sky-300">{away}</span></p>
@@ -99,24 +103,28 @@ export function HUD({ mapConfig }: { mapConfig: MapConfig }) {
             </tbody>
           </table>}
           <button type="button" onClick={() => inputManager.press('KeyR')}
-            className="pointer-events-auto mt-5 cursor-pointer rounded-lg bg-warm-yellow px-5 py-2 text-charcoal transition-colors hover:bg-cream">
+            className={`pointer-events-auto mt-5 cursor-pointer rounded-lg bg-warm-yellow px-5 py-2 text-charcoal transition-colors hover:bg-cream ${FOCUS}`}>
             {!cup ? 'Đấu lại (R)' : goals > away && !champion ? 'Trận tiếp (R)' : 'Đá lại (R)'}
           </button>
         </> : restart ? <span className="text-warm-yellow">
           {restart.reason && <span className="mb-1 block text-white">{REASONS[restart.reason]}</span>}
-          {restart.team === 1 ? 'ĐỎ' : opponent || 'XANH'} · {{kickoff:'Giao bóng',line:'Đá biên',corner:'Phạt góc',indirect:'Phạt gián tiếp',clearance:size >= 2 ? 'Ném phát bóng' : 'Phát bóng',keeper:'Thủ môn giữ bóng'}[restart.kind]}{restart.kind !== 'kickoff' && ` · ${seconds}s`}
-          {restart.team < 0 ? ' · ↑↓←→ Chọn vị trí' : power > 0 ? ' · Thả phím để đá' :
-            ` · Giữ S chuyền / D ${canScoreDirect(restart, 1) ? 'sút' : 'đá mạnh'}`}
+          {restart.team === 1 ? 'ĐỎ' : opponent || 'XANH'} · {{kickoff:'Giao bóng',line:'Đá biên',corner:'Phạt góc',indirect:'Phạt gián tiếp',clearance:size >= 2 ? 'Ném phát bóng' : 'Phát bóng',keeper:'Thủ môn giữ bóng'}[restart.kind]}
         </span> : result && <span className="goal-banner block text-xl font-black italic text-warm-yellow">
           {result === 'away' ? `${blueTeam} GHI BÀN!` : result === 'goal' ? challenge ? challenge.hit ? 'TRÚNG ĐÍCH +2' : 'VÀO LƯỚI +1' : 'VÀOOO!' : result === 'miss' ? 'SÚT TRƯỢT' : 'THỦ MÔN CẢN PHÁ!'}
+        </span>)}
+        </div>
+        {restart && <span className="text-warm-yellow">
+          {restart.kind !== 'kickoff' && ` · ${seconds}s`}
+          {restart.team < 0 ? ' · ↑↓←→ Chọn vị trí' : power > 0 ? ' · Thả phím để đá' :
+            ` · Giữ S chuyền / D ${canScoreDirect(restart, 1) ? 'sút' : 'đá mạnh'}`}
         </span>}
-        {power > 0 && <div className="mt-1 text-xs tabular-nums">
+        {power > 0 && <div aria-hidden="true" className="mt-1 text-xs tabular-nums">
           {chargingPass ? 'Lực chuyền' : 'Lực sút'} · {power}%
           <div className="mt-1.5 h-2 w-48 overflow-hidden rounded-full bg-white/20">
             <div className={`h-full ${power > 85 ? 'bg-coral' : 'bg-warm-yellow'}`} style={{ width: power + '%' }} />
           </div>
         </div>}
-      </div>}
+      </div>
       <footer className="flex items-end justify-between gap-2">
         <div className="rounded-xl border-l-4 border-[#ff574c] bg-[#0a1726]/90 px-3 py-2 shadow-lg">
           <div className="text-sm font-black text-white">#{restart?.team === 1 && size >= 2 && (restart.kind === 'keeper' || restart.kind === 'clearance') ? 1 : number}
@@ -133,7 +141,7 @@ export function HUD({ mapConfig }: { mapConfig: MapConfig }) {
           </>}
         </div>
       </footer>
-      {paused && <PauseMenu />}
     </div>
-  )
+    {paused && <PauseMenu />}
+  </>)
 }
