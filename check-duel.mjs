@@ -493,6 +493,9 @@ function tackle({size=1,start,facing,ball:[bx,bz],height=b.radius,seconds=1.2,fp
   world.free()
   return {wonAt,upAt,blueAt,kept}
 }
+// Tackles are checked against an average dribble, not a lucky swerve.
+const realRandom=Math.random
+Math.random=()=>0.5
 for(const fps of [30,60,120]) for(const size of [1,5]){
   const ahead={facing:Math.PI/2,ball:[0,0],fps,size}
   // Head-on, from the side, and chasing an opponent who is running away.
@@ -511,6 +514,7 @@ for(const fps of [30,60,120]) for(const size of [1,5]){
     assert.ok(missed.upAt>=ACTION_DURATION.tackle)
   }
 }
+Math.random=realRandom
 console.log('Tackle checks passed')
 
 // Events: one per thing that happened, none for commands the match refused.
@@ -568,7 +572,9 @@ const {clearance}=await import('./src/game/systems/Squad.ts')
     const squad=new Squad(5)
     squad.active=true
     const bot=squad.players.find(p=>p.side===side && p.number===7)
-    Object.assign(bot,{x:0,z:-6})
+    // Keep everyone else away, so this bot is the one chasing.
+    for(const other of squad.players) Object.assign(other,{x:other.side*13,z:8,cooldown:9})
+    Object.assign(bot,{x:0,z:-6,cooldown:0})
     const world=new R.World({x:0,y:0,z:0})
     const ball=world.createRigidBody(R.RigidBodyDesc.dynamic().setTranslation(0,b.radius,0))
     Object.assign(g,{controllingBall:false,strikeKind:null})
@@ -597,6 +603,50 @@ const {clearance}=await import('./src/game/systems/Squad.ts')
   assert.equal(clearance(from,to,[{x:5,z:2}]),2)
   assert.equal(clearance(from,to,[{x:-3,z:4}]),5)
   assert.equal(clearance(from,to,[{x:5,z:2},{x:9,z:-1}]),1)
+  setDifficulty('normal')
+}
+
+// Blue varies its shots, presses in pairs only on hard, and its keeper never throws to a teammate inside the area.
+{
+  const still=(size,difficulty,place,then)=>{
+    setMode(0)
+    setMode(size)
+    setDifficulty(difficulty)
+    const squad=new Squad(size), world=new R.World({x:0,y:0,z:0})
+    const ball=world.createRigidBody(R.RigidBodyDesc.dynamic().setTranslation(place.x,b.radius,place.z))
+    Object.assign(g,{controllingBall:false,strikeKind:null})
+    squad.active=true
+    const out=then(squad,ball)
+    world.free()
+    return out
+  }
+  for(const level of ['easy','normal','hard']){
+    const sides=new Set()
+    for(let i=0;i<60;i++) sides.add(still(5,level,{x:-8.5,z:0},(squad,ball)=>{
+      g.playerPosition.set(12,0,8)
+      Object.assign(squad.players.find(p=>p.side<0),{x:-8.2,z:0})
+      squad.update(ball,bounds,1/60)
+      return Math.sign(ball.linvel().z)
+    }))
+    assert.ok(sides.has(1) && sides.has(-1),`Blue always shoots at the same corner on ${level}`)
+  }
+  const closing=level=>still(5,level,{x:-2,z:0},(squad,ball)=>{
+    g.playerPosition.set(-2.7,0,0)
+    g.controllingBall=true
+    squad.lastTeam=1
+    const blue=squad.players.filter(p=>p.side<0)
+    const gap=p=>Math.hypot(p.x+2,p.z)
+    const before=new Map(blue.map(p=>[p,gap(p)]))
+    for(let i=0;i<20;i++) squad.update(ball,bounds,1/60)
+    return blue.filter(p=>before.get(p)-gap(p)>1).length
+  })
+  assert.ok(closing('hard')>closing('normal'))
+  const thrown=still(2,'hard',{x:0,z:0},squad=>{
+    Object.assign(squad.players[0],{x:12.5,z:7})
+    g.playerPosition.set(0,0,0)
+    return squad.awayRestartAngle({kind:'clearance',team:-1,x:bounds.halfLength-1.9,z:0})
+  })
+  assert.ok(Math.sin(thrown)<-0.9,'The blue keeper threw to a teammate inside the area')
   setDifficulty('normal')
 }
 console.log('Difficulty checks passed')
@@ -744,7 +794,7 @@ console.log('Restart follow-up checks passed')
   }
   const cleared=defend(5,'normal')
   assert.ok(cleared.x<-5 && cleared.y>3 && cleared.z>0,'Pressured blue should clear up the near wing')
-  assert.ok(defend(1,'normal').y<1 && defend(5,'easy').y<1)
+  assert.ok(defend(1,'normal').y<1)
 
   setDifficulty('normal')
   const squad=new Squad(5)

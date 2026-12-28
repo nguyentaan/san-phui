@@ -206,7 +206,8 @@ export class SquadRestarts {
     if (this.hasKeepers && keeperRestart(r)) {
       let best = 0, target: Outfielder | undefined
       for (const p of this.players) {
-        if (p.side > 0) continue
+        // A throw to a teammate still in the area is retaken, which could repeat for ever.
+        if (p.side > 0 || r.x-p.x < 4.1) continue
         const space = Math.min(distance(p,game.playerPosition), ...this.players.filter(q=>q.side>0).map(q=>distance(p,q)))
         if (space > best) { best = space; target = p }
       }
@@ -265,6 +266,7 @@ export class SquadRestarts {
   /** The human won the ball in a tackle. */
   dispossess(ball: Vec2) {
     this.receiver = undefined
+    this.locked = TACKLE_CONFIG.stun
     for (const p of this.players) {
       if (p.side < 0 && distance(p,ball) < TACKLE_CONFIG.stunRadius) p.cooldown = TACKLE_CONFIG.stun
     }

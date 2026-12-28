@@ -83,25 +83,33 @@ export class Squad extends SquadRestarts {
     if (this.receiver?.side === 1 && (!red || distance(red,ball)>0.91)) red = this.receiver
     if (this.receiver?.side === -1) blue = this.receiver
     const { halfLength: length, halfWidth: width } = bounds
+    const blueSkill = DIFFICULTY_CONFIG[match.getState().difficulty]
+    // Without a keeper or teammates, a lone defender needs more speed to matter.
+    const blueChase = blueSkill.chase * (this.hasKeepers ? 1 : 1.15)
+    let second: Outfielder | undefined
+    if (blueSkill.doublePress && this.lastTeam > 0) {
+      for (const p of this.players) {
+        if (p.side < 0 && p !== blue && p.cooldown <= 0 && (!second || distance(p,ball) < distance(second,ball))) second = p
+      }
+    }
     // When red attacks, the spare blue player nearest the goal stands between the ball and the goal.
     let cover: Outfielder | undefined
     if (this.lastTeam > 0 && ball.x > 0) {
       for (const p of this.players) {
-        if (p.side < 0 && p !== blue && (!cover || length-p.x < length-cover.x)) cover = p
+        if (p.side < 0 && p !== blue && p !== second && (!cover || length-p.x < length-cover.x)) cover = p
       }
     }
-    const blueSkill = DIFFICULTY_CONFIG[match.getState().difficulty]
     for (const p of this.players) {
       if (p===this.taker && this.holdingStep) continue
       const skill = p.side < 0 ? blueSkill : DIFFICULTY_CONFIG.normal
       const attacking = p.side === this.lastTeam
-      const chase = p === blue || (p === red && !game.controllingBall &&
+      const chase = p === blue || p === second || (p === red && !game.controllingBall &&
         (this.receiver === p || distance(human, ball) > 2.3))
       // Shift the formation together, leaving width on the opposite flank.
       let x = p.side * (p.depth + (attacking ? 4.8 : -1.2)) + ball.x * 0.37
       let z = p.lane + ball.z * 0.26
       if (chase) {
-        const lead = Math.min(0.22, distance(p,ball) / 26)
+        const lead = p.side < 0 ? Math.min(skill.anticipate, distance(p,ball) / blueChase) : Math.min(0.22, distance(p,ball) / 26)
         x = ball.x + v.x * lead - p.side * 0.43
         z = ball.z + v.z * lead
       }
@@ -118,7 +126,7 @@ export class Squad extends SquadRestarts {
       let dz = clamp(z,-width+0.4,width-0.4)-p.z
       const gap = Math.hypot(dx,dz)
       const chasingThroughBall = p === this.receiver && p.side === 1 && game.throughPass
-      const pace = Math.min(gap*4, chasingThroughBall ? 7.5 : chase || p === cover ? skill.chase : skill.support)
+      const pace = Math.min(gap*4, chasingThroughBall ? 7.5 : chase || p === cover ? p.side < 0 ? blueChase : skill.chase : skill.support)
       dx *= pace / Math.max(0.01,gap)
       dz *= pace / Math.max(0.01,gap)
       for (let i=0; i<=this.players.length; i++) {
@@ -153,34 +161,41 @@ export class Squad extends SquadRestarts {
         return
       }
       const goalDistance = length - p.side * ball.x
-      const shoot = goalDistance < skill.shotRange && Math.abs(ball.z) < 5.6
-      let target: Vec2 = { x: p.side*length, z: shoot ? (ball.z > 0 ? -1.48 : 1.48) + (Math.random()*2-1)*skill.shotError : 0 }
+      // Vary the distance, corner, pass and dribble, so the same attack does not repeat.
+      // An empty goal in 1v1 is worth a longer shot.
+      const range = skill.shotRange * (this.hasKeepers ? 1 : 1.4)
+      const shoot = goalDistance < range * (0.65 + Math.random()*0.35) && Math.abs(ball.z) < 5.6
+      let target: Vec2 = { x: p.side*length, z: shoot ? (Math.random() < 0.5 ? -1.48 : 1.48) + (Math.random()*2-1)*skill.shotError : 0 }
       const rivals = [human, ...this.players.filter(q => q.side !== p.side)]
       this.receiver = undefined
-      if (!shoot) {
+      const pressure = Math.min(...rivals.map(q => distance(q,ball)))
+      // With room to run, only pass on some touches.
+      if (!shoot && (pressure < 2.5 || Math.random() < 0.25)) {
         let best = -Infinity
         for (const mate of this.players) {
           const gain = (mate.x-ball.x)*p.side
-          if (mate.side !== p.side || gain < 1 || distance(mate,ball) > 13 || gain <= best ||
-              (skill.findsSpace && clearance(ball,mate,rivals) < 1.4)) continue
-          best = gain
+          if (mate.side !== p.side || gain < 1 || distance(mate,ball) > 13 ||
+              clearance(ball,mate,rivals) < 1.4) continue
+          const value = gain * (0.4 + Math.random())
+          if (value <= best) continue
+          best = value
           this.receiver = mate
-          target = mate
+          target = { x: clamp(mate.x + p.side*skill.passLead,-length+1,length-1), z: mate.z }
         }
       }
       // Dribbling out of defence with a rival this close loses the ball, so clear it up the wing.
       // Not in 1v1, where the far goal is empty.
-      const clear = this.hasKeepers && !shoot && !this.receiver && skill.findsSpace && p.side*ball.x < 0 && Math.min(...rivals.map(q => distance(q,ball))) < 1.8
+      const clear = this.hasKeepers && !shoot && !this.receiver && p.side*ball.x < 0 && pressure < 1.8
       if (clear) target = { x: p.side*length, z: (Math.sign(ball.z) || 1)*width*0.75 }
       const carry = !shoot && !clear && !this.receiver
       let angle = Math.atan2(target.x-ball.x,target.z-ball.z)
-      if ((carry || clear) && skill.findsSpace) {
+      if (carry || clear) {
         let best = -Infinity
         const straight = angle, look = clear ? 6 : 2.5
         for (const turn of [0,0.5,-0.5,1,-1,1.5,-1.5]) {
           const to = { x:ball.x+Math.sin(straight+turn)*look, z:ball.z+Math.cos(straight+turn)*look }
           if (Math.abs(to.z) > width-0.6) continue
-          const value = Math.cos(turn) + Math.min(1.6,clearance(ball,to,rivals))
+          const value = Math.cos(turn) + Math.min(1.6,clearance(ball,to,rivals)) + (carry ? Math.random()*0.3 : 0)
           if (value > best) { best = value; angle = straight+turn }
         }
       }

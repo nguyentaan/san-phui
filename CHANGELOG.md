@@ -1,5 +1,15 @@
 # SÂN PHỦI · Version history
 
+## v0.23.0 · Three real difficulty levels
+
+- Blue is faster at every level and runs to where the ball is going. Before, a sprinting player could simply outrun it.
+- **Dễ** forgives mistakes, **Vừa** is a contest, and on **Khó** two blue players close down the ball together.
+- Blue is harder to read: it varies when it shoots, which corner it picks, who it passes to and when it dribbles. Every level now looks for open space.
+- In 1v1, blue chases faster and shoots from further out, because there is no goalkeeper.
+- Red teammates also run faster. They play the same at every level.
+- After you win a tackle, no other player can take the ball for 0.8 seconds. Before, a second opponent could take it at once.
+- The blue keeper no longer throws to a teammate inside its own area, which could be retaken for ever.
+
 ## v0.22.0 · Defending restarts and match presentation
 
 - Move with the arrow keys while the opposition prepares a kickoff, kick-in or corner. The player stays outside the required distance.
