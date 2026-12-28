@@ -22,7 +22,7 @@ class InputManager {
 
   attach(): () => void {
     const onKeyDown = (event: KeyboardEvent) => {
-      if (event.code in MOVE_KEYS || ['Digit1', 'Digit2', 'Digit3', 'KeyZ', 'ShiftLeft', 'ShiftRight', 'Space', 'KeyE', 'KeyQ', 'KeyF', 'KeyC', 'KeyR'].includes(event.code)) {
+      if (event.code in MOVE_KEYS || ['Digit1', 'Digit2', 'Digit3', 'KeyZ', 'ShiftLeft', 'ShiftRight', 'Space', 'KeyE', 'KeyQ', 'KeyX', 'KeyF', 'KeyC', 'KeyR'].includes(event.code)) {
         if (event.code === 'Space') event.preventDefault()
         if (!event.repeat && !this.pressed.has(event.code)) this.queued.add(event.code)
         if (event.code.startsWith('Arrow')) event.preventDefault()

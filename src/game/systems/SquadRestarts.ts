@@ -67,6 +67,14 @@ export class SquadRestarts {
     this.locked = 0.27
   }
 
+  /** Hand control to the teammate nearest the ball. */
+  switchPlayer(ball: Vec2) {
+    const mates = this.players.filter(p => p.side > 0)
+    if (!mates.length) return
+    const next = mates.reduce((a,b) => distance(b,ball) < distance(a,ball) ? b : a)
+    this.swap(next,{x:next.x,z:next.z},next.facing)
+  }
+
   startRestart(r: Restart) {
     this.releaseDelay = 0
     this.untouched = this.violation = null

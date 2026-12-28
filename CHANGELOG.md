@@ -1,5 +1,10 @@
 # SÂN PHỦI · Version history
 
+## v0.13.0 · Manual player switching
+
+- Press X without the ball to control the teammate nearest the ball. The player you leave becomes a bot in the same place.
+- X does nothing while you control the ball, during a restart, or in the middle of a tackle or shot.
+
 ## v0.12.0 · Difficulty levels
 
 - Choose Dễ, Vừa or Khó next to the mode buttons. The change takes effect at once and keeps the score.

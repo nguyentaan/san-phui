@@ -44,6 +44,9 @@ export function ChibiPlayer({ spawn, pitch, squad }: { squad?: Squad; spawn: Vec
     initial.current = false
     const released = inputManager.consume('shoot')
     const direction = inputManager.getMoveDirection()
+    // No switching mid-action, or a missed tackle would cost nothing.
+    if (inputManager.consume('KeyX') && phase.kind === 'playing' && !reset && !action.current &&
+        !gameRuntime.charging && !gameRuntime.controllingBall && !squad?.holdingStep) squad?.switchPlayer(gameRuntime.ballPosition)
     if (squad?.handoff && !reset) {
       const next = squad.takeHandoff()!
       state.position = {x:next.x,z:next.z}
