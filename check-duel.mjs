@@ -1608,3 +1608,126 @@ assert.ok(ringed>200)
 }
 }
 console.log('Passes reach the ringed teammate')
+
+// Whole matches through BallStep, with a scripted red player and fixed seeds.
+const {readFileSync}=await import('node:fs')
+assert.ok(!/(Match|Restarts)'/.test(readFileSync('src/game/entities/Football.tsx','utf8')),'Match rules stay out of Football.tsx')
+const {createRig,playMatch,withSeed,DT}=await import('./match-sim.mjs')
+{
+  const state=()=>match.getState(), random=Math.random
+  let redGoals=0, blueGoals=0, timeouts=0
+  for(let size=1;size<=5;size++) for(const difficulty of ['easy','normal','hard']) {
+    let touched=false, quiet=0, score=0, taker=0, current=null, age=0
+    const at=`${size}v${size} ${difficulty}`
+    const result=playMatch({size,difficulty,seed:size,onFrame({ball,squad}){
+      if(!squad.watched) {
+        const record=squad.recordTouch.bind(squad)
+        squad.recordTouch=(...args)=>{ touched=true; record(...args) }
+        squad.watched=true
+      }
+      const {phase:now,goals,away}=state()
+      const p=ball.translation()
+      assert.ok([p.x,p.y,p.z].every(Number.isFinite),`${at}: ball position`)
+      quiet=now.kind!=='playing' || touched ? 0 : quiet+DT
+      touched=false
+      assert.ok(quiet<10,`${at}: nothing happened for 10 s`)
+      const total=goals+away
+      assert.ok(total-score===0 || total-score===1 && !taker,`${at}: one goal, one point`)
+      if(total>score) {
+        taker=now.result==='goal'?-1:1
+        if(taker<0) redGoals++
+        else blueGoals++
+      }
+      score=total
+      if(now!==current) {
+        if(current?.kind==='restart' && now.kind==='restart' && age>=4) {
+          assert.notEqual(now.restart.team,current.restart.team,`${at}: a late restart changes team`)
+          timeouts++
+        }
+        if(taker && now.kind==='restart') {
+          assert.deepEqual([now.restart.kind,now.restart.team],['kickoff',taker],`${at}: kickoff after a goal`)
+          taker=0
+        }
+        current=now
+        age=0
+      }
+      age+=DT
+      // Red may take as long as it likes over a kickoff.
+      if(now.kind==='restart' && !(now.restart.kind==='kickoff' && now.restart.team===1)) assert.ok(age<4.1,`${at}: restart overran`)
+    }})
+    assert.ok(result.fullTime,`${at}: reaches full time`)
+    assert.equal(result.goals+result.away,score)
+  }
+  assert.ok(redGoals && blueGoals && timeouts,'The matches must exercise goals and late restarts')
+  assert.deepEqual(playMatch({seed:7}),playMatch({seed:7}),'One seed, one match')
+  assert.equal(Math.random,random)
+
+  // Named cases, each set up by moving the ball.
+  const run=(size,check)=>withSeed(1,()=>{
+    const rig=createRig({size})
+    const put=(x,y,z,vx=0)=>{ rig.ball.setTranslation({x,y,z},true); rig.ball.setLinvel({x:vx,y:0,z:0},true) }
+    const open=()=>{ resumePlay(); rig.ball.setEnabled(true) }
+    const until=(kind,seconds)=>{
+      for(let t=0;t<seconds;t+=DT) { if(state().phase.kind===kind) return t; rig.frame() }
+      assert.fail(`No ${kind} within ${seconds} s`)
+    }
+    rig.frame()
+    check({rig,put,open,until})
+    rig.dispose()
+  })
+  const restart=()=>[state().phase.restart?.kind,state().phase.restart?.team]
+  run(5,({rig,put,open,until})=>{
+    for(const [side,taker] of [[1,-1],[-1,1]]) {
+      open()
+      put(side*14.5,0.3,0)
+      rig.frame()
+      assert.equal(state().phase.result,side>0?'goal':'away')
+      until('restart',2)
+      assert.deepEqual(restart(),['kickoff',taker])
+    }
+    open()
+    rig.squad.lastTeam=-1
+    put(0,0.3,9.5)
+    rig.frame()
+    assert.deepEqual(restart(),['line',1])
+    const late=state().phase
+    for(let t=0;t<4.1 && state().phase===late;t+=DT) rig.frame()
+    assert.deepEqual(restart(),['line',-1],'A late kick-in changes team')
+
+    open()
+    put(-12,0.8,0,-1)
+    rig.frame(undefined,['home-glove'])
+    assert.deepEqual(restart(),['keeper',1],'A slow ball on the glove is held')
+
+    open()
+    rig.squad.lastTeam=-1
+    put(-13,0.8,3,-8)
+    rig.frame(undefined,['home-glove'])
+    assert.equal(state().phase.kind,'playing','A fast ball is not held')
+    put(-14.5,0.3,4)
+    rig.frame()
+    assert.deepEqual(restart(),['corner',-1])
+
+    // Contacts come after the goal check, so the glove cannot take the goal back.
+    open()
+    put(-13.5,0.3,0)
+    rig.frame()
+    put(-13.9,0.3,0,-1)
+    rig.frame(undefined,['home-glove'])
+    assert.equal(state().phase.result,'away')
+  })
+  run(0,({rig,put,until})=>{
+    g.strikeKind='kick'
+    const t=until('result',3)
+    assert.ok(Math.abs(t-2.5)<0.05)
+    assert.equal(state().phase.result,'miss')
+    until('playing',2)
+    rig.frame()
+    put(11,0.8,3,-2)
+    rig.frame(undefined,['goalkeeper'])
+    rig.frame()
+    assert.equal(state().phase.result,'save')
+  })
+  setMode(5)
+}
+console.log('Whole matches through BallStep passed')
