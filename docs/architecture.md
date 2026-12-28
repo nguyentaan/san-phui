@@ -141,7 +141,7 @@ type Phase =
 
 - **Binds:** sound
 - **Prevents:** sound or effects code changing the match.
-- **Rule:** the core emits `kick`, `goal`, `whistle` and `fullTime`. Listeners play sound or effects and never call match commands. This needs a list of callbacks, not a library.
+- **Rule:** the core emits `kick`, `goal`, `save`, `whistle` and `fullTime` from `src/game/core/GameEvents.ts`. Listeners play sound or effects and never call match commands. This needs a list of callbacks, not a library.
 
 ## Conventions
 
@@ -171,7 +171,7 @@ No additions. Installed versions, read from `node_modules` on 2026-12-28:
 
 ## Rollout
 
-Each step ships alone and leaves the game playable. Step 1 is implemented in v0.8.1, step 2 in v0.9.0 and step 3 in v0.10.0.
+Each step ships alone and leaves the game playable. Step 1 is implemented in v0.8.1, step 2 in v0.9.0, step 3 in v0.10.0 and step 4 in v0.11.0.
 
 | Step | Change | Decisions | Ships with |
 |---|---|---|---|
@@ -195,7 +195,7 @@ Each step ships alone and leaves the game playable. Step 1 is implemented in v0.
 | What | Decide when |
 |---|---|
 | Fouls and AI tackles | Playtests show the tackle needs them |
-| Sound files and mixing | Sound |
+| Recorded sound files, crowd ambience and a volume slider | Playtests show the synthesised sounds are not enough |
 | Difficulty settings | Difficulty levels |
 | Input for touch or a second player | Either feature is chosen; `InputManager` serves one keyboard player today |
 | Online multiplayer | Not planned; it would need a different design |

@@ -2,6 +2,7 @@ import type { Squad } from './Squad'
 import type { RapierRigidBody } from '@react-three/rapier'
 import { gameRuntime } from '../core/GameRuntime'
 import { BALL_CONFIG } from '../core/AssetConfig'
+import { emit } from '../core/GameEvents'
 import { TACKLE_CONFIG } from '../core/GameConfig'
 
 /** Optional six-degree adjustment relative to the direction of play. */
@@ -30,6 +31,7 @@ export function strikeBall(body: RapierRigidBody, kind: 'kick' | 'pass' | 'tackl
   gameRuntime.strikeKind = kind
   gameRuntime.strikeId++
   gameRuntime.controllingBall = false
+  emit({ kind: 'kick', speed: Math.hypot(velocity.x, velocity.y, velocity.z) })
 }
 
 /** Win a low ball in front of the slide. Returns whether it was won. */

@@ -486,3 +486,36 @@ for(const fps of [30,60,120]) for(const size of [1,5]){
   }
 }
 console.log('Tackle checks passed')
+
+// Events: one per thing that happened, none for commands the match refused.
+const {onGameEvent}=await import('./src/game/core/GameEvents.ts')
+{
+  const heard=[]
+  const stop=onGameEvent(event=>heard.push(event.kind+(event.team??'')))
+  const expectEvents=(...kinds)=>assert.deepEqual(heard.splice(0),kinds)
+  setMode(0)
+  setMode(1)
+  expectEvents()
+  beginRestart({kind:'kickoff',team:1,x:0,z:0})
+  expectEvents('whistle')
+  score('goal')
+  expectEvents()
+  resumePlay()
+  score('away')
+  score('away')
+  expectEvents('goal-1')
+  beginRestart({kind:'corner',team:1,x:0,z:0})
+  expectEvents()
+  resetPlay()
+  beginRestart({kind:'keeper',team:1,x:0,z:0})
+  expectEvents()
+  resumePlay()
+  tick(1000)
+  tick(1000)
+  expectEvents('fullTime')
+  stop()
+  resetPlay()
+  score('goal')
+  expectEvents()
+}
+console.log('Game event checks passed')

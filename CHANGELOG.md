@@ -1,5 +1,11 @@
 # SÂN PHỦI · Version history
 
+## v0.11.0 · Sound
+
+- Kicks, saves, goals, restarts and full time now have sound. The cheer for a red goal differs from the groan for a blue goal.
+- A sound button in the bottom right corner turns sound off and on. The browser remembers the choice.
+- All sounds are synthesised, so there are no audio files. The match emits events and `Sound.ts` listens to them.
+
 ## v0.10.0 · Working tackle
 
 - Press Q to slide in the direction you face. A slide that reaches a low ball in front of you wins it, and nearby opponents cannot take it back for 0.8 seconds.
