@@ -26,6 +26,31 @@ export const TACKLE_CONFIG = {
   stun: 0.8,
 } as const
 
+export type Difficulty = 'easy' | 'normal' | 'hard'
+
+/** Blue only, so red teammates and the red keeper play the same at every level. */
+export const DIFFICULTY_CONFIG: Record<Difficulty, {
+  /** Running speed towards the ball, and into position without it. */
+  chase: number
+  support: number
+  /** How close blue must get to take the ball off the human. */
+  steal: number
+  shotRange: number
+  shotSpeed: number
+  /** Metres a shot can miss its target by. */
+  shotError: number
+  /** Speed of each dribbling touch. */
+  carry: number
+  /** Whether blue dribbles and passes around red players instead of straight ahead. */
+  findsSpace: boolean
+  /** Multiplies the keeper's reach and footwork. */
+  keeper: number
+}> = {
+  easy: { chase: 4.2, support: 3.2, steal: 0.5, shotRange: 6.5, shotSpeed: 14, shotError: 1.3, carry: 4.4, findsSpace: false, keeper: 0.75 },
+  normal: { chase: 5.15, support: 3.65, steal: 0.65, shotRange: 8, shotSpeed: 17, shotError: 0, carry: 4.4, findsSpace: false, keeper: 1 },
+  hard: { chase: 7, support: 4.8, steal: 0.9, shotRange: 10, shotSpeed: 20, shotError: 0, carry: 6.2, findsSpace: true, keeper: 1.25 },
+}
+
 export const CAMERA_CONFIG = {
   // Translate parallel to the pitch to preserve screen-relative WASD.
   mode: 'ball-sideline',

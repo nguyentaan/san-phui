@@ -1,6 +1,7 @@
 import { createStore } from 'zustand/vanilla'
 import type { PitchConfig } from '../../shared/types/game'
 import { getFieldBounds } from '../core/FieldBounds'
+import type { Difficulty } from '../core/GameConfig'
 import { emit } from '../core/GameEvents'
 import { boundaryRestart, canScoreDirect, kickoffAfter, type Restart } from './Restarts'
 
@@ -15,6 +16,7 @@ export interface MatchState {
   phase: Phase
   /** Players per side. Zero is shooting practice. */
   size: number
+  difficulty: Difficulty
   /** Shirt number of the player under human control. */
   number: number
   goals: number
@@ -34,7 +36,7 @@ const AWAY_RESTART_DELAY = 1.25
 const CELEBRATION = 1.65
 
 const store = createStore<MatchState>(() => ({
-  phase: { kind: 'playing' }, size: 5, number: 10,
+  phase: { kind: 'playing' }, size: 5, difficulty: 'normal', number: 10,
   goals: 0, away: 0, saves: 0, clock: MATCH_LENGTH, seconds: RESTART_LIMIT, power: 0, aim: 0,
 }))
 
@@ -56,7 +58,12 @@ export function setMode(size: number) {
 
 function startMatch(size: number) {
   remaining = MATCH_LENGTH
-  enter({ kind: 'playing' }, { ...store.getInitialState(), size })
+  enter({ kind: 'playing' }, { ...store.getInitialState(), size, difficulty: store.getState().difficulty })
+}
+
+/** Takes effect at once, without restarting the match. */
+export function setDifficulty(difficulty: Difficulty) {
+  store.setState({ difficulty })
 }
 
 /** Play is over until the next kickoff. */

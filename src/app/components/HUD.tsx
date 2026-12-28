@@ -1,10 +1,13 @@
 import { useStore } from 'zustand'
 import { sound, toggleMuted } from '../../game/audio/Sound'
 import { inputManager } from '../../game/controls/InputManager'
-import { match, setMode } from '../../game/systems/Match'
+import type { Difficulty } from '../../game/core/GameConfig'
+import { match, setDifficulty, setMode } from '../../game/systems/Match'
 import type { MapConfig } from '../../shared/types/game'
 
 const MODES = ['Tập sút', '1v1', '2v2', '3v3', '4v4', '5v5']
+
+const LEVELS: [Difficulty, string][] = [['easy', 'Dễ'], ['normal', 'Vừa'], ['hard', 'Khó']]
 
 const CONTROL_HINTS = [
   { key: 'Z', action: 'Rê sát' },
@@ -17,7 +20,7 @@ const CONTROL_HINTS = [
 ]
 
 export function HUD({ mapConfig }: { mapConfig: MapConfig }) {
-  const { phase, clock, seconds, number, size, away, goals, saves, power, aim } = useStore(match)
+  const { phase, clock, seconds, number, size, difficulty, away, goals, saves, power, aim } = useStore(match)
   const { muted } = useStore(sound)
   const restart = phase.kind === 'restart' ? phase.restart : null
   const result = phase.kind === 'result' ? phase.result : null
@@ -45,7 +48,8 @@ export function HUD({ mapConfig }: { mapConfig: MapConfig }) {
           <div className="text-center text-xs font-bold text-sky-300">{size ? 'XANH' : 'CẢN PHÁ'}<div className="text-2xl text-white">{size ? away : saves}</div></div>
         </div>
       </header>
-      <nav aria-label="Chế độ chơi" className="pointer-events-auto absolute top-24 left-5 flex gap-1 rounded-xl bg-charcoal/90 p-1 shadow-lg">
+      <div className="pointer-events-auto absolute top-24 left-5 flex flex-wrap gap-2">
+      <nav aria-label="Chế độ chơi" className="flex gap-1 rounded-xl bg-charcoal/90 p-1 shadow-lg">
         {MODES.map((label, index) => (
           <button key={label} type="button" aria-pressed={size === index}
             className={`cursor-pointer rounded-lg px-2.5 py-1.5 text-xs font-bold transition-colors ${size === index ? 'bg-warm-yellow text-charcoal' : 'text-cream hover:bg-white/15'}`}
@@ -55,6 +59,17 @@ export function HUD({ mapConfig }: { mapConfig: MapConfig }) {
             }}>{label}</button>
         ))}
       </nav>
+      <div role="group" aria-label="Độ khó" className="flex gap-1 rounded-xl bg-charcoal/90 p-1 shadow-lg">
+        {LEVELS.map(([level, label]) => (
+          <button key={level} type="button" aria-pressed={difficulty === level}
+            className={`cursor-pointer rounded-lg px-2.5 py-1.5 text-xs font-bold transition-colors ${difficulty === level ? 'bg-warm-yellow text-charcoal' : 'text-cream hover:bg-white/15'}`}
+            onClick={event => {
+              event.currentTarget.blur()
+              setDifficulty(level)
+            }}>{label}</button>
+        ))}
+      </div>
+      </div>
       <div aria-live="polite" className={`absolute left-1/2 -translate-x-1/2 rounded-xl bg-charcoal/90 text-center text-sm font-bold shadow-lg ${fullTime ? 'top-1/2 -translate-y-1/2 px-10 py-7' : 'bottom-24 px-5 py-3'}`}>
         {fullTime ? <>
           <p className="text-cream/70">HẾT GIỜ</p>

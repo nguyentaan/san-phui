@@ -2,11 +2,11 @@ import { buildPlayer } from './PlayerRig'
 import { useRef, useEffect, useMemo } from 'react'
 import { useFrame } from '@react-three/fiber'
 import * as THREE from 'three'
-import { createPlayerClips, type PlayerAnimation } from './PlayerAnimations'
+import type { PlayerAnimation, PlayerAnimationState } from '../../../shared/types/animation'
+import { createPlayerClips } from './PlayerAnimations'
 
 export type PlayerTeam = 'home' | 'away' | 'goalkeeper'
 export interface PlayerAppearance { team?: PlayerTeam; number?: number; jerseyColor?: string; scale?: number }
-export interface PlayerAnimationState { current: PlayerAnimation }
 
 const clips = createPlayerClips()
 

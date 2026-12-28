@@ -1,5 +1,5 @@
 import * as THREE from 'three'
-import type { PlayerAnimation } from '../entities/player/PlayerAnimations'
+import type { PlayerAnimation } from '../../shared/types/animation'
 
 /**
  * Mutable simulation state shared between game systems inside the render loop.

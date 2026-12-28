@@ -543,3 +543,58 @@ const {onGameEvent}=await import('./src/game/core/GameEvents.ts')
   expectEvents()
 }
 console.log('Game event checks passed')
+
+// Difficulty: survives new matches, and only changes blue.
+const {setDifficulty}=await import('./src/game/systems/Match.ts')
+const {DIFFICULTY_CONFIG}=await import('./src/game/core/GameConfig.ts')
+const {clearance}=await import('./src/game/systems/Squad.ts')
+{
+  setMode(0)
+  setMode(5)
+  assert.equal(match.getState().difficulty,'normal')
+  score('goal')
+  setDifficulty('hard')
+  assert.equal(match.getState().goals,1)
+  assert.equal(phase(),'result')
+  setMode(4)
+  resetPlay()
+  assert.equal(match.getState().difficulty,'hard')
+
+  // How far the nearest bot of each side runs towards a loose ball in half a second.
+  const run=(difficulty,side)=>{
+    setDifficulty(difficulty)
+    const squad=new Squad(5)
+    squad.active=true
+    const bot=squad.players.find(p=>p.side===side && p.number===7)
+    Object.assign(bot,{x:0,z:-6})
+    const world=new R.World({x:0,y:0,z:0})
+    const ball=world.createRigidBody(R.RigidBodyDesc.dynamic().setTranslation(0,b.radius,0))
+    Object.assign(g,{controllingBall:false,strikeKind:null})
+    g.playerPosition.set(-12,0,8)
+    for(let t=0;t<0.5;t+=1/60) squad.update(ball,bounds,1/60)
+    world.free()
+    return bot.z+6
+  }
+  assert.ok(run('easy',-1)<run('normal',-1) && run('normal',-1)<run('hard',-1))
+  assert.equal(run('easy',1),run('hard',1))
+
+  // A better keeper covers more of the same wide shot.
+  const reach=skill=>{
+    const keeper=new KeeperMotion()
+    const ball={ballPosition:{x:6,y:0.4,z:0},ballVelocity:{x:16,y:0,z:4}}
+    for(let i=0;i<30;i++){
+      keeper.update(ball,bounds.halfLength-1,p.goalWidth,1/60,false,skill)
+      ball.ballPosition.x+=16/60
+      ball.ballPosition.z+=4/60
+    }
+    return keeper.z
+  }
+  assert.ok(reach(DIFFICULTY_CONFIG.easy.keeper)<reach(1) && reach(1)<reach(DIFFICULTY_CONFIG.hard.keeper))
+
+  const from={x:0,z:0}, to={x:10,z:0}
+  assert.equal(clearance(from,to,[{x:5,z:2}]),2)
+  assert.equal(clearance(from,to,[{x:-3,z:4}]),5)
+  assert.equal(clearance(from,to,[{x:5,z:2},{x:9,z:-1}]),1)
+  setDifficulty('normal')
+}
+console.log('Difficulty checks passed')
