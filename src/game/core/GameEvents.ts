@@ -3,6 +3,7 @@ export type GameEvent =
   | { kind: 'kick'; speed: number }
   | { kind: 'goal'; team: number }
   | { kind: 'save' }
+  | { kind: 'post' }
   | { kind: 'whistle' }
   | { kind: 'fullTime' }
 

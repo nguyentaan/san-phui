@@ -1,5 +1,31 @@
 # SÂN PHỦI · Version history
 
+## v0.22.0 · Defending restarts and match presentation
+
+- Move with the arrow keys while the opposition prepares a kickoff, kick-in or corner. The player stays outside the required distance.
+- Hold S, A or W on kick-ins and corners to charge a pass. Release the key to play the ball. The HUD shows the power and highlights a teammate.
+- Smoothed diagonal acceleration, turns and transitions between running animations. The camera looks ahead on passes.
+- Added a pitch radar, a marker above the selected player, turf texture, new player details and animated spectators.
+- Added a five-shot challenge with alternating targets, two points for a goal on the correct side, one for other goals and a local best score.
+- Added a post impact sound, net movement and team celebrations after goals.
+- Enabled mode and difficulty selection from the pause screen and after the final whistle.
+- Aligned the centre circle and penalty markings with the match rules.
+
+## v0.21.0 · Shot power, through balls and set pieces
+
+- Hold E to sprint. Press W to play a through ball ahead of a teammate.
+- Shots automatically target the opposing goal. Hold D to control power and height. Hold Z with D for curl or tap D twice for a low drive.
+- Ground passes travel faster. Hold S to adjust the strength of a kick-in or corner while teammates run into space and defenders mark them.
+- The whole ball must clear the outer edge of the line. A rebound off the post stays in play, and contact with the home keeper's body no longer triggers a throw.
+
+## v0.20.0 · Arrow controls, charged passes and shot assistance
+
+- Move and aim with the arrow keys. Press Q without the ball to switch to the teammate marked by the white ring.
+- Hold S to charge a ground pass and release to play it. Hold D and release to shoot. The HUD shows the power of the selected action.
+- Press A to loft a pass when in possession or slide tackle when defending.
+- Aim near the goal to get assistance based on the space between the posts. Use 1, 2 or 3 to target the left side, centre or right side. Shots away from goal keep their chosen direction.
+- Added Vercel configuration for the static Vite build.
+
 ## v0.19.2 · Project roadmap
 
 - Added a Vietnamese [roadmap](ROADMAP.md) with priorities, reproduction steps and acceptance criteria for pitch markings, match rules, controls and browser performance.
@@ -31,10 +57,10 @@
 
 ## v0.15.0 · Smarter blue team
 
-- On Vừa, blue now dribbles around red players and passes through open gaps, as it already did on Khó.
-- On Vừa and Khó, a blue defender under pressure clears the ball up the wing instead of losing it in front of goal.
+- On Normal, blue now dribbles around red players and passes through open gaps, as it already did on Hard.
+- On Normal and Hard, a blue defender under pressure clears the ball up the wing instead of losing it in front of goal.
 - At every level, a spare blue player stands between the ball and the goal when red attacks.
-- In simulated 5v5 matches on Vừa, a simple scripted player now wins by about 6 goals instead of 15.
+- In simulated 5v5 matches on Normal, a simple scripted player now wins by about 6 goals instead of 15.
 
 ## v0.14.1 · Match fixes
 
@@ -59,9 +85,9 @@
 
 ## v0.12.0 · Difficulty levels
 
-- Choose Dễ, Vừa or Khó next to the mode buttons. The change takes effect at once and keeps the score.
-- Difficulty changes only the blue team: running speed, stealing distance, shooting and the keeper. Vừa plays as before.
-- On Khó, blue also dribbles around red players and passes through open gaps.
+- Choose Easy, Normal or Hard next to the mode buttons. The change takes effect at once and keeps the score.
+- Difficulty changes only the blue team: running speed, stealing distance, shooting and the keeper. Normal plays as before.
+- On Hard, blue also dribbles around red players and passes through open gaps.
 - `Squad.ts` is split: `SquadRestarts.ts` handles restarts and `Squad.ts` keeps the AI.
 
 ## v0.11.1 · Keeper throws and 1v1 restarts

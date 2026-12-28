@@ -21,8 +21,8 @@ function pose(name: PlayerAnimation, t: number): Pose {
     p.Spine = [name === 'sprint' ? 0.23 : 0.08, 0.05 * wave, 0]
     p.LeftThigh = [a * wave, 0, 0]
     p.RightThigh = [-a * wave, 0, 0]
-    p.LeftShin = [Math.max(0, -wave) * a * 1.5, 0, 0]
-    p.RightShin = [Math.max(0, wave) * a * 1.5, 0, 0]
+    p.LeftShin = [Math.max(0, -Math.sin(t * Math.PI * 2 + 0.65)) * a * 1.5, 0, 0]
+    p.RightShin = [Math.max(0, Math.sin(t * Math.PI * 2 + 0.65)) * a * 1.5, 0, 0]
     p.LeftArm = [-a * wave, 0, -0.12]
     p.RightArm = [a * wave, 0, 0.12]
     p.LeftForearm = [-0.5 - a * 0.4, 0, 0]
@@ -32,6 +32,8 @@ function pose(name: PlayerAnimation, t: number): Pose {
     const strike = Math.max(0, Math.min((t - 0.25) * 4, (1 - t) * 2))
     p.RightThigh = [windup * 0.7 - strike * (name === 'kick' ? 1.35 : 0.8), name === 'pass' ? -pulse * 0.5 : 0, 0]
     p.RightShin = [windup + strike * 0.15, 0, 0]
+    p.LeftThigh = [-pulse * 0.18, 0, -pulse * 0.14]
+    p.LeftShin = [pulse * 0.32, 0, 0]
     p.Spine = [pulse * 0.12, -pulse * 0.22, -pulse * 0.13]
     p.LeftArm = [-pulse * 0.35, 0, -pulse * 0.65]
     p.RightArm = [pulse * 0.45, 0, pulse * 0.45]
@@ -76,6 +78,10 @@ export function createPlayerClips(): Record<PlayerAnimation, THREE.AnimationClip
     // Hips lowering is secondary motion; limbs still articulate independently.
     tracks.push(new THREE.NumberKeyframeTrack('Hips.position[y]', times, times.map((_, i) => {
       const t = i / 24
+      if (name === 'run' || name === 'sprint' || name === 'walk') {
+        const rise = name === 'walk' ? 0.017 : name === 'run' ? 0.04 : 0.065
+        return 0.63 + rise * (1 - Math.cos(t * Math.PI * 4))
+      }
       return 0.63 - (name === 'tackle' ? 0.35 * Math.sin(t * Math.PI) : name === 'fall' ? 0.43 * Math.sin(t * Math.PI) : 0)
     })))
     return [name, new THREE.AnimationClip(name, duration, tracks)]

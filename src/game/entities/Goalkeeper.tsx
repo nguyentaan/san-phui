@@ -28,6 +28,7 @@ export function Goalkeeper({ x, width }: { x: number; width: number }) {
       x < 0 ? 1 : DIFFICULTY_CONFIG[match.getState().difficulty].keeper)
     rig.pose(motion.current, x)
     if (x > 0) gameRuntime.keeperPosition.copy(rig.center)
+    else gameRuntime.homeKeeperPosition.copy(rig.center)
     body.current?.setNextKinematicTranslation(rig.center)
     body.current?.setNextKinematicRotation(rig.root.quaternion)
     left.current?.setNextKinematicTranslation(rig.sides[0].hand)
@@ -38,10 +39,10 @@ export function Goalkeeper({ x, width }: { x: number; width: number }) {
     <RigidBody ref={body} type="kinematicPosition" colliders={false} position={[x, 0.77, 0]} name={x<0?'home-keeper':'goalkeeper'}>
       <CapsuleCollider args={[0.49 * scale, 0.275 * scale]} />
     </RigidBody>
-    <RigidBody ref={left} type="kinematicPosition" colliders={false} position={[x, 0.7, -0.4]} name={x<0?'home-keeper':'goalkeeper'}>
+    <RigidBody ref={left} type="kinematicPosition" colliders={false} position={[x, 0.7, -0.4]} name={x<0?'home-glove':'goalkeeper'}>
       <BallCollider args={[0.125 * scale]} restitution={0.48} />
     </RigidBody>
-    <RigidBody ref={right} type="kinematicPosition" colliders={false} position={[x, 0.7, 0.4]} name={x<0?'home-keeper':'goalkeeper'}>
+    <RigidBody ref={right} type="kinematicPosition" colliders={false} position={[x, 0.7, 0.4]} name={x<0?'home-glove':'goalkeeper'}>
       <BallCollider args={[0.125 * scale]} restitution={0.48} />
     </RigidBody>
   </>

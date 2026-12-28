@@ -17,7 +17,7 @@ export class BroadcastMotion {
   private lens = 1
   zoom = 1
 
-  update(state: GameRuntime, delta: number) {
+  update(state: GameRuntime, delta: number, challenge = false) {
     const dt = Math.min(delta, 0.05)
     const { ballPosition: ball, playerPosition: player, keeperPosition: keeper, ballVelocity: velocity } = state
     const speed = Math.hypot(velocity.x, velocity.z)
@@ -53,7 +53,7 @@ export class BroadcastMotion {
       if (this.contestTime >= 0.12) this.close = true
     } else this.contestTime = 0
 
-    const desired = this.wideHold > 0 ? this.wideRatio : this.close ? cfg.closeZoom : 1
+    const desired = challenge ? 0.8 : this.wideHold > 0 ? this.wideRatio : this.close ? cfg.closeZoom : 1
     const rate = desired < this.zoom ? 9 : 5
     this.lens = MathUtils.damp(this.lens, desired, rate, dt)
     const step = MathUtils.damp(this.zoom, this.lens, rate, dt) - this.zoom
@@ -66,7 +66,11 @@ export class BroadcastMotion {
       this.ready = true
     }
     const alpha = 1 - Math.exp(-cfg.followLerp * dt)
-    this.offset.set(ball.x, height, ball.z).sub(this.focus).multiplyScalar(alpha)
+    // Look ahead on a long ball, leaving room to see a runner meet it.
+    const lookAhead = state.controllingBall ? 0.09 : 0.065
+    const leadX = challenge && state.controllingBall ? 4.4 : MathUtils.clamp(velocity.x * lookAhead, -1.6, 1.6)
+    const leadZ = MathUtils.clamp(velocity.z * lookAhead, -1, 1)
+    this.offset.set(ball.x + leadX, height, ball.z + leadZ).sub(this.focus).multiplyScalar(alpha)
     this.focus.add(this.offset.clampLength(0, cfg.maxPanSpeed * dt))
     this.target.lerp(this.focus, alpha)
   }

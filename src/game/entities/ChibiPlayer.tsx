@@ -1,7 +1,8 @@
 import type { Squad } from '../systems/Squad'
 import { restartAngle } from '../systems/Restarts'
 import { useStore } from 'zustand'
-import { assistedShot } from '../systems/BallControlSystem'
+import { chargeKick } from '../systems/KickControl'
+import { aimAtGoal } from '../systems/BallControlSystem'
 import { celebrationOver, match, resetPlay, setShot, tick } from '../systems/Match'
 import { useRef } from 'react'
 import { CapsuleCollider, RigidBody, type RapierRigidBody } from '@react-three/rapier'
@@ -13,14 +14,14 @@ import { gameRuntime } from '../core/GameRuntime'
 import { PLAYER_CONFIG, TACKLE_CONFIG } from '../core/GameConfig'
 import { PLAYER_ASSET_CONFIG } from '../core/AssetConfig'
 import { getFieldBounds } from '../core/FieldBounds'
-import { updateMovement, updateTackle, type MovementState } from '../systems/MovementSystem'
+import { defendRestart, separatePlayers, updateMovement, updateTackle, type MovementState } from '../systems/MovementSystem'
 import type { PlayerAnimation, PlayerAnimationState } from '../../shared/types/animation'
 import { PlayerModel } from './player/PlayerModel'
 import { ACTION_DURATION } from './player/PlayerAnimations'
 
 const BODY_CENTER_Y = PLAYER_CONFIG.height / 2
 const HALF_HEIGHT = Math.max(0.01, (PLAYER_CONFIG.height - PLAYER_CONFIG.radius * 2) / 2)
-const bindings = { KeyE: 'pass', KeyQ: 'tackle', KeyF: 'fall', KeyC: 'celebrate' } as const
+const bindings = { KeyF: 'fall', KeyC: 'celebrate' } as const
 
 /** Physics/controller wrapper. All appearance and joint animation live in PlayerModel. */
 export function ChibiPlayer({ spawn, pitch, squad }: { squad?: Squad; spawn: Vec2; pitch: PitchConfig }) {
@@ -31,21 +32,25 @@ export function ChibiPlayer({ spawn, pitch, squad }: { squad?: Squad; spawn: Vec
   const animation = useRef<PlayerAnimationState['current']>('idle')
   const action = useRef<{ name: keyof typeof ACTION_DURATION; time: number } | null>(null)
   const movement = useRef<MovementState>({ position: { ...spawn }, velocity: { x: 0, z: 0 }, facing: Math.PI / 2 })
+  const restartShot = useRef(0)
   const initial = useRef(true)
   const bounds = getFieldBounds(pitch)
   useGameStep('player', rawDelta => {
     const dt = Math.min(rawDelta, 0.05), state = movement.current
     const sprinting = inputManager.isSprinting()
-    const { phase, goals, away } = match.getState()
+    const { phase, goals, away, challenge } = match.getState()
     const result = phase.kind === 'result' ? phase.result : null
     const restart = phase.kind === 'restart' ? phase.restart : null
     const fullTime = phase.kind === 'fullTime'
-    const reset = inputManager.consume('KeyR') || initial.current
+    const reset = (inputManager.consume('KeyR') && (!challenge || fullTime)) || initial.current
     initial.current = false
-    const released = inputManager.consume('shoot')
+    const input = inputManager.readCharge()
+    const { key, style } = input
+    const through = inputManager.consume('KeyW')
+    const alternate = inputManager.consume('KeyA')
     const direction = inputManager.getMoveDirection()
     // No switching mid-action, or a missed tackle would cost nothing.
-    if (inputManager.consume('KeyX') && phase.kind === 'playing' && !reset && !action.current &&
+    if (inputManager.consume('KeyQ') && phase.kind === 'playing' && !reset && !action.current &&
         !gameRuntime.charging && !gameRuntime.controllingBall && !squad?.holdingStep) squad?.switchPlayer(gameRuntime.ballPosition)
     if (squad?.handoff && !reset) {
       const next = squad.takeHandoff()!
@@ -60,40 +65,89 @@ export function ChibiPlayer({ spawn, pitch, squad }: { squad?: Squad; spawn: Vec
       body.current?.setTranslation({x:next.x,y:BODY_CENTER_Y,z:next.z},true)
       setShot({power:0})
     }
+    const redRestart = restart?.team === 1
+    const ready = !reset && !fullTime && !result && !action.current && !squad?.holdingStep
+    const canStrike = ready && (!challenge || key === 'KeyD') && (redRestart || (!restart && gameRuntime.controllingBall))
+    const lowShot = key === 'KeyD' && style === 'low'
+    if (lowShot && action.current?.name === 'kick' && !gameRuntime.ballActionConsumed) {
+      gameRuntime.shotStyle = 'low'
+      gameRuntime.shotPower = Math.max(0.62, gameRuntime.shotPower)
+    }
+    const setPiece = restart?.kind === 'line' || restart?.kind === 'corner'
+    let strike = chargeKick(input, canStrike && (key !== 'KeyW' || !squad?.alone), setPiece, dt)
+    const loft = canStrike && alternate && !key
+    const throughPass = canStrike && through && !key && !loft && !!squad && !squad.alone
+    if (loft || throughPass) {
+      gameRuntime.lofted = loft
+      gameRuntime.throughPass = throughPass
+      gameRuntime.passPower = loft ? 0.5 : 0.72
+      strike = 'pass'
+    }
     if (restart && squad && !reset) {
+      if (match.getState().aim !== inputManager.shotDirection()) setShot({ aim: inputManager.shotDirection() })
       const red = restart.team === 1
-      const facing = restartAngle(restart,direction)
-      const pass = inputManager.consume('KeyE')
-      for (const key of ['KeyC','KeyF','KeyQ']) inputManager.consume(key)
+      const facing = restartAngle(restart, direction)
+      const target = setPiece && red ? squad.findPass(restart, facing) : undefined
+      const passAngle = target && (!direction.x && !direction.z || gameRuntime.throughPass)
+        ? Math.atan2(target.x - restart.x + (gameRuntime.throughPass ? 2.6 : 0), target.z - restart.z)
+        : facing
+      const direct = restart.kind === 'kickoff' || restart.kind === 'corner'
+      if (!red || strike === 'pass') restartShot.current = 0
+      if (strike === 'kick' && direct && style === 'normal') {
+        restartShot.current = 0.24
+        strike = null
+      }
+      if (restartShot.current > 0) {
+        restartShot.current -= dt
+        if (restartShot.current <= 0 || lowShot) {
+          strike = 'kick'
+          restartShot.current = 0
+        }
+      }
+      const shooting = direct && (key === 'KeyD' || restartShot.current > 0 || strike === 'kick')
+      if (shooting) aimAtGoal(restart, bounds.halfLength, pitch.goalWidth, inputManager.shotDirection())
+      const angle = shooting ? gameRuntime.shotAngle : passAngle
+      for (const key of ['KeyC','KeyF']) inputManager.consume(key)
       action.current = null
       gameRuntime.action = null
-      gameRuntime.charging = false
-      gameRuntime.playerVelocity.set(0,0,0)
-      state.velocity = {x:0,z:0}
-      if (red) {
-        if (!squad.hasKeepers || (restart.kind !== 'keeper' && restart.kind !== 'clearance')) state.facing = facing
-        gameRuntime.shotAngle = facing
-        if (released || pass) gameRuntime.action = pass ? 'pass' : 'kick'
+      if (!red) {
+        defendRestart(state, direction, sprinting, dt, bounds, restart, squad.players)
+      } else {
+        state.velocity = {x:0,z:0}
+        if (!squad.hasKeepers || (restart.kind !== 'keeper' && restart.kind !== 'clearance')) state.facing = angle
+        gameRuntime.shotAngle = angle
+        gameRuntime.action = strike
       }
       if (visual.current) visual.current.rotation.y = state.facing
       if (arrow.current) {
         arrow.current.visible = red && (!squad.hasKeepers || (restart.kind !== 'keeper' && restart.kind !== 'clearance'))
         arrow.current.position.x = restart.kind === 'kickoff' ? -state.position.x : 0
         arrow.current.position.z = restart.kind === 'kickoff' ? -state.position.z : 0
-        arrow.current.rotation.y = facing
+        arrow.current.rotation.y = angle
       }
-      animation.current = gameRuntime.action ?? 'idle'
+      const moving = Math.hypot(state.velocity.x, state.velocity.z) > 0.35
+      animation.current = gameRuntime.action ?? (moving ? sprinting ? 'sprint' : 'run' : 'idle')
+      gameRuntime.playerPosition.set(state.position.x, BODY_CENTER_Y, state.position.z)
+      gameRuntime.playerVelocity.set(state.velocity.x, 0, state.velocity.z)
+      gameRuntime.playerFacing = state.facing
+      gameRuntime.isSprinting = sprinting
       body.current?.setNextKinematicTranslation({...state.position,y:BODY_CENTER_Y})
       return
     }
+    restartShot.current = 0
     if (result) tick(dt)
     if (reset || celebrationOver()) {
       inputManager.resetAim()
+      inputManager.clearQueue()
       action.current = null
       gameRuntime.kickoffTeam = resetPlay().team
+      if (match.getState().phase.kind === 'fullTime') return
       gameRuntime.resetBall = true
       gameRuntime.charging = false
       gameRuntime.shotPower = 0
+      gameRuntime.curveTime = 0
+      gameRuntime.passPower = 0.5
+      gameRuntime.lofted = gameRuntime.throughPass = false
       state.position = { ...spawn }
       state.velocity = { x: 0, z: 0 }
       state.facing = Math.PI / 2
@@ -102,30 +156,22 @@ export function ChibiPlayer({ spawn, pitch, squad }: { squad?: Squad; spawn: Vec
       animation.current = result === 'goal' || (fullTime && goals > away) ? 'celebrate' : 'idle'
       if (fullTime && arrow.current) arrow.current.visible = false
       return
-    } else if (!action.current && (inputManager.isCharging() || released)) {
-      if (!gameRuntime.charging) gameRuntime.shotPower = 0
-      gameRuntime.shotPower = Math.min(1, gameRuntime.shotPower + dt / 0.95)
-      gameRuntime.charging = !released
-      if (released) {
-        action.current = { name: 'kick', time: 0 }
-        gameRuntime.ballActionConsumed = false
-      }
-      setShot({ power: released ? 0 : Math.ceil(gameRuntime.shotPower * 20) * 5, aim: inputManager.shotDirection() })
-    } else {
-      if (gameRuntime.charging) setShot({ power: 0 })
-      gameRuntime.charging = false
+    } else if (strike || (ready && alternate && !gameRuntime.controllingBall && squad)) {
+      action.current = { name: strike ?? 'tackle', time: 0 }
+      gameRuntime.ballActionConsumed = false
     }
-    if (!reset && !result && !squad?.holdingStep) {
+    if (!challenge && !reset && !result && !(squad?.holdingStep && squad.untouched?.team === 1)) {
       const { x, z } = state.position
       if (action.current?.name === 'tackle') updateTackle(state, action.current.time, gameRuntime.ballActionConsumed, dt, bounds.halfLength, bounds.halfWidth)
       else updateMovement(state, direction, sprinting, dt, bounds.halfLength, bounds.halfWidth, gameRuntime.controllingBall)
+      if (squad && action.current?.name !== 'tackle') separatePlayers(state, squad.players, bounds)
       if (dt > 0) gameRuntime.playerVelocity.set((state.position.x - x) / dt, 0, (state.position.z - z) / dt)
       if (match.getState().aim !== inputManager.shotDirection()) setShot({ aim: inputManager.shotDirection() })
     }
     // Snapshot direction at release. Movement during follow-through cannot steer a shot.
+    if (challenge && match.getState().aim !== inputManager.shotDirection()) setShot({ aim: inputManager.shotDirection() })
     if (action.current?.name !== 'kick' || action.current.time === 0) {
-      const facing = direction.x || direction.z ? Math.atan2(direction.x, direction.z) : state.facing
-      gameRuntime.shotAngle = assistedShot(facing, inputManager.shotDirection(), gameRuntime.ballPosition, bounds.halfLength, pitch.goalWidth)
+      aimAtGoal(gameRuntime.ballPosition, bounds.halfLength, pitch.goalWidth, inputManager.shotDirection())
     }
     if (arrow.current) {
       arrow.current.position.x = arrow.current.position.z = 0
@@ -135,8 +181,7 @@ export function ChibiPlayer({ spawn, pitch, squad }: { squad?: Squad; spawn: Vec
     body.current?.setNextKinematicTranslation({ x: state.position.x, y: BODY_CENTER_Y, z: state.position.z })
     if (visual.current) visual.current.rotation.y = state.facing
     for (const [key, name] of Object.entries(bindings)) {
-      if (inputManager.consume(key) && !action.current && !gameRuntime.charging &&
-          (name !== 'tackle' || !gameRuntime.controllingBall)) {
+      if (inputManager.consume(key) && !challenge && !action.current && !gameRuntime.charging) {
         action.current = { name, time: 0 }
         gameRuntime.ballActionConsumed = false
       }
@@ -165,12 +210,16 @@ export function ChibiPlayer({ spawn, pitch, squad }: { squad?: Squad; spawn: Vec
         <meshBasicMaterial color="#ffda68" transparent depthTest={false} depthWrite={false} />
       </mesh>
     </group>
+    <mesh renderOrder={6} position={[0, 1.42, 0]} rotation={[0, 0, Math.PI]}>
+      <coneGeometry args={[0.125, 0.22, 4]} />
+      <meshBasicMaterial color="#ffda68" transparent depthTest={false} depthWrite={false} />
+    </mesh>
     <group ref={visual}>
       <group position={[0, -BODY_CENTER_Y, 0]}>
         <PlayerModel team="home" number={number} scale={PLAYER_ASSET_CONFIG.scale} animation={animation} />
       </group>
       <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, -BODY_CENTER_Y + 0.02, 0]}>
-        <ringGeometry args={[0.46, 0.55, 32]} />
+        <ringGeometry args={[0.48, 0.56, 40]} />
         <meshBasicMaterial color="#F5CB68" />
       </mesh>
     </group>

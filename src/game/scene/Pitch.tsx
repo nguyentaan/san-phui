@@ -1,12 +1,14 @@
-import { CylinderCollider, RigidBody } from '@react-three/rapier'
-import { useMemo } from 'react'
+import { useStore } from 'zustand'
+import { match, targets } from '../systems/Match'
+import { useFrame } from '@react-three/fiber'
+import { CoefficientCombineRule, CuboidCollider, CylinderCollider, RigidBody } from '@react-three/rapier'
+import { useEffect, useMemo, useRef } from 'react'
 import * as THREE from 'three'
+import { createTurf } from './environment/Turf'
 import { PALETTE } from '../../shared/constants/palette'
 import type { PitchConfig } from '../../shared/types/game'
-import { getFieldBounds } from '../core/FieldBounds'
+import { CENTER_RADIUS, PENALTY_RADIUS, getFieldBounds } from '../core/FieldBounds'
 
-const TURF_A = new THREE.MeshStandardMaterial({ color: PALETTE.pitchGreen, roughness: 0.96 })
-const TURF_B = new THREE.MeshStandardMaterial({ color: PALETTE.turfStripe, roughness: 0.96 })
 const APRON = new THREE.MeshStandardMaterial({ color: '#3D7A52', roughness: 1 })
 const CONCRETE_RUNOFF = new THREE.MeshStandardMaterial({ color: '#8C8A84', roughness: 0.95 })
 const LINE_MATERIAL = new THREE.MeshBasicMaterial({ color: PALETTE.lineWhite })
@@ -23,8 +25,8 @@ interface PitchProps {
 /** 5-a-side artificial turf pitch with coherent futsal-style markings. */
 export function Pitch({ config }: PitchProps) {
   const { halfLength, halfWidth } = getFieldBounds(config)
-  const stripeCount = 10
-  const stripeLength = (halfLength * 2) / stripeCount
+  const turf = useMemo(() => createTurf(), [])
+  useEffect(() => () => turf.dispose(), [turf])
 
   return (
     <group name="pitch">
@@ -37,47 +39,25 @@ export function Pitch({ config }: PitchProps) {
         <planeGeometry args={[config.length + 1.8, config.width + 1.8]} />
       </mesh>
 
-      {/* Alternating turf stripes (mowed direction) */}
-      {Array.from({ length: stripeCount }, (_, i) => (
-        <mesh
-          key={i}
-          rotation={[-Math.PI / 2, 0, 0]}
-          position={[-halfLength + stripeLength * (i + 0.5), 0, 0]}
-          material={i % 2 === 0 ? TURF_A : TURF_B}
-          receiveShadow
-        >
-          <planeGeometry args={[stripeLength + 0.01, halfWidth * 2]} />
-        </mesh>
-      ))}
-
-      {/* Subtle worn patches (kept minimal, outside center action) */}
-      <WornPatch position={[-halfLength * 0.45, 0.002, halfWidth * 0.35]} size={[2.2, 1.4]} />
-      <WornPatch position={[halfLength * 0.5, 0.002, -halfWidth * 0.3]} size={[1.8, 1.2]} />
-      <WornPatch position={[0, 0.002, -halfWidth * 0.55]} size={[1.4, 0.9]} />
-
-      <FieldLines halfLength={halfLength} halfWidth={halfWidth} lineWidth={config.lineWidth} />
+      <mesh rotation={[-Math.PI / 2, 0, 0]} receiveShadow>
+        <planeGeometry args={[halfLength * 2, halfWidth * 2]} />
+        <meshStandardMaterial map={turf} roughness={0.96} />
+      </mesh>
+      <FieldLines goalWidth={config.goalWidth} halfLength={halfLength} halfWidth={halfWidth} lineWidth={config.lineWidth} />
       <Goal side={-1} halfLength={halfLength} config={config} />
       <Goal side={1} halfLength={halfLength} config={config} />
     </group>
   )
 }
 
-function WornPatch({ position, size }: { position: [number, number, number]; size: [number, number] }) {
-  return (
-    <mesh rotation={[-Math.PI / 2, 0, 0]} position={position}>
-      <planeGeometry args={size} />
-      <meshStandardMaterial color="#2A7D52" roughness={1} transparent opacity={0.35} />
-    </mesh>
-  )
-}
-
 interface FieldLinesProps {
+  goalWidth: number
   halfLength: number
   halfWidth: number
   lineWidth: number
 }
 
-function FieldLines({ halfLength, halfWidth, lineWidth }: FieldLinesProps) {
+function FieldLines({ halfLength, halfWidth, lineWidth, goalWidth }: FieldLinesProps) {
   const y = 0.014
   const w = lineWidth
 
@@ -91,13 +71,9 @@ function FieldLines({ halfLength, halfWidth, lineWidth }: FieldLinesProps) {
     </mesh>
   )
 
-  // 5-a-side (futsal-style) proportions, sized for this pitch.
-  const penaltyDepth = 4.6
-  const penaltyHalfWidth = 4.8 // total width 9.6
-  const goalAreaDepth = 1.9
-  const goalAreaHalfWidth = 2.8 // total width 5.6
-  const centerCircleR = 2.2
-  const penaltySpotDist = 5.8
+  const centerCircleR = CENTER_RADIUS
+  const post = goalWidth / 2
+  const radius = PENALTY_RADIUS
 
   return (
     <group name="field-lines">
@@ -121,37 +97,27 @@ function FieldLines({ halfLength, halfWidth, lineWidth }: FieldLinesProps) {
         <circleGeometry args={[0.14, 20]} />
       </mesh>
 
-      {/* Penalty areas, goal areas, penalty spots (symmetric) */}
+      {/* Penalty arcs and spots */}
       {([-1, 1] as const).map((side) => {
         const goalX = side * halfLength
         const inward = -side // direction from goal line toward pitch center
 
-        // Penalty area: 3 segments (top, bottom, front). Back is the goal line.
-        const pFrontX = goalX + inward * penaltyDepth
-        const pTopZ = -penaltyHalfWidth
-        const pBotZ = penaltyHalfWidth
-        // side lines run from goal line inward to front line
-        const pSideCx = goalX + inward * (penaltyDepth / 2)
-        // Goal area
-        const gFrontX = goalX + inward * goalAreaDepth
-        const gTopZ = -goalAreaHalfWidth
-        const gBotZ = goalAreaHalfWidth
-        const gSideCx = goalX + inward * (goalAreaDepth / 2)
-
-        const spotX = goalX + inward * penaltySpotDist
-
+        const spotX = goalX + inward * radius
         return (
           <group key={side} name={`markings-${side}`}>
-            {/* Penalty area */}
-            {seg(pSideCx, pTopZ, penaltyDepth, w, `p-top-${side}`)}
-            {seg(pSideCx, pBotZ, penaltyDepth, w, `p-bot-${side}`)}
-            {seg(pFrontX, 0, w, penaltyHalfWidth * 2 + w, `p-front-${side}`)}
-
-            {/* Goal area */}
-            {seg(gSideCx, gTopZ, goalAreaDepth, w, `g-top-${side}`)}
-            {seg(gSideCx, gBotZ, goalAreaDepth, w, `g-bot-${side}`)}
-            {seg(gFrontX, 0, w, goalAreaHalfWidth * 2 + w, `g-front-${side}`)}
-
+            {seg(spotX, 0, w, goalWidth, `area-${side}`)}
+            {[-1, 1].map(edge => (
+              <group key={edge}>
+                <mesh position={[goalX, y, edge * post]} rotation={[-Math.PI / 2, 0, 0]} material={LINE_MATERIAL}>
+                  <ringGeometry args={[radius - w / 2, radius + w / 2, 40, 1,
+                    side === 1 ? (edge === 1 ? Math.PI : Math.PI / 2) : (edge === 1 ? -Math.PI / 2 : 0), Math.PI / 2]} />
+                </mesh>
+                <mesh position={[goalX, y, edge * halfWidth]} rotation={[-Math.PI / 2, 0, 0]} material={LINE_MATERIAL}>
+                  <ringGeometry args={[0.25, 0.25 + w, 12, 1,
+                    side === 1 ? (edge === 1 ? Math.PI / 2 : Math.PI) : (edge === 1 ? 0 : -Math.PI / 2), Math.PI / 2]} />
+                </mesh>
+              </group>
+            ))}
             {/* Penalty spot */}
             <mesh position={[spotX, y, 0]} rotation={[-Math.PI / 2, 0, 0]} material={LINE_MATERIAL} renderOrder={2}>
               <circleGeometry args={[0.12, 16]} />
@@ -176,6 +142,19 @@ function Goal({ side, halfLength, config }: GoalProps) {
   const backX = frontX + side * goalDepth
   const halfGoal = goalWidth / 2
 
+  const target = useStore(match, state => state.challenge && side === 1 && state.phase.kind === 'playing'
+    ? targets[state.challenge.attempt] : null)
+  const net = useRef<THREE.LineSegments>(null)
+  const pulse = useRef(0)
+  useFrame((_, delta) => {
+    const { paused, phase } = match.getState()
+    if (!net.current || paused) return
+    const scored = phase.kind === 'result' && phase.result === (side === 1 ? 'goal' : 'away')
+    if (!scored && pulse.current === 0) return
+    pulse.current = scored ? pulse.current + Math.min(delta, 0.05) : 0
+    const t = Math.max(0, pulse.current - 0.05)
+    net.current.scale.x = side * (1 + Math.sin(t * 21) * Math.exp(-6 * t) * 0.22)
+  })
   const netGeometry = useMemo(
     () => buildNetGeometry(goalWidth, goalHeight, goalDepth),
     [goalWidth, goalHeight, goalDepth],
@@ -183,12 +162,17 @@ function Goal({ side, halfLength, config }: GoalProps) {
 
   return (
     <group name={`goal-${side}`}>
-      <RigidBody type="fixed" colliders={false}>
+      <RigidBody type="fixed" colliders={false} name="goal-frame">
+        <CuboidCollider args={[0.035, goalHeight / 2, halfGoal]} position={[backX, goalHeight / 2, 0]} restitution={0} restitutionCombineRule={CoefficientCombineRule.Min} />
         {[-halfGoal, halfGoal].map(z => (
           <CylinderCollider key={z} args={[goalHeight / 2, postRadius]} position={[frontX, goalHeight / 2, z]} />
         ))}
         <CylinderCollider args={[halfGoal, postRadius]} position={[frontX, goalHeight, 0]} rotation={[Math.PI / 2, 0, 0]} />
       </RigidBody>
+      {target && <mesh position={[frontX + 0.08, 1.1, target * 1.54]} rotation={[0, -Math.PI / 2, 0]}>
+        <ringGeometry args={[0.47, 0.57, 40]} />
+        <meshBasicMaterial color="#ffcf43" side={THREE.DoubleSide} />
+      </mesh>}
       {/* Front frame (posts + crossbar) sits on the goal line */}
       <mesh position={[frontX, goalHeight / 2, -halfGoal]} material={POST_MATERIAL} scale={[1, goalHeight, 1]} geometry={GOAL_POST_GEOMETRY} castShadow />
       <mesh position={[frontX, goalHeight / 2, halfGoal]} material={POST_MATERIAL} scale={[1, goalHeight, 1]} geometry={GOAL_POST_GEOMETRY} castShadow />
@@ -202,7 +186,7 @@ function Goal({ side, halfLength, config }: GoalProps) {
       <mesh position={[frontX + side * (goalDepth / 2), 0.04, -halfGoal]} rotation={[0, 0, Math.PI / 2]} material={POST_MATERIAL} scale={[0.5, goalDepth, 0.5]} geometry={GOAL_POST_GEOMETRY} />
       <mesh position={[frontX + side * (goalDepth / 2), 0.04, halfGoal]} rotation={[0, 0, Math.PI / 2]} material={POST_MATERIAL} scale={[0.5, goalDepth, 0.5]} geometry={GOAL_POST_GEOMETRY} />
 
-      <lineSegments geometry={netGeometry} material={NET_MATERIAL} position={[frontX, 0, 0]} scale={[side, 1, 1]} />
+      <lineSegments ref={net} geometry={netGeometry} material={NET_MATERIAL} position={[frontX, 0, 0]} scale={[side, 1, 1]} />
     </group>
   )
 }

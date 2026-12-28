@@ -23,9 +23,11 @@ function GameLoop() {
 /** Active match scene: only the selected map's content is mounted. */
 export function GameScene({ config }: { config: MapConfig }) {
   const size = useStore(match, state => state.size)
+  const challenge = useStore(match, state => !!state.challenge)
   const paused = useStore(match, state => state.paused)
   const squad = useMemo(() => size ? new Squad(size) : undefined, [size])
   const { halfLength, halfWidth } = getFieldBounds(config.pitch)
+  const spawn = challenge ? { x: halfLength - 10.5, z: 0 } : config.spawnPoints.player
   // Must match Environment B40Fence footprint (visual fence sits at this boundary).
   const fenceHalfL = halfLength + 1.2
   const fenceHalfW = halfWidth + 1.2
@@ -36,9 +38,9 @@ export function GameScene({ config }: { config: MapConfig }) {
       <GameLoop />
       <Environment config={config} />
       <Pitch config={config.pitch} />
-      <group key={size}>
-        <ChibiPlayer squad={squad} spawn={config.spawnPoints.player} pitch={config.pitch} />
-        <Football squad={squad} pitch={config.pitch} spawn={[config.spawnPoints.player.x + 0.75, config.spawnPoints.player.z]} />
+      <group key={challenge ? 'challenge' : size}>
+        <ChibiPlayer squad={squad} spawn={spawn} pitch={config.pitch} />
+        <Football squad={squad} pitch={config.pitch} spawn={[spawn.x + 0.75, spawn.z]} />
         {squad?.players.map(p => <FieldBot key={p.side * p.original} player={p} />)}
         {squad && <TeammateMarker squad={squad} />}
         {size !== 1 && <Goalkeeper x={halfLength - 1} width={config.pitch.goalWidth} />}

@@ -1,4 +1,4 @@
-import { strikeBall } from './BallControlSystem'
+import { passSpeed, shootBall, strikeBall } from './BallControlSystem'
 import { beginRestart, match, resumePlay, setControlled } from './Match'
 import { Outfielder } from './Outfielder'
 import type { Restart } from './Restarts'
@@ -8,7 +8,7 @@ import { gameRuntime as game } from '../core/GameRuntime'
 import { TACKLE_CONFIG } from '../core/GameConfig'
 import type { FieldBounds } from '../core/FieldBounds'
 import type { Vec2 } from '../../shared/types/game'
-import { distance } from '../../shared/utils/math'
+import { clamp, distance } from '../../shared/utils/math'
 
 /** Who is on the pitch, who touched the ball last, and every restart. Home attacks +X. The human fills the fourth home outfield slot. */
 export class SquadRestarts {
@@ -89,6 +89,10 @@ export class SquadRestarts {
 
   startRestart(r: Restart) {
     this.releaseDelay = 0
+    game.charging = false
+    game.passPower = 0.5
+    game.shotPower = 0
+    game.lofted = game.throughPass = false
     this.untouched = this.violation = null
     this.receiver = undefined
     this.taker = undefined
@@ -155,6 +159,48 @@ export class SquadRestarts {
     beginRestart(r)
   }
 
+  /** Move to passing lanes while the ball stays dead. Defenders mark from outside 5 m. */
+  moveForRestart(r: Restart, bounds: FieldBounds, dt: number) {
+    if (r.kind !== 'line' && r.kind !== 'corner') return
+    const { halfLength: length, halfWidth: width } = bounds
+    const runners = this.players.filter(p => p.side === r.team && p !== this.taker)
+    let marker = 0
+    for (const p of this.players) {
+      if (p === this.taker) continue
+      p.cooldown = 0
+      const attack = p.side === r.team
+      const mate = attack ? p : runners[marker++]
+      const lane = attack ? runners.indexOf(p) : marker - 1
+      const depth = r.kind === 'corner' ? 3 + lane * 2.6 : 2.5 + lane * 1.9
+      const side = Math.sign(r.z)
+      let x = r.x - r.team * depth
+      let z = r.z - side * (3.1 + lane * 2.1)
+      if (r.kind === 'line' && lane === 0) x = r.x + r.team * 3
+      if (!attack && mate) {
+        x = mate.x + r.team * 1.35
+        z = mate.z - side * 0.8
+      }
+      if (!attack && !mate) {
+        x = r.x - r.team * 1.7
+        z = r.z - side * 6.2
+      }
+      x = clamp(x,-length+0.5,length-0.5)
+      z = clamp(z,-width+0.5,width-0.5)
+      const dx = x-p.x, dz = z-p.z
+      const gap = Math.hypot(dx,dz)
+      const factor = Math.min(1, 3.8*dt / Math.max(0.01,gap))
+      const next = { x:p.x+dx*factor, z:p.z+dz*factor }
+      if (!attack && distance(next,r)<5) {
+        p.animation.current = 'idle'
+        continue
+      }
+      p.x = next.x
+      p.z = next.z
+      p.facing = gap > 0.1 ? Math.atan2(dx,dz) : Math.atan2(r.x-p.x,r.z-p.z)
+      p.animation.current = gap > 0.1 ? 'run' : 'idle'
+    }
+  }
+
   /** The blue keeper throws to the teammate furthest from red. */
   awayRestartAngle(r: Restart) {
     if (this.hasKeepers && keeperRestart(r)) {
@@ -168,11 +214,20 @@ export class SquadRestarts {
     }
     // With no teammate behind, open forwards and away from the human.
     if (r.kind === 'kickoff') return restartAngle(r,!this.alone ? {x:0,z:0} : {x:-1,z:-Math.sign(game.playerPosition.z)})
+    if (!this.alone && (r.kind === 'corner' || r.kind === 'line')) {
+      const candidates = this.players.filter(p => p.side < 0 && p !== this.taker)
+      const target = candidates.sort((a,b) => distance(a,r) - distance(b,r))[0]
+      if (target) {
+        this.receiver = target
+        this.receiveTime = 1.7
+        return Math.atan2(target.x-r.x,target.z-r.z)
+      }
+    }
     return restartAngle(r,{x:-0.8,z:-Math.sign(r.z)})
   }
 
   resume(body: RapierRigidBody, r: Restart, angle: number, shoot: boolean) {
-    this.releaseDelay=0.24
+    this.releaseDelay = 0.24
     this.untouched=r
     this.throwing=this.hasKeepers && r.kind==='clearance'
     this.kicker = r.team * (this.hasKeepers && keeperRestart(r) ? 1 : this.taker?.number ?? match.getState().number)
@@ -186,10 +241,16 @@ export class SquadRestarts {
     }
     // With no teammate, a restart is a tap the taker can run on to.
     const thrown = this.hasKeepers && keeperRestart(r)
-    const speed = shoot ? 15 : this.alone && !thrown ? 5 : 10
+    const human = r.team === 1
+    const lofted = human && !shoot && game.lofted && !thrown
+    let speed = human && !thrown ? passSpeed(game.passPower) : 10
+    if (this.alone && !thrown) speed = human ? speed * 0.5 : 5
+    if (lofted) speed = 7 + 6 * game.passPower
+    if (shoot) speed = 15
     // Keepers throw over nearby players, because a throw touched inside the area is retaken.
-    const lift = shoot ? 1.8 : thrown ? 4 : 0.2
-    strikeBall(body,shoot?'kick':'pass',{ x:Math.sin(angle)*speed,y:lift,z:Math.cos(angle)*speed },r.team)
+    const lift = shoot ? 1.8 : thrown ? 4 : lofted ? 3.2 + 4.8 * game.passPower : 0.2
+    if (shoot && human && (r.kind === 'corner' || r.kind === 'kickoff')) shootBall(body)
+    else strikeBall(body,shoot?'kick':'pass',{ x:Math.sin(angle)*speed,y:lift,z:Math.cos(angle)*speed },r.team)
     body.setAngvel({x:0,y:0,z:0},true)
     if (this.taker) {
       this.taker.cooldown = this.alone ? 0.3 : 0.65
@@ -209,9 +270,11 @@ export class SquadRestarts {
     }
   }
 
-  /** Stop bots running on the spot once updates end. */
+  /** Let the scorers celebrate while the other team stands still. */
   rest() {
-    for (const p of this.players) p.animation.current = 'idle'
+    const phase = match.getState().phase
+    const winner = phase.kind === 'result' ? phase.result === 'goal' ? 1 : -1 : 0
+    for (const p of this.players) p.animation.current = p.side === winner ? 'celebrate' : 'idle'
   }
   protected locked = 0
   protected receiver: Outfielder | undefined

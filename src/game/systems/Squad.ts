@@ -38,10 +38,13 @@ export class Squad extends SquadRestarts {
     return target
   }
 
-  passTarget(ball: Vec2, facing: number) {
+  passTarget(ball: Vec2, facing: number, through = false) {
     const target = this.receiver = this.findPass(ball, facing)
-    this.receiveTime = 1.45
-    return target ? Math.atan2(target.x - ball.x, target.z - ball.z) : facing
+    this.receiveTime = through ? 2.15 : 1.45
+    if (!target) return facing
+    // Lead the runner towards the far goal and leave room to collect the ball.
+    const lead = through ? Math.max(0, Math.min(3.4, 12.4 - target.x)) : 0
+    return Math.atan2(target.x + lead - ball.x, target.z - ball.z)
   }
 
   update(body: RapierRigidBody, bounds: FieldBounds, dt: number) {
@@ -51,7 +54,7 @@ export class Squad extends SquadRestarts {
     if (!this.active) return
     // A ball resting on players is too high for anyone to play, so bounce it clear towards midfield.
     // It can vibrate, so judge by distance and not by speed.
-    if (ball.y < 0.45 || distance(ball,this.wedge) > 0.3) this.wedge = { x:ball.x, z:ball.z, time:0 }
+    if (ball.y < 0.45 || Math.hypot(v.x,v.z) > 1 || distance(ball,this.wedge) > 0.3) this.wedge = { x:ball.x, z:ball.z, time:0 }
     else this.wedge.time += dt
     if (this.wedge.time > 0.5) {
       this.wedge.time = 0
@@ -102,6 +105,11 @@ export class Squad extends SquadRestarts {
         x = ball.x + v.x * lead - p.side * 0.43
         z = ball.z + v.z * lead
       }
+      if (attacking && !chase && p.side === 1 && game.controllingBall && p.lane !== 0) {
+        // Overlap the ball carrier and offer a clear passing option on either wing.
+        x = Math.max(x, ball.x + 3.4)
+        z = p.lane + ball.z * 0.32
+      }
       if (p === cover) {
         x = ball.x + (length-ball.x)*0.4
         z = ball.z*0.6
@@ -109,7 +117,8 @@ export class Squad extends SquadRestarts {
       let dx = clamp(x,-length+0.5,length-0.5)-p.x
       let dz = clamp(z,-width+0.4,width-0.4)-p.z
       const gap = Math.hypot(dx,dz)
-      const pace = Math.min(gap*4, chase || p === cover ? skill.chase : skill.support)
+      const chasingThroughBall = p === this.receiver && p.side === 1 && game.throughPass
+      const pace = Math.min(gap*4, chasingThroughBall ? 7.5 : chase || p === cover ? skill.chase : skill.support)
       dx *= pace / Math.max(0.01,gap)
       dz *= pace / Math.max(0.01,gap)
       for (let i=0; i<=this.players.length; i++) {
@@ -127,10 +136,10 @@ export class Squad extends SquadRestarts {
       const heading = moving ? Math.atan2(dx,dz) : Math.atan2(ball.x-p.x,ball.z-p.z)
       const turn = heading-p.facing
       p.facing += Math.atan2(Math.sin(turn),Math.cos(turn))*Math.min(1,dt*11)
-      if (p.cooldown < 0.2) p.animation.current = moving ? (pace > 3 ? 'run' : 'walk') : 'idle'
+      if (p.cooldown < 0.2) p.animation.current = moving ? (pace > 6 ? 'sprint' : pace > 3 ? 'run' : 'walk') : 'idle'
       if (this.throwing && this.untouched) continue
       if (!chase || this.locked > 0 || ball.y > 0.55 || distance(p,ball) > 0.91 ||
-          Math.hypot(v.x,v.z) > 13 || (game.controllingBall && distance(p,ball) > skill.steal)) continue
+          Math.hypot(v.x,v.z) > (p === this.receiver && p.side === 1 ? 16 : 13) || (game.controllingBall && distance(p,ball) > skill.steal)) continue
 
       this.recordTouch(p.side*p.number,ball,bounds)
       if (this.violation) return

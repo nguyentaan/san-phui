@@ -3,6 +3,7 @@ import * as THREE from 'three'
 import type { MapConfig } from '../../shared/types/game'
 import { getFieldBounds } from '../core/FieldBounds'
 import { createEnvAssets } from './environment/assets'
+import { Supporters } from './environment/Supporters'
 import { SideCourts } from './environment/SideCourts'
 import { B40Fence } from './environment/B40Fence'
 import { DrinkShop } from './environment/DrinkShop'
@@ -107,7 +108,7 @@ export function Environment({ config }: { config: MapConfig }) {
       <mesh geometry={GEO.sphere} material={skyMaterial} scale={[160, 160, 160]} renderOrder={-10} frustumCulled={false} />
 
       {/* cool night base + soft moon fill */}
-      <ambientLight intensity={light.ambientIntensity} color="#A9BFE4" />
+      <ambientLight intensity={light.ambientIntensity * 0.83} color="#9bb9f5" />
       <hemisphereLight args={['#7E9AD0', '#3B4438', 0.55]} />
       <directionalLight
         position={[8, 20, 12]}
@@ -147,6 +148,7 @@ export function Environment({ config }: { config: MapConfig }) {
 
       {/* ── B40 FENCE ───────────────────────────────────────────────── */}
       <SideCourts edge={fenceHalfL} />
+      <Supporters />
       <group position={[0, -0.03, 0]}>
         <B40Fence halfLength={fenceHalfL} halfWidth={fenceHalfW} farHeight={fenceHeightFar} nearHeight={fenceHeightNear} assets={assets} />
       </group>

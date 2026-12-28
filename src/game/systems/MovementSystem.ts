@@ -1,4 +1,6 @@
 import type { Vec2 } from '../../shared/types/game'
+import { CENTER_RADIUS, type FieldBounds } from '../core/FieldBounds'
+import type { Restart } from './Restarts'
 import { clampToPitch } from '../../shared/utils/math'
 import { PLAYER_CONFIG, TACKLE_CONFIG } from '../core/GameConfig'
 
@@ -22,7 +24,8 @@ export function updateMovement(
   controlling = false,
 ): void {
   // Plant the supporting foot on a sharp cut before accelerating away.
-  const alignment = inputDirection.x * Math.sin(state.facing) + inputDirection.z * Math.cos(state.facing)
+  const directionLength = Math.hypot(inputDirection.x, inputDirection.z)
+  const alignment = (inputDirection.x * Math.sin(state.facing) + inputDirection.z * Math.cos(state.facing)) / Math.max(0.01, directionLength)
   const turning = controlling && alignment < 0.15
   const maxSpeed = turning ? 2.6 : sprinting ? PLAYER_CONFIG.sprintSpeed : PLAYER_CONFIG.walkSpeed
   const targetVx = inputDirection.x * maxSpeed
@@ -30,8 +33,11 @@ export function updateMovement(
   const hasInput = inputDirection.x !== 0 || inputDirection.z !== 0
   const rate = (hasInput ? PLAYER_CONFIG.acceleration : PLAYER_CONFIG.deceleration) * dt
 
-  state.velocity.x += clampDelta(targetVx - state.velocity.x, rate)
-  state.velocity.z += clampDelta(targetVz - state.velocity.z, rate)
+  // Limit acceleration as a vector, so running diagonally has the same response.
+  const dx = targetVx - state.velocity.x, dz = targetVz - state.velocity.z
+  const change = Math.min(1, rate / Math.max(0.001, Math.hypot(dx, dz)))
+  state.velocity.x += dx * change
+  state.velocity.z += dz * change
 
   state.position.x += state.velocity.x * dt
   state.position.z += state.velocity.z * dt
@@ -43,7 +49,7 @@ export function updateMovement(
     let diff = targetFacing - state.facing
     while (diff > Math.PI) diff -= Math.PI * 2
     while (diff < -Math.PI) diff += Math.PI * 2
-    state.facing += diff * Math.min(1, PLAYER_CONFIG.rotationLerp * dt)
+    state.facing += diff * (1 - Math.exp(-PLAYER_CONFIG.rotationLerp * dt))
   }
 }
 
@@ -59,7 +65,49 @@ export function updateTackle(state: MovementState, time: number, won: boolean, d
   clampToPitch(state.position, halfLength, halfWidth, PLAYER_CONFIG.radius)
 }
 
-function clampDelta(delta: number, maxStep: number): number {
-  if (Math.abs(delta) <= maxStep) return delta
-  return Math.sign(delta) * maxStep
+/** Slide past teammates and opponents instead of passing through their bodies. */
+export function separatePlayers(state: MovementState, players: readonly Vec2[], bounds: FieldBounds) {
+  const p = state.position
+  for (const other of players) {
+    const dx = p.x - other.x, dz = p.z - other.z
+    const gap = Math.hypot(dx, dz)
+    const radius = 0.72
+    if (gap >= radius) continue
+    const nx = gap > 0.001 ? dx / gap : 0
+    const nz = gap > 0.001 ? dz / gap : 1
+    p.x = other.x + nx * radius
+    p.z = other.z + nz * radius
+    const into = Math.min(0, state.velocity.x * nx + state.velocity.z * nz)
+    state.velocity.x -= nx * into
+    state.velocity.z -= nz * into
+  }
+  clampToPitch(p, bounds.halfLength, bounds.halfWidth, PLAYER_CONFIG.radius)
+}
+
+/** Defend a restart without crossing the centre line or the exclusion circle. */
+export function defendRestart(state: MovementState, input: Vec2, sprint: boolean, dt: number, bounds: FieldBounds, restart: Restart, players: readonly Vec2[] = []) {
+  const kickoff = restart.kind === 'kickoff'
+  const limit = kickoff ? CENTER_RADIUS : 5
+  const oldX = state.position.x, oldZ = state.position.z
+  updateMovement(state, input, sprint, dt, bounds.halfLength, bounds.halfWidth)
+  separatePlayers(state, players, bounds)
+  const p = state.position
+  if (kickoff) p.x = Math.min(-PLAYER_CONFIG.radius, p.x)
+  const dx = p.x - restart.x, dz = p.z - restart.z
+  const gap = Math.hypot(dx, dz)
+  if (gap < limit) {
+    const angle = gap > 0.001 ? Math.atan2(dx, dz) : Math.atan2(-restart.x, -restart.z)
+    p.x = restart.x + Math.sin(angle) * limit
+    p.z = restart.z + Math.cos(angle) * limit
+    clampToPitch(p, bounds.halfLength, bounds.halfWidth, PLAYER_CONFIG.radius)
+    if (kickoff) p.x = Math.min(-PLAYER_CONFIG.radius, p.x)
+    if (Math.hypot(p.x - restart.x, p.z - restart.z) < limit - 0.0001) {
+      p.x = oldX
+      p.z = oldZ
+    }
+  }
+  if (dt > 0) {
+    state.velocity.x = (p.x - oldX) / dt
+    state.velocity.z = (p.z - oldZ) / dt
+  }
 }

@@ -28,7 +28,10 @@ export function useGameLoop() {
       // Keys pressed while paused must not kick the ball on return.
       inputManager.clearQueue()
     }
-    if (match.getState().paused) return
+    if (match.getState().paused) {
+      inputManager.clearQueue()
+      return
+    }
     for (const name of ORDER) steps[name]?.(dt, clock.elapsedTime)
   })
 }

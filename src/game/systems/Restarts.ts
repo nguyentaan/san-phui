@@ -1,5 +1,6 @@
 import type { Vec2 } from '../../shared/types/game'
-import type { FieldBounds } from '../core/FieldBounds'
+import { DEFAULT_PITCH } from '../core/GameConfig'
+import { PENALTY_RADIUS, type FieldBounds } from '../core/FieldBounds'
 
 export type Restart = Vec2 & {
   team: number
@@ -11,9 +12,10 @@ export type Restart = Vec2 & {
 // Test the whole ball and use the first crossed edge near a corner.
 export function boundaryRestart(a: Vec2, b: Vec2, field: FieldBounds, radius: number, last: number): Restart | null {
   const { halfLength: l, halfWidth: w } = field
+  if (Math.abs(b.x) <= l + radius && Math.abs(b.z) <= w + radius) return null
   const sx = Math.sign(b.x), sz = Math.sign(b.z)
-  const tx = Math.abs(b.x) >= l + radius && sx*(b.x-a.x)>0 ? (sx*(l+radius)-a.x)/(b.x-a.x) : Infinity
-  const tz = Math.abs(b.z) >= w + radius && sz*(b.z-a.z)>0 ? (sz*(w+radius)-a.z)/(b.z-a.z) : Infinity
+  const tx = Math.abs(b.x) > l + radius && sx*a.x <= l + radius && sx*(b.x-a.x)>0 ? (sx*(l+radius)-a.x)/(b.x-a.x) : Infinity
+  const tz = Math.abs(b.z) > w + radius && sz*a.z <= w + radius && sz*(b.z-a.z)>0 ? (sz*(w+radius)-a.z)/(b.z-a.z) : Infinity
   if (Math.min(tx,tz) > 1 || Math.min(tx,tz) < 0) return null
   if (tz <= tx) return { kind:'line', team:-last, x:Math.max(-l,Math.min(l,a.x+(b.x-a.x)*tz)), z:sz*w }
   if (last === -sx) return { kind:'corner', team:sx, x:sx*l, z:(sz || 1)*w }
@@ -36,17 +38,17 @@ export function restartAngle(r: Restart, direction: Vec2) {
   return Math.atan2(x,z)
 }
 
-export function indirect(at: Vec2, team: number, field: FieldBounds): Restart {
+export function indirect(at: Vec2, team: number, field: FieldBounds, post = DEFAULT_PITCH.goalWidth / 2): Restart {
   const x = Math.max(-field.halfLength, Math.min(field.halfLength,at.x))
   const z = Math.max(-field.halfWidth, Math.min(field.halfWidth,at.z))
   // Project onto the six-metre arc around the nearest post.
   const side = Math.sign(x)
   const dx = field.halfLength - Math.abs(x)
-  const dz = Math.max(0,Math.abs(z)-1.5)
+  const dz = Math.max(0,Math.abs(z)-post)
   const d = Math.hypot(dx,dz)
-  if (d>=6) return {x,z,team,kind:'indirect'}
-  return {kind:'indirect', team, x:side*(field.halfLength-(d?6*dx/d:6)),
-    z:dz ? Math.sign(z)*(1.5+6*dz/d) : z}
+  if (d>=PENALTY_RADIUS) return {x,z,team,kind:'indirect'}
+  return {kind:'indirect', team, x:side*(field.halfLength-(d ? PENALTY_RADIUS*dx/d : PENALTY_RADIUS)),
+    z:dz ? Math.sign(z)*(post+PENALTY_RADIUS*dz/d) : z}
 }
 
 export function timeoutRestart(r: Restart,field: FieldBounds): Restart {
@@ -56,8 +58,8 @@ export function timeoutRestart(r: Restart,field: FieldBounds): Restart {
   return {...indirect(r,-r.team,field),...next}
 }
 
-export function inArea(p:Vec2,defending:number,field:FieldBounds) {
-  return Math.hypot(field.halfLength+defending*p.x, Math.max(0,Math.abs(p.z)-1.5)) < 6
+export function inArea(p:Vec2,defending:number,field:FieldBounds,post = DEFAULT_PITCH.goalWidth / 2) {
+  return Math.hypot(field.halfLength+defending*p.x, Math.max(0,Math.abs(p.z)-post)) < PENALTY_RADIUS
 }
 
 export function keeperRestart(r:Restart) {

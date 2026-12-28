@@ -28,3 +28,13 @@ canvas {
   display: block;
   outline: none;
 }
+
+@media (prefers-reduced-motion: no-preference) {
+  .goal-banner {
+    animation: goal-in 260ms ease-out;
+  }
+  @keyframes goal-in {
+    from { opacity: 0; transform: translateY(8px) scale(0.9); }
+    to { opacity: 1; transform: translateY(0) scale(1); }
+  }
+}

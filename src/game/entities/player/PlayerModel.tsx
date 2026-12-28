@@ -32,7 +32,14 @@ export function PlayerModel({ team = 'home', number = 10, jerseyColor, scale = 1
         next.setLoop(THREE.LoopOnce, 1)
         Object.assign(next, { clampWhenFinished: true })
       }
-      next.reset().fadeIn(0.12).play()
+      const previous = active.current
+      const stride = ['walk','run','sprint']
+      next.reset()
+      if (previous && stride.includes(previous) && stride.includes(animation.current)) {
+        const old = controller.actions[previous]
+        Object.assign(next, { time: old.time / old.getClip().duration * next.getClip().duration })
+      }
+      next.fadeIn(0.12).play()
       if (active.current) controller.actions[active.current as PlayerAnimation].fadeOut(0.12)
       active.current = animation.current
     }

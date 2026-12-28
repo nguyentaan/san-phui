@@ -6,9 +6,9 @@ export const PLAYER_CONFIG = {
   height: 1.32,
   walkSpeed: 6.4,
   sprintSpeed: 9.2,
-  acceleration: 44,
+  acceleration: 39,
   deceleration: 58,
-  rotationLerp: 14,
+  rotationLerp: 16,
 } as const
 
 /** Times are seconds from the key press. A miss costs the whole tackle animation. */
@@ -52,7 +52,7 @@ export const DIFFICULTY_CONFIG: Record<Difficulty, {
 }
 
 export const CAMERA_CONFIG = {
-  // Translate parallel to the pitch to preserve screen-relative WASD.
+  // Translate parallel to the pitch to preserve screen-relative arrow keys.
   mode: 'ball-sideline',
   position: { x: 0, y: 9, z: 17 },
   target: { x: 0, y: 0.48, z: 0 },

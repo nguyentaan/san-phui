@@ -10,5 +10,5 @@ export const BALL_CONFIG = {
   touchReach: 1.05,
   touchInterval: 0.095,
   kickSpeed: 18,
-  passSpeed: 10,
+  passSpeed: 12,
 } as const

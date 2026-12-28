@@ -5,6 +5,7 @@ import * as THREE from 'three'
 import { CAMERA_CONFIG } from '../core/GameConfig'
 import { gameRuntime } from '../core/GameRuntime'
 
+import { match } from '../systems/Match'
 import { BroadcastMotion } from './BroadcastMotion'
 
 export function SidelineCamera() {
@@ -13,9 +14,9 @@ export function SidelineCamera() {
 
   useFrame((_, delta) => {
     const camera = cameraRef.current
-    if (!camera) return
+    if (!camera || match.getState().paused) return
 
-    motion.current.update(gameRuntime, delta)
+    motion.current.update(gameRuntime, delta, !!match.getState().challenge)
     const { target, zoom } = motion.current
     if (Math.abs(camera.zoom - zoom) > 0.0001) {
       camera.zoom = zoom

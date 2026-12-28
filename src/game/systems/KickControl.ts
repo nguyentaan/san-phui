@@ -1,0 +1,30 @@
+import { gameRuntime as game } from '../core/GameRuntime'
+import { match, setShot } from './Match'
+import type { inputManager } from '../controls/InputManager'
+
+type Input = ReturnType<typeof inputManager.readCharge>
+
+/** Sample the held key once per frame. A release commits the accumulated power exactly once. */
+export function chargeKick(input: Input, canStrike: boolean, setPiece: boolean, dt: number): 'pass' | 'kick' | null {
+  const { key, released, style } = input
+  if (!key || !canStrike) {
+    if (game.charging) setShot({ power: 0 })
+    game.charging = false
+    return null
+  }
+  const passing = key !== 'KeyD'
+  const duration = passing && setPiece ? 1.2 : 0.95
+  const previous = game.charging ? game.shotPower : 0
+  const power = Math.min(1, previous + dt / duration)
+  game.shotPower = style === 'low' && !passing ? Math.max(0.62, power) : power
+  game.passPower = power
+  game.shotStyle = style
+  game.lofted = key === 'KeyA'
+  game.throughPass = key === 'KeyW'
+  game.charging = !released
+  const percent = released ? 0 : Math.ceil(power * 20) * 5
+  const hud = match.getState()
+  if (hud.power !== percent || hud.chargingPass !== passing) setShot({ chargingPass: passing, power: percent })
+  if (!released) return null
+  return passing ? 'pass' : 'kick'
+}

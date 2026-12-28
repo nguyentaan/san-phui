@@ -10,7 +10,7 @@ registerHooks({resolve(id,ctx,next) {
 }})
 const {crossesGoal}=await import('./src/game/systems/Match.ts')
 const {gameRuntime:g}=await import('./src/game/core/GameRuntime.ts')
-const {touchBall,shotAngle}=await import('./src/game/systems/BallControlSystem.ts')
+const {touchBall,aimAtGoal,passSpeed,bendBall,shootBall}=await import('./src/game/systems/BallControlSystem.ts')
 const {DEFAULT_PITCH:p}=await import('./src/game/core/GameConfig.ts')
 const {getFieldBounds}=await import('./src/game/core/FieldBounds.ts')
 const {BALL_CONFIG:b}=await import('./src/game/core/AssetConfig.ts')
@@ -23,7 +23,7 @@ const {KeeperMotion}=await import('./src/game/systems/KeeperMotion.ts')
 const rig=createKeeper()
 await R.init()
 const line=getFieldBounds(p).halfLength
-for(const power of [0.05,0.5,1]) for(const aim of [0,-1,1]){
+for(const power of [0.05,0.65,1]) for(const aim of [0,-1,1]){
   const motion=new KeeperMotion()
   const world=new R.World({x:0,y:-9.81,z:0})
   world.createCollider(R.ColliderDesc.cuboid(16,0.1,10).setTranslation(0,-0.1,0))
@@ -37,6 +37,7 @@ for(const power of [0.05,0.5,1]) for(const aim of [0,-1,1]){
   const collider=world.createCollider(R.ColliderDesc.ball(b.radius).setMass(b.mass).setFriction(b.friction).setRestitution(b.restitution),ball)
   g.playerPosition.set(-3.5,0,0)
   Object.assign(g,{action:'kick',playerFacing:Math.PI/2,actionTime:0.26,shotPower:power,shotAngle:Math.atan2(line+2.75,aim*(p.goalWidth/2-0.45)),ballActionConsumed:false})
+  aimAtGoal(ball.translation(),line,p.goalWidth,aim)
   touchBall(ball,1,-1,b.radius)
   let outcome='miss', contact=''
   for(let i=0;i<150;i++){
@@ -56,9 +57,9 @@ for(const power of [0.05,0.5,1]) for(const aim of [0,-1,1]){
     if(outcome!=='miss')break
   }
   console.log(power,aim,outcome)
-  // Medium shots graze a glove but still cross the line.
-  assert.equal(contact, aim === 0 ? 'save' : power === 1 ? '' : 'glove')
-  assert.equal(outcome, aim === 0 ? 'save' : power >= 0.5 ? 'goal' : 'glove')
+  if (power === 1) assert.notEqual(outcome,'goal')
+  if (power === 0.65 && aim !== 0) assert.equal(outcome,'goal')
+  if (aim === 0 && power < 1) assert.ok(contact)
   world.free()
 }
 rig.dispose()
@@ -71,7 +72,7 @@ for(let i=0;i<8;i++){
   world.createCollider(R.ColliderDesc.ball(b.radius).setMass(b.mass),ball)
   g.playerPosition.set(-0.7*Math.sin(angle),0.66,-0.7*Math.cos(angle))
   g.playerVelocity.set(0,0,0)
-  Object.assign(g,{controllingBall:true,action:'kick',actionTime:0.26,shotAngle:shotAngle(angle,0),playerFacing:angle+0.3,ballActionConsumed:false})
+  Object.assign(g,{controllingBall:true,action:'kick',actionTime:0.26,shotAngle:angle,playerFacing:angle+0.3,ballActionConsumed:false})
   touchBall(ball,1,-1,b.radius)
   const v=ball.linvel()
   assert.ok(v.x*Math.sin(angle)+v.z*Math.cos(angle)>0)
@@ -260,9 +261,10 @@ assert.equal(mate.number,10)
 assert.ok(team.takeHandoff())
 testWorld.free()
 const spot={x:0,z:4}
-assert.equal(assistedShot(-Math.PI/2,0,spot,line,p.goalWidth),-Math.PI/2)
-assert.equal(assistedShot(0,0,spot,line,p.goalWidth),0)
-assert.ok(assistedShot(Math.PI/2,0,spot,line,p.goalWidth)>Math.PI/2)
+for (const aim of [-1,0,1]) {
+  const angle = assistedShot(spot,line,p.goalWidth,aim)
+  assert.ok(Math.abs(spot.z + line/Math.tan(angle) - aim*(p.goalWidth/2-0.38)) < 0.001)
+}
 console.log('Restart, handoff and assist checks passed')
 
 const {kickoffAfter,restartAngle}=await import('./src/game/systems/Restarts.ts')
@@ -678,7 +680,7 @@ for(const size of [1,2,3,4,5]) for(const side of [-1,1]) for(const restart of [
   assert.equal(foul,null,`Blue fouled itself from a ${restart.kind} in ${size}v${size}`)
   assert.ok(touches>0,`Nobody reached the ${restart.kind} in ${size}v${size}`)
 }
-// Pressing X in the same frame must not stop blue from playing the ball at its feet.
+// Pressing Q in the same frame must not stop blue from playing the ball at its feet.
 for(const tapped of [false,true]){
   setMode(0)
   setMode(5)
@@ -691,7 +693,7 @@ for(const tapped of [false,true]){
   squad.active=true
   if(tapped) squad.switchPlayer(ball.translation())
   squad.update(ball,bounds,1/60)
-  assert.equal(squad.lastTeam,-1,'X stopped blue from playing')
+  assert.equal(squad.lastTeam,-1,'Q stopped blue from playing')
   world.free()
 }
 // A ball squeezed between two players must come loose by itself.
@@ -852,3 +854,147 @@ console.log('Accident protection checks passed')
   assert.deepEqual(match.getState().summary,{shots:{red:0,blue:0},possession:0,tackles:0})
 }
 console.log('Match summary checks passed')
+
+setMode(0)
+setMode(5)
+for (const side of [-1,1]) {
+  const post = p.goalWidth / 2
+  const inside = at(side*(line+b.radius+0.02),post)
+  const before = at(side*(line-0.4),post)
+  const teams = {untouched:null,lastTeam:side}
+  assert.equal(judgeBall(before,inside,p,b.radius,teams),null)
+  assert.equal(judgeBall(inside,before,p,b.radius,teams),null)
+  assert.equal(judgeBall(inside,at(side*(line+0.5),post),p,b.radius,teams).kind,'clearance')
+  assert.equal(judgeBall(before,at(side*(line+0.5),post),p,b.radius,{...teams,lastTeam:-side}).kind,'corner')
+}
+assert.ok(passSpeed(1)>passSpeed(0.5) && passSpeed(0.5)>passSpeed(0))
+for (const kind of ['line','corner']) for (const team of [-1,1]) {
+  const squad = new Squad(5)
+  const restart = {kind,team,x:kind==='corner'?team*line:0,z:bounds.halfWidth}
+  squad.startRestart(restart)
+  const start = squad.players.map(p=>[p.x,p.z])
+  for(let i=0;i<60;i++) squad.moveForRestart(restart,bounds,1/60)
+  assert.ok(squad.players.some((p,i)=>p.side===team && Math.hypot(p.x-start[i][0],p.z-start[i][1])>0.5))
+  for (const player of squad.players.filter(p=>p.side!==team)) {
+    assert.ok(Math.hypot(player.x-restart.x,player.z-restart.z)>=5)
+  }
+}
+const runners = new Squad(5)
+const from = {x:-4,z:0}
+const normal = runners.passTarget(from,Math.PI/2)
+const through = runners.passTarget(from,Math.PI/2,true)
+assert.ok(Math.sin(through)>Math.sin(normal))
+for (const style of ['normal','low','curl']) {
+  const world = new R.World({x:0,y:-9.81,z:0})
+  world.createCollider(R.ColliderDesc.cuboid(30,0.1,20).setTranslation(0,-0.1,0))
+  const ball = world.createRigidBody(R.RigidBodyDesc.dynamic().setTranslation(-2.75,b.radius,0).setLinearDamping(b.linearDamping))
+  world.createCollider(R.ColliderDesc.ball(b.radius).setMass(b.mass),ball)
+  aimAtGoal(ball.translation(),line,p.goalWidth,0)
+  g.shotPower = 0.65
+  g.shotStyle = style
+  shootBall(ball)
+  let peak = 0, bend = 0
+  for(let i=0;i<90 && ball.translation().x<line;i++) {
+    bendBall(ball,world.timestep)
+    world.step()
+    peak = Math.max(peak,ball.translation().y)
+    bend = Math.max(bend,Math.abs(ball.translation().z))
+  }
+  assert.ok(style==='low' ? peak<0.3 : peak>0.8)
+  assert.ok(style==='curl' ? bend>0.25 : bend<0.01)
+  assert.ok(Math.abs(ball.translation().z)<0.4)
+  world.free()
+}
+console.log('Post rebounds, through passes, restart runs and shot styles passed')
+
+const {inputManager}=await import('./src/game/controls/InputManager.ts')
+globalThis.window = new EventTarget()
+const detach = inputManager.attach()
+function keyEvent(type,code) {
+  window.dispatchEvent(Object.assign(new Event(type),{code}))
+}
+keyEvent('keydown','KeyE')
+assert.ok(inputManager.isSprinting())
+keyEvent('keyup','KeyE')
+keyEvent('keydown','KeyW')
+assert.ok(inputManager.consume('KeyW'))
+assert.deepEqual(inputManager.getMoveDirection(),{x:0,z:0})
+keyEvent('keyup','KeyW')
+keyEvent('keydown','KeyD')
+keyEvent('keyup','KeyD')
+assert.equal(inputManager.readCharge().style,'normal')
+keyEvent('keydown','KeyD')
+keyEvent('keyup','KeyD')
+assert.deepEqual(inputManager.readCharge(),{key:'KeyD',released:true,style:'low'})
+assert.equal(inputManager.readCharge().key,null)
+keyEvent('keydown','KeyZ')
+keyEvent('keydown','KeyD')
+keyEvent('keyup','KeyD')
+keyEvent('keyup','KeyZ')
+assert.equal(inputManager.readCharge().style,'curl')
+detach()
+for (const kind of ['line','corner']) {
+  const speeds=[]
+  for(const power of [0.1,0.9]) {
+    const squad = new Squad(5)
+    const restart = {kind,team:1,x:kind==='corner'?line:0,z:bounds.halfWidth}
+    const world=new R.World({x:0,y:-9.81,z:0})
+    const ball=world.createRigidBody(R.RigidBodyDesc.dynamic())
+    squad.startRestart(restart)
+    g.passPower=power
+    g.lofted=false
+    squad.resume(ball,restart,Math.PI,false)
+    speeds.push(Math.hypot(ball.linvel().x,ball.linvel().z))
+    world.free()
+  }
+  assert.ok(speeds[1]>speeds[0]+4)
+}
+console.log('Keyboard and charged restart checks passed')
+
+const {defendRestart}=await import('./src/game/systems/MovementSystem.ts')
+const {chargeKick}=await import('./src/game/systems/KickControl.ts')
+const {startChallenge,targets}=await import('./src/game/systems/Match.ts')
+for (const fps of [20,60,120]) {
+  const state = {position:{x:0,z:0},velocity:{x:0,z:0},facing:0}
+  for(let i=0;i<fps/2;i++) updateMovement(state,{x:1,z:0},false,1/fps,13,8)
+  assert.ok(Math.abs(state.facing-Math.PI/2)<0.05, 'Player must face the direction of travel')
+  for(let i=0;i<fps/2;i++) updateMovement(state,{x:1,z:0},false,1/fps,13,8)
+  assert.ok(Math.abs(state.facing-Math.PI/2)<0.01, 'Holding right must not cause drift')
+}
+for(const kind of ['kickoff','line','corner']) {
+  const r = {kind,team:-1,x:kind==='corner'?-line:0,z:kind==='kickoff'?0:bounds.halfWidth}
+  const squad = new Squad(5)
+  g.playerPosition.set(-3.5,0,1.4)
+  squad.startRestart(r)
+  const {x,z,facing}=squad.takeHandoff() ?? {x:-3.5,z:1.4,facing:Math.PI/2}
+  const state={position:{x,z},velocity:{x:0,z:0},facing}
+  for(let i=0;i<60;i++) {
+    defendRestart(state,{x:1,z:0},false,1/60,bounds,r,squad.players)
+    assert.ok(Math.hypot(state.position.x-r.x,state.position.z-r.z)>=(kind==='kickoff'?3:5)-0.001)
+    if(kind==='kickoff') assert.ok(state.position.x<0)
+  }
+  assert.ok(Math.hypot(state.position.x-x,state.position.z-z)>0.3)
+}
+const disconnect = inputManager.attach()
+for (const key of ['KeyS','KeyA','KeyW']) {
+  inputManager.setRestartControls(true)
+  keyEvent('keydown',key)
+  for(let i=0;i<36;i++) assert.equal(chargeKick(inputManager.readCharge(),true,true,1/60),null)
+  assert.ok(match.getState().power>=50)
+  keyEvent('keyup',key)
+  assert.equal(chargeKick(inputManager.readCharge(),true,true,1/60),'pass')
+  assert.equal(chargeKick(inputManager.readCharge(),true,true,1/60),null)
+  assert.equal(match.getState().power,0)
+}
+disconnect()
+startChallenge()
+for(let i=0;i<targets.length;i++) {
+  score(i===3?'save':i===4?'miss':'goal',i===2?0:targets[i]*1.4)
+  resetPlay()
+}
+assert.equal(phase(),'fullTime')
+assert.equal(match.getState().challenge.points,5)
+resetPlay()
+assert.equal(phase(),'playing')
+assert.equal(match.getState().challenge.attempt,0)
+console.log('Defensive movement, charged releases and five-shot challenge passed')

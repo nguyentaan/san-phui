@@ -2,43 +2,64 @@ import type { Vec2 } from '../../shared/types/game'
 import { normalize2D } from '../../shared/utils/math'
 
 const MOVE_KEYS: Record<string, Vec2> = {
-  KeyW: { x: 0, z: -1 },
   ArrowUp: { x: 0, z: -1 },
-  KeyS: { x: 0, z: 1 },
   ArrowDown: { x: 0, z: 1 },
-  KeyA: { x: -1, z: 0 },
   ArrowLeft: { x: -1, z: 0 },
-  KeyD: { x: 1, z: 0 },
   ArrowRight: { x: 1, z: 0 },
 }
 
 /**
  * Keyboard input state, read directly from the game loop (no React re-renders).
  */
+type ChargeKey = 'KeyS' | 'KeyD' | 'KeyA' | 'KeyW'
+
 class InputManager {
+  private setPiece = false
   private aim = 0
+  private lastShotRelease = -Infinity
+  private low = false
+  private curl = false
+  private charge: ChargeKey | null = null
+  private released: ChargeKey | null = null
   private pressed = new Set<string>()
   private queued = new Set<string>()
 
   attach(): () => void {
     const onKeyDown = (event: KeyboardEvent) => {
-      // Let Space press a focused button instead of shooting.
-      if (event.code === 'Space' && event.target instanceof HTMLButtonElement) return
-      if (event.code in MOVE_KEYS || ['Digit1', 'Digit2', 'Digit3', 'KeyZ', 'ShiftLeft', 'ShiftRight', 'Space', 'KeyE', 'KeyQ', 'KeyX', 'KeyF', 'KeyC', 'KeyR', 'KeyP', 'Escape'].includes(event.code)) {
-        if (event.code === 'Space') event.preventDefault()
-        if (!event.repeat && !this.pressed.has(event.code)) this.queued.add(event.code)
+      if (event.code in MOVE_KEYS || ['Digit1', 'Digit2', 'Digit3', 'KeyZ', 'KeyE', 'KeyW', 'KeyA', 'KeyS', 'KeyD', 'KeyQ', 'KeyF', 'KeyC', 'KeyR', 'KeyP', 'Escape'].includes(event.code)) {
         if (event.code.startsWith('Arrow')) event.preventDefault()
+        if (event.repeat || this.pressed.has(event.code)) return
+        if (event.code === 'KeyS' || event.code === 'KeyD' || (this.setPiece && (event.code === 'KeyA' || event.code === 'KeyW'))) {
+          if (event.code === 'KeyD' && !this.charge && (this.released === null || this.released === 'KeyD') && event.timeStamp - this.lastShotRelease <= 240) {
+            this.low = true
+            this.curl = false
+            this.released = 'KeyD'
+            this.lastShotRelease = -Infinity
+          } else if (!this.charge && !this.released) {
+            this.charge = event.code
+            this.low = false
+            this.curl = event.code === 'KeyD' && this.pressed.has('KeyZ')
+          }
+        } else if (!(event.code in MOVE_KEYS) && event.code !== 'KeyE' && event.code !== 'KeyZ') this.queued.add(event.code)
+        if (event.code === 'KeyA' || event.code === 'KeyW' || event.code === 'KeyS') this.lastShotRelease = -Infinity
         this.pressed.add(event.code)
-        if (!event.repeat && event.code.startsWith('Digit')) this.aim = Number(event.code.slice(-1)) - 2
+        if (event.code.startsWith('Digit')) this.aim = Number(event.code.slice(-1)) - 2
       }
     }
     const onKeyUp = (event: KeyboardEvent) => {
-      if (event.code === 'Space' && this.pressed.has('Space')) this.queued.add('shoot')
+      if (event.code === this.charge) {
+        if (this.charge === 'KeyD') {
+          this.curl ||= this.pressed.has('KeyZ')
+          this.lastShotRelease = this.curl ? -Infinity : event.timeStamp
+        }
+        this.released = this.charge
+        this.charge = null
+      }
       this.pressed.delete(event.code)
     }
     const onBlur = () => {
       this.pressed.clear()
-      this.queued.clear()
+      this.clearQueue()
     }
 
     window.addEventListener('keydown', onKeyDown)
@@ -50,7 +71,7 @@ class InputManager {
       window.removeEventListener('keyup', onKeyUp)
       window.removeEventListener('blur', onBlur)
       this.pressed.clear()
-      this.queued.clear()
+      this.clearQueue()
     }
   }
 
@@ -79,6 +100,13 @@ class InputManager {
   /** Forget key presses that nothing has acted on yet. */
   clearQueue() {
     this.queued.clear()
+    this.charge = this.released = null
+    this.lastShotRelease = -Infinity
+    this.low = this.curl = false
+    this.pressed.delete('KeyA')
+    this.pressed.delete('KeyW')
+    this.pressed.delete('KeyD')
+    this.pressed.delete('KeyS')
   }
 
   resetAim() {
@@ -89,12 +117,21 @@ class InputManager {
     return this.aim
   }
 
-  isCharging() {
-    return this.pressed.has('Space')
+  setRestartControls(enabled: boolean) {
+    this.setPiece = enabled
+    this.clearQueue()
+  }
+
+  readCharge() {
+    const key = this.released ?? this.charge
+    const released = this.released !== null
+    this.released = null
+    const style = this.low ? 'low' : this.curl || this.pressed.has('KeyZ') ? 'curl' : 'normal'
+    return { key, released, style } as const
   }
 
   isSprinting(): boolean {
-    return this.pressed.has('ShiftLeft') || this.pressed.has('ShiftRight')
+    return this.pressed.has('KeyE')
   }
 
   consume(code: string): boolean {

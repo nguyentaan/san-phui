@@ -6,27 +6,58 @@ import { emit } from '../core/GameEvents'
 import { TACKLE_CONFIG } from '../core/GameConfig'
 import { recordStrike } from './Match'
 
-/** Optional six-degree adjustment relative to the direction of play. */
-export function shotAngle(facing: number, trim: number) {
-  return facing - trim * Math.PI / 30
+/** The goal is always the target. The three aim keys choose a point inside the posts. */
+export function assistedShot(ball: {x:number;z:number}, line: number, width: number, aim: number) {
+  const target = aim * (width / 2 - 0.38)
+  const distance = Math.max(0.3, line - ball.x)
+  return Math.atan2(distance, target - ball.z)
 }
 
-/** Blend towards the goal mouth only within a narrow forward cone. */
-export function assistedShot(facing: number, trim: number, ball: {x:number;z:number}, line: number, width: number) {
-  const raw = shotAngle(facing,trim)
-  const dx = line-ball.x
-  if (dx<=0 || Math.sin(facing)<=0) return raw
-  const center = Math.atan2(dx,-ball.z)
-  const error = Math.abs(Math.atan2(Math.sin(facing-center),Math.cos(facing-center)))
-  const blend = Math.max(0,Math.min(1,(Math.PI/9-error)/(Math.PI/15)))
-  const margin = width/2-0.38
-  const target = trim ? trim*margin : Math.max(-margin,Math.min(margin,ball.z+dx/Math.tan(facing)))
-  const delta = Math.atan2(dx,target-ball.z)-raw
-  return raw + Math.atan2(Math.sin(delta),Math.cos(delta))*blend*0.8
+export function aimAtGoal(ball: {x:number;z:number}, line: number, width: number, aim: number) {
+  gameRuntime.shotAngle = assistedShot(ball, line, width, aim)
+  gameRuntime.shotDistance = Math.hypot(line - ball.x, ball.z - aim * (width / 2 - 0.38))
+}
+
+export function passSpeed(power: number) {
+  return BALL_CONFIG.passSpeed * (0.78 + 0.5 * power)
+}
+
+/** Estimate flight time with drag, then choose the height at the goal line. */
+export function shotVelocity(angle: number, distance: number, power: number, style: typeof gameRuntime.shotStyle) {
+  const speed = BALL_CONFIG.kickSpeed * (0.84 + 0.58 * power)
+  const flight = distance / Math.max(5, speed - distance * BALL_CONFIG.linearDamping * 0.5)
+  const height = 2.65 * power ** 2
+  const lift = style === 'low' ? 0.08 : 4.905 * flight + height / Math.max(0.28, flight)
+  const bend = style === 'curl' ? (Math.cos(angle) < 0 ? -1 : 1) * 8 : 0
+  const side = -bend * flight / 2
+  return {
+    velocity: { x: Math.sin(angle) * speed - Math.cos(angle) * side, y: lift, z: Math.cos(angle) * speed + Math.sin(angle) * side },
+    bend, flight,
+  }
+}
+
+export function shootBall(body: RapierRigidBody) {
+  const { shotAngle, shotDistance, shotPower, shotStyle } = gameRuntime
+  const { velocity, bend, flight } = shotVelocity(shotAngle, shotDistance, shotPower, shotStyle)
+  strikeBall(body, 'kick', velocity)
+  gameRuntime.curveAngle = shotAngle
+  gameRuntime.curveTime = bend ? flight : 0
+  gameRuntime.curveAcceleration = bend
+  body.setAngvel({ x: 0, y: bend ? -Math.sign(bend) * 32 : 0, z: 0 }, true)
+}
+
+export function bendBall(body: RapierRigidBody, dt: number) {
+  if (gameRuntime.curveTime <= 0) return
+  const step = Math.min(dt, gameRuntime.curveTime)
+  gameRuntime.curveTime -= step
+  const impulse = gameRuntime.curveAcceleration * step * body.mass()
+  const angle = gameRuntime.curveAngle
+  body.applyImpulse({ x: -Math.cos(angle) * impulse, y: 0, z: Math.sin(angle) * impulse }, true)
 }
 
 /** The only way to strike the ball, so every strike gets the same trail, camera and sound cues. */
 export function strikeBall(body: RapierRigidBody, kind: 'kick' | 'pass' | 'tackle', velocity: { x: number; y: number; z: number }, team = 1) {
+  gameRuntime.curveTime = 0
   body.setLinvel(velocity, true)
   gameRuntime.strikeOrigin.copy(body.translation())
   gameRuntime.strikeKind = kind
@@ -73,12 +104,13 @@ export function touchBall(body: RapierRigidBody, time: number, previousTouch: nu
   const striking = (action === 'kick' || action === 'pass') && (held || dx * fx + dz * fz > 0) &&
     gameRuntime.actionTime >= (action === 'kick' ? 0.25 : 0.19) && gameRuntime.actionTime < 0.36 && !gameRuntime.ballActionConsumed
   if (striking) {
-    const shooting = action === 'kick'
-    const power = gameRuntime.shotPower
-    const speed = shooting ? BALL_CONFIG.kickSpeed * (0.92 + power * 0.58) : BALL_CONFIG.passSpeed
-    const angle = shooting ? gameRuntime.shotAngle : (squad?.passTarget(ball, gameRuntime.playerFacing) ?? gameRuntime.playerFacing)
-    const lift = shooting ? 1.2 + 4 * power : 0.25
-    strikeBall(body, action, { x: Math.sin(angle) * speed, y: lift, z: Math.cos(angle) * speed })
+    if (action === 'kick') shootBall(body)
+    else {
+      const speed = passSpeed(gameRuntime.passPower)
+      const angle = squad?.passTarget(ball, gameRuntime.playerFacing, gameRuntime.throughPass) ?? gameRuntime.playerFacing
+      const lift = gameRuntime.lofted ? 5.6 : 0.25
+      strikeBall(body, action, { x: Math.sin(angle) * speed, y: lift, z: Math.cos(angle) * speed })
+    }
     gameRuntime.ballActionConsumed = true
     return time
   }
@@ -90,6 +122,7 @@ export function touchBall(body: RapierRigidBody, time: number, previousTouch: nu
     gameRuntime.controllingBall = false
     return previousTouch
   }
+  gameRuntime.curveTime = 0
   gameRuntime.controllingBall = true
   const movement = gameRuntime.playerVelocity
   const close = speed < 3
@@ -107,7 +140,7 @@ export function touchBall(body: RapierRigidBody, time: number, previousTouch: nu
   const error = gameRuntime.playerFacing - bearing
   const turn = Math.atan2(Math.sin(error), Math.cos(error))
   const next = bearing + Math.max(-0.58, Math.min(0.58, turn))
-  const horizon = Math.abs(turn) > 0.45 ? 0.062 : interval
+  const horizon = Math.abs(turn) > 0.45 ? 0.072 : interval
   const settle = stopping && distance < 0.94
   const vx = settle ? 0 : movement.x + (Math.sin(next) * lead - dx) / horizon
   const vz = settle ? 0 : movement.z + (Math.cos(next) * lead - dz) / horizon

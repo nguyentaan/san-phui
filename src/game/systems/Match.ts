@@ -5,7 +5,7 @@ import type { Difficulty } from '../core/GameConfig'
 import { emit } from '../core/GameEvents'
 import { boundaryRestart, canScoreDirect, kickoffAfter, type Restart } from './Restarts'
 
-export type MatchResult = 'goal' | 'save' | 'away'
+export type MatchResult = 'goal' | 'save' | 'away' | 'miss'
 export type Phase =
   | { kind: 'playing' }
   | { kind: 'restart'; restart: Restart }
@@ -35,6 +35,8 @@ export interface MatchState {
   clock: number
   /** Whole seconds left to take the restart. */
   seconds: number
+  challenge: { attempt: number; points: number; best: number; hit: boolean } | null
+  chargingPass: boolean
   power: number
   aim: number
   /** Set at full time. */
@@ -43,12 +45,12 @@ export interface MatchState {
 
 const MATCH_LENGTH = 180
 const RESTART_LIMIT = 4
-const AWAY_RESTART_DELAY = 1.25
+const AWAY_RESTART_DELAY = 2.2
 const CELEBRATION = 1.65
 
 const store = createStore<MatchState>(() => ({
   phase: { kind: 'playing' }, size: 5, difficulty: 'normal', paused: false, number: 10,
-  goals: 0, away: 0, saves: 0, clock: MATCH_LENGTH, seconds: RESTART_LIMIT, power: 0, aim: 0, summary: null,
+  goals: 0, away: 0, saves: 0, clock: MATCH_LENGTH, seconds: RESTART_LIMIT, challenge: null, chargingPass: false, power: 0, aim: 0, summary: null,
 }))
 
 /** Read-only outside this file. Change the match through the commands below. */
@@ -65,7 +67,18 @@ function enter(phase: Phase, changes: Partial<MatchState> = {}) {
 }
 
 /** Start a new match, or shooting practice, from nil-nil. */
+export const targets = [-1, 1, 1, -1, 1] as const
+const bestKey = 'san-phui-five-shots'
+
+export function startChallenge() {
+  let best = 0
+  try { best = Math.min(10, Math.max(0, Number(localStorage.getItem(bestKey)) || 0)) } catch { /* Storage is optional. */ }
+  startMatch(0)
+  store.setState({ challenge: { attempt: 0, points: 0, best, hit: false } })
+}
+
 export function setMode(size: number) {
+  if (size === 0 && store.getState().challenge) return startMatch(0)
   if (size !== store.getState().size) startMatch(size)
 }
 
@@ -106,7 +119,15 @@ export function playStopped() {
 
 /** Return the kickoff that follows the current phase. After full time this is a rematch; otherwise the score and clock stay. */
 export function resetPlay(): Restart {
-  const { phase, size } = store.getState()
+  const { phase, size, challenge } = store.getState()
+  if (challenge && phase.kind === 'result' && challenge.attempt === targets.length) {
+    enter({ kind: 'fullTime' })
+    return kickoffAfter('')
+  }
+  if (challenge && phase.kind === 'fullTime') {
+    startChallenge()
+    return kickoffAfter('')
+  }
   // Asking for a new kickoff in open play gives it to blue, so R cannot rescue red.
   const forfeit = matchUnderway() && phase.kind !== 'result'
   const taker = phase.kind === 'restart' && phase.restart.kind === 'kickoff' ? phase.restart.team : forfeit ? -1 : 0
@@ -116,13 +137,26 @@ export function resetPlay(): Restart {
   return taker ? { ...next, team: taker } : next
 }
 
-export function score(result: MatchResult) {
+export function score(result: MatchResult, goalZ = 0) {
   const state = store.getState()
   if (state.phase.kind !== 'playing') return
+  let challenge = state.challenge
+  if (challenge) {
+    const hit = result === 'goal' && goalZ * targets[challenge.attempt] >= 0.9
+    const points = challenge.points + (hit ? 2 : result === 'goal' ? 1 : 0)
+    const attempt = challenge.attempt + 1
+    const best = attempt === targets.length ? Math.max(points, challenge.best) : challenge.best
+    if (best > challenge.best) {
+      try { localStorage.setItem(bestKey, String(best)) } catch { /* Storage is optional. */ }
+    }
+    challenge = { attempt, points, best, hit }
+  }
   enter({ kind: 'result', result }, {
+    challenge,
     away: state.away + Number(result === 'away'), goals: state.goals + Number(result === 'goal'),
     saves: state.saves + Number(result === 'save'), power: 0, aim: 0,
   })
+  if (result === 'miss') return
   emit(result === 'save' ? { kind: 'save' } : { kind: 'goal', team: result === 'goal' ? 1 : -1 })
 }
 
@@ -137,14 +171,14 @@ export function beginRestart(restart: Restart) {
 }
 
 export function resumePlay() {
-  if (store.getState().phase.kind === 'restart') enter({ kind: 'playing' })
+  if (store.getState().phase.kind === 'restart') enter({ kind: 'playing' }, { power: 0 })
 }
 
 export function setControlled(number: number) {
   store.setState({ number })
 }
 
-export function setShot(shot: Partial<Pick<MatchState, 'power' | 'aim'>>) {
+export function setShot(shot: Partial<Pick<MatchState, 'power' | 'aim' | 'chargingPass'>>) {
   store.setState(shot)
 }
 
@@ -195,10 +229,15 @@ export function judgeBall(prev: Point, next: Point, pitch: PitchConfig, radius: 
   const goal = crossesGoal(prev, next, pitch, radius) ? 1 :
     squad && crossesGoal(prev, next, pitch, radius, -1) ? -1 : 0
   if (goal && canScoreDirect(squad?.untouched, goal)) {
-    score(goal === 1 ? 'goal' : 'away')
+    const edge = getFieldBounds(pitch).halfLength + radius + pitch.lineWidth / 2
+    const fraction = (goal * edge - prev.x) / (next.x - prev.x)
+    score(goal === 1 ? 'goal' : 'away', prev.z + fraction * (next.z - prev.z))
     return null
   }
-  const restart = squad ? boundaryRestart(prev, next, getFieldBounds(pitch), radius, squad.lastTeam) : null
+  if (store.getState().challenge && next.x > getFieldBounds(pitch).halfLength + radius + pitch.lineWidth / 2) {
+    score('miss')
+  }
+  const restart = squad ? boundaryRestart(prev, next, getFieldBounds(pitch), radius + pitch.lineWidth / 2, squad.lastTeam) : null
   return restart && goal ? { ...restart, reason: 'direct' } : restart
 }
 
@@ -206,8 +245,8 @@ type Point = { x: number; y: number; z: number }
 
 // Check the trailing edge at the instant the whole ball clears the line.
 export function crossesGoal(prev: Point, next: Point, pitch: PitchConfig, radius: number, side = 1) {
-  const line = getFieldBounds(pitch).halfLength + radius
-  if (side * prev.x >= line || side * next.x < line) return false
+  const line = getFieldBounds(pitch).halfLength + radius + pitch.lineWidth / 2
+  if (side * prev.x > line || side * next.x <= line) return false
   const t = (side * line - prev.x) / (next.x - prev.x)
   return Math.abs(prev.z + (next.z - prev.z) * t) + radius < pitch.goalWidth / 2 &&
     prev.y + (next.y - prev.y) * t + radius < pitch.goalHeight

@@ -49,6 +49,14 @@ export function playEvent(context: BaseAudioContext, event: GameEvent) {
   const now = context.currentTime
   switch (event.kind) {
     case 'kick': return kick(context, now, Math.min(1, event.speed / 20))
+    case 'post': {
+      const ping = context.createOscillator()
+      ping.frequency.value = 740
+      ping.connect(envelope(context, now, 0.002, now + 0.38, 0.42))
+      ping.start(now)
+      ping.stop(now + 0.4)
+      return
+    }
     case 'save': return kick(context, now, 0.8)
     case 'goal': return crowd(context, now, event.team > 0)
     case 'whistle': return whistle(context, now, 0.28)
