@@ -719,3 +719,46 @@ for(const at of [{x:12.4,z:-0.4},{x:2.6,z:-7.4}]){
   world.free()
 }
 console.log('Restart follow-up checks passed')
+
+// Blue defending: under pressure it clears up the wing, never from 1v1, and one spare player covers the goal.
+{
+  const defend=(size,difficulty)=>{
+    setMode(0)
+    setMode(size)
+    setDifficulty(difficulty)
+    const squad=new Squad(size)
+    const world=new R.World({x:0,y:0,z:0})
+    const ball=world.createRigidBody(R.RigidBodyDesc.dynamic().setTranslation(9,b.radius,1))
+    const blue=squad.players.filter(p=>p.side<0)
+    // Everyone else is behind the ball, so there is no pass forward.
+    blue.forEach((p,i)=>Object.assign(p,i?{x:11,z:-6+i}:{x:9.6,z:1}))
+    Object.assign(g,{controllingBall:false,strikeKind:null})
+    g.playerPosition.set(8,0,1)
+    squad.active=true
+    squad.update(ball,bounds,1/60)
+    const v=ball.linvel()
+    world.free()
+    return v
+  }
+  const cleared=defend(5,'normal')
+  assert.ok(cleared.x<-5 && cleared.y>3 && cleared.z>0,'Pressured blue should clear up the near wing')
+  assert.ok(defend(1,'normal').y<1 && defend(5,'easy').y<1)
+
+  setDifficulty('normal')
+  const squad=new Squad(5)
+  const world=new R.World({x:0,y:0,z:0})
+  const ball=world.createRigidBody(R.RigidBodyDesc.dynamic().setTranslation(4,b.radius,2))
+  g.playerPosition.set(3.4,0,2)
+  squad.active=true
+  for(let i=0;i<120;i++){
+    g.controllingBall=true
+    for(const p of squad.players) if(p.side<0 && p.number===10) Object.assign(p,{x:-2,z:-4,cooldown:1})
+    squad.update(ball,bounds,1/60)
+    ball.setTranslation({x:4,y:b.radius,z:2},true)
+    ball.setLinvel({x:0,y:0,z:0},true)
+  }
+  const cover=squad.players.filter(p=>p.side<0 && p.x>4.5 && Math.abs(p.z-1.2)<1.2)
+  assert.ok(cover.length>=1,'Nobody stands between the ball and the goal')
+  world.free()
+}
+console.log('Blue defending checks passed')
