@@ -165,7 +165,7 @@ type Phase =
 
 - **Binds:** difficulty levels, challenge bonus shots, cup
 - **Prevents:** components choosing a level or changing the player's own choice.
-- **Rule:** `Match.ts` exports `level`, the opponent's difficulty (set by the cup, otherwise the player's choice), and `keeperSkill`, the skill of the blue keeper. `Squad` and `Goalkeeper` only read them. The challenge ignores the difficulty, so that shared scores can be compared. The `difficulty` in the store changes only through `setDifficulty`.
+- **Rule:** `Match.ts` exports `level`, the opponent's difficulty (set by the cup, otherwise the player's choice), and `keeperSkill`, the skill of the blue keeper. `blueSkill(size)` adds the changes in `SIZE_CONFIG` for that team size to the level; red teammates stay on the normal level. `Squad` and `Goalkeeper` only read them. The challenge ignores the difficulty, so that shared scores can be compared. The `difficulty` in the store changes only through `setDifficulty`.
 
 ## Conventions
 
@@ -215,6 +215,8 @@ Each step ships alone and leaves the game playable. Step 1 is implemented in v0.
 **Main risk:** `Football.tsx` and `ChibiPlayer.tsx` have no automated tests, so step 1 can change timing without a check failing. The manual play-through covers that gap.
 
 Since v0.27.3 [match-sim.mjs](../match-sim.mjs) plays whole matches through `BallStep`, so the ball rules are tested. It copies the frame order (physics, contacts, player step, ball step) and the parts of `ChibiPlayer.tsx` that change the match. Change that copy when the component changes, and check `ChibiPlayer.tsx` itself by hand.
+
+Before tuning a level, run `node check-balance.mjs` (options `--size`, `--level`, `--matches`, `--seed`): it prints how often the scripted player wins.
 
 ## Deferred
 

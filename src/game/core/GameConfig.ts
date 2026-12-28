@@ -31,8 +31,7 @@ export const TACKLE_CONFIG = {
 
 export type Difficulty = 'easy' | 'normal' | 'hard'
 
-/** Blue only, so red teammates and the red keeper play the same at every level. */
-export const DIFFICULTY_CONFIG: Record<Difficulty, {
+export interface BlueSkill {
   /** Running speed towards the ball, and into position without it. */
   chase: number
   support: number
@@ -52,10 +51,21 @@ export const DIFFICULTY_CONFIG: Record<Difficulty, {
   passLead: number
   /** Multiplies the keeper's reach and footwork. */
   keeper: number
-}> = {
+}
+
+/** Blue only, so red teammates and the red keeper play the same at every level. */
+export const DIFFICULTY_CONFIG: Record<Difficulty, BlueSkill> = {
   easy: { chase: 5.8, support: 4, anticipate: 0.2, doublePress: false, steal: 0.6, shotRange: 9, shotSpeed: 15.5, shotError: 0.9, carry: 5, passLead: 0, keeper: 0.8 },
   normal: { chase: 6.8, support: 4.8, anticipate: 0.35, doublePress: false, steal: 0.75, shotRange: 9.5, shotSpeed: 18, shotError: 0.4, carry: 5.2, passLead: 1, keeper: 1.05 },
   hard: { chase: 7.4, support: 5.2, anticipate: 0.4, doublePress: true, steal: 0.85, shotRange: 10, shotSpeed: 19, shotError: 0.35, carry: 6.4, passLead: 1.5, keeper: 1.25 },
+}
+
+/** Changes to a level for one team size. The keeper is not here: `keeperSkill` in Match.ts owns it. */
+export const SIZE_CONFIG: Partial<Record<number, Partial<Record<Difficulty, Partial<Omit<BlueSkill, 'keeper'>>>>>> = {
+  // Two pressers leave a small team nobody to mark the pass.
+  3: { hard: { doublePress: false } },
+  4: { hard: { doublePress: false } },
+  5: { hard: { doublePress: false, carry: 7 } },
 }
 
 /** The keeper starts at `normal` and gains `keeperStep` with each bonus shot. At `keeperMax`, shots at 76 to 82% power still score. */

@@ -14,7 +14,10 @@ import { clamp, distance } from '../../shared/utils/math'
 export class SquadRestarts {
   players: Outfielder[] = []
   readonly hasKeepers: boolean
+  /** Players per side. */
+  readonly size: number
   constructor(size: number) {
+    this.size = size
     this.hasKeepers = size >= 2
     if (size === 0) return
     this.players.push(new Outfielder(-1, 10, 0, -1.8))

@@ -1,5 +1,11 @@
 # SÂN PHỦI · Version history
 
+## v0.27.5 · A Khó level that can be won
+
+- Khó in 3v3, 4v4 and 5v5 now closes down the ball with one player instead of two. In 5v5, including the cup final, blue also pushes the ball further ahead when dribbling.
+- Blue on Khó runs, reads, shoots and keeps goal as before. Dễ, Vừa, 1v1 and 2v2 are unchanged.
+- Tuned with a scripted player in `check-balance.mjs`. Nobody has played these levels by hand.
+
 ## v0.27.4 · Pause and messages with a keyboard or a screen reader
 
 - On a computer, opening the pause screen focuses `Tiếp tục`, so Enter resumes. The buttons behind the dialog cannot be reached.

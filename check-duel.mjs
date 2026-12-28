@@ -639,7 +639,13 @@ const {clearance}=await import('./src/game/systems/Squad.ts')
     for(let i=0;i<20;i++) squad.update(ball,bounds,1/60)
     return blue.filter(p=>before.get(p)-gap(p)>1).length
   })
+  // Khó in 5v5 now sends one presser, so the pair press is checked without that size's changes.
+  const {SIZE_CONFIG}=await import('./src/game/core/GameConfig.ts')
+  assert.equal(closing('hard'),closing('normal'))
+  const five=SIZE_CONFIG[5]
+  delete SIZE_CONFIG[5]
   assert.ok(closing('hard')>closing('normal'))
+  SIZE_CONFIG[5]=five
   const thrown=still(2,'hard',{x:0,z:0},squad=>{
     Object.assign(squad.players[0],{x:12.5,z:7})
     g.playerPosition.set(0,0,0)
@@ -1734,3 +1740,51 @@ console.log('Whole matches through BallStep passed')
 
 // The cup and 5v5 are one size, but FieldBot names its body before the ball step resets shirt numbers, so each needs its own team.
 assert.match(readFileSync('src/game/scene/GameScene.tsx','utf8'),/new Squad\(size\)[^\n]*\[size, cup\]/)
+
+// A level can differ by team size. Only blue reads it.
+{
+  const {SIZE_CONFIG}=await import('./src/game/core/GameConfig.ts')
+  const {blueSkill,startCup}=await import('./src/game/systems/Match.ts')
+  const levels=['easy','normal','hard']
+  const at=(size,level)=>{ setDifficulty(level); return blueSkill(size) }
+  setMode(0)
+  setMode(5)
+  for(let size=1;size<=5;size++) {
+    for(const level of levels) if(!SIZE_CONFIG[size]?.[level]) assert.deepEqual(at(size,level),DIFFICULTY_CONFIG[level])
+    assert.ok(at(size,'hard').chase>=at(size,'normal').chase && at(size,'normal').chase>=at(size,'easy').chase)
+  }
+
+  // The cup final is Khó whatever the player chose.
+  const saved=Object.getOwnPropertyDescriptor(globalThis,'localStorage')
+  Object.defineProperty(globalThis,'localStorage',{configurable:true,value:{getItem:()=>'2',setItem(){}}})
+  setDifficulty('easy')
+  startCup()
+  assert.deepEqual(blueSkill(5),{...DIFFICULTY_CONFIG.hard,...SIZE_CONFIG[5].hard})
+  if(saved) Object.defineProperty(globalThis,'localStorage',saved)
+  else delete globalThis.localStorage
+
+  // How far a red teammate runs towards a loose ball in half a second.
+  const run=(size,level)=>{
+    setMode(0)
+    setMode(size)
+    setDifficulty(level)
+    const squad=new Squad(size), world=new R.World({x:0,y:0,z:0})
+    const ball=world.createRigidBody(R.RigidBodyDesc.dynamic().setTranslation(0,b.radius,0))
+    const bot=squad.players.find(p=>p.side>0)
+    for(const other of squad.players) Object.assign(other,{x:other.side*13,z:8,cooldown:9})
+    Object.assign(bot,{x:0,z:-6,cooldown:0})
+    Object.assign(g,{controllingBall:false,strikeKind:null})
+    g.playerPosition.set(-12,0,8)
+    squad.active=true
+    for(let i=0;i<30;i++) squad.update(ball,bounds,1/60)
+    world.free()
+    return bot.z+6
+  }
+  const usual=run(5,'normal')
+  assert.ok(usual>1)
+  for(const size of [3,4,5]) for(const level of levels) assert.equal(run(size,level),usual)
+  setMode(0)
+  setMode(5)
+  setDifficulty('normal')
+}
+console.log('Team size level checks passed')
