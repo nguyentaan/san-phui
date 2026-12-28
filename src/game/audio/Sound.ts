@@ -29,16 +29,20 @@ export function attachSound(): () => void {
   let context: AudioContext | undefined
   const unlock = () => {
     context ??= new AudioContext()
-    if (context.state === 'suspended') void context.resume()
+    // After a call, iOS reports `interrupted` instead of `suspended`.
+    if (context.state !== 'running') void context.resume()
   }
   window.addEventListener('keydown', unlock)
   window.addEventListener('pointerdown', unlock)
+  // A finger counts as a user gesture only when it lifts.
+  window.addEventListener('pointerup', unlock)
   const detach = onGameEvent(event => {
     if (context?.state === 'running' && !sound.getState().muted) playEvent(context, event)
   })
   return () => {
     window.removeEventListener('keydown', unlock)
     window.removeEventListener('pointerdown', unlock)
+    window.removeEventListener('pointerup', unlock)
     detach()
     void context?.close()
   }

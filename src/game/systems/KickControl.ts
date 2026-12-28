@@ -22,9 +22,12 @@ export function chargeKick(input: Input, canStrike: boolean, setPiece: boolean, 
   game.lofted = key === 'KeyA'
   game.throughPass = key === 'KeyW'
   game.charging = !released
-  const percent = released ? 0 : Math.ceil(power * 20) * 5
+  const shown = Math.ceil(power * 20) * 5
+  const percent = released ? 0 : shown
   const hud = match.getState()
   if (hud.power !== percent || hud.chargingPass !== passing) setShot({ chargingPass: passing, power: percent })
   if (!released) return null
-  return passing ? 'pass' : 'kick'
+  if (passing) return 'pass'
+  if (hud.challenge) setShot({ struck: shown })
+  return 'kick'
 }

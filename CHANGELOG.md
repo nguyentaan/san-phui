@@ -1,5 +1,16 @@
 # SÂN PHỦI · Version history
 
+## v0.24.0 · The five-shot challenge by touch
+
+- On a touch device the game opens in the five-shot challenge. Tap `Trái`, `Giữa` or `Phải` to aim, then hold `SÚT` and release to shoot.
+- The touch screen marks the corner to aim for, shows the good power range and says when a shot was too soft or too hard. The end card announces a new record.
+- If the phone interrupts a touch or hides the page, the shot is dropped and the attempt is not used.
+- On narrow screens the challenge camera zooms out until the player, the ball and both posts fit.
+- The page shows `Đang vào sân…` until the pitch is drawn. If the game cannot load, the browser has no 3D or the graphics stop, it says so and offers a reload.
+- Sound resumes after a phone call or another interruption.
+- Add `?fps` to the address to show the median and 95th percentile frame time.
+- Matches and shooting practice still need a keyboard. Touch was not tested on real phones for this entry.
+
 ## v0.23.0 · Three real difficulty levels
 
 - Blue is faster at every level and runs to where the ball is going. Before, a sprinting player could simply outrun it.

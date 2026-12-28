@@ -137,7 +137,7 @@ export function ChibiPlayer({ spawn, pitch, squad }: { squad?: Squad; spawn: Vec
     restartShot.current = 0
     if (result) tick(dt)
     if (reset || celebrationOver()) {
-      inputManager.resetAim()
+      inputManager.setAim(0)
       inputManager.clearQueue()
       action.current = null
       gameRuntime.kickoffTeam = resetPlay().team

@@ -35,9 +35,11 @@ export interface MatchState {
   clock: number
   /** Whole seconds left to take the restart. */
   seconds: number
-  challenge: { attempt: number; points: number; best: number; hit: boolean } | null
+  challenge: { attempt: number; points: number; best: number; hit: boolean; record: boolean } | null
   chargingPass: boolean
   power: number
+  /** Power of the challenge shot just taken, kept until the next one is ready. */
+  struck: number | null
   aim: number
   /** Set at full time. */
   summary: MatchSummary | null
@@ -50,7 +52,7 @@ const CELEBRATION = 1.65
 
 const store = createStore<MatchState>(() => ({
   phase: { kind: 'playing' }, size: 5, difficulty: 'normal', paused: false, number: 10,
-  goals: 0, away: 0, saves: 0, clock: MATCH_LENGTH, seconds: RESTART_LIMIT, challenge: null, chargingPass: false, power: 0, aim: 0, summary: null,
+  goals: 0, away: 0, saves: 0, clock: MATCH_LENGTH, seconds: RESTART_LIMIT, challenge: null, chargingPass: false, power: 0, struck: null, aim: 0, summary: null,
 }))
 
 /** Read-only outside this file. Change the match through the commands below. */
@@ -74,7 +76,7 @@ export function startChallenge() {
   let best = 0
   try { best = Math.min(10, Math.max(0, Number(localStorage.getItem(bestKey)) || 0)) } catch { /* Storage is optional. */ }
   startMatch(0)
-  store.setState({ challenge: { attempt: 0, points: 0, best, hit: false } })
+  store.setState({ challenge: { attempt: 0, points: 0, best, hit: false, record: false } })
 }
 
 export function setMode(size: number) {
@@ -132,7 +134,7 @@ export function resetPlay(): Restart {
   const forfeit = matchUnderway() && phase.kind !== 'result'
   const taker = phase.kind === 'restart' && phase.restart.kind === 'kickoff' ? phase.restart.team : forfeit ? -1 : 0
   if (phase.kind === 'fullTime') startMatch(size)
-  else enter({ kind: 'playing' }, { number: 10, power: 0, aim: 0 })
+  else enter({ kind: 'playing' }, { number: 10, power: 0, struck: null, aim: 0 })
   const next = kickoffAfter(phase.kind === 'result' ? phase.result : '')
   return taker ? { ...next, team: taker } : next
 }
@@ -146,10 +148,11 @@ export function score(result: MatchResult, goalZ = 0) {
     const points = challenge.points + (hit ? 2 : result === 'goal' ? 1 : 0)
     const attempt = challenge.attempt + 1
     const best = attempt === targets.length ? Math.max(points, challenge.best) : challenge.best
-    if (best > challenge.best) {
+    const record = best > challenge.best
+    if (record) {
       try { localStorage.setItem(bestKey, String(best)) } catch { /* Storage is optional. */ }
     }
-    challenge = { attempt, points, best, hit }
+    challenge = { attempt, points, best, hit, record }
   }
   enter({ kind: 'result', result }, {
     challenge,
@@ -178,7 +181,7 @@ export function setControlled(number: number) {
   store.setState({ number })
 }
 
-export function setShot(shot: Partial<Pick<MatchState, 'power' | 'aim' | 'chargingPass'>>) {
+export function setShot(shot: Partial<Pick<MatchState, 'power' | 'struck' | 'aim' | 'chargingPass'>>) {
   store.setState(shot)
 }
 
