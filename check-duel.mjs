@@ -828,3 +828,27 @@ console.log('Whistle reason checks passed')
   assert.equal(resetPlay().team,1,'Red opens a rematch')
 }
 console.log('Accident protection checks passed')
+
+// Full time sums up the match, and a rematch counts from zero.
+{
+  const { recordStrike }=await import('./src/game/systems/Match.ts')
+  setMode(0)
+  setMode(5)
+  resumePlay()
+  recordStrike('kick',1)
+  recordStrike('kick',1)
+  recordStrike('kick',-1)
+  recordStrike('pass',1)
+  recordStrike('tackle',1)
+  for(let i=0;i<60;i++) tick(1,-1)
+  assert.equal(match.getState().summary,null)
+  for(let i=0;i<120;i++) tick(1,1)
+  assert.equal(match.getState().phase.kind,'fullTime')
+  assert.deepEqual(match.getState().summary,{shots:{red:2,blue:1},possession:67,tackles:1})
+  resetPlay()
+  assert.equal(match.getState().summary,null)
+  resumePlay()
+  tick(500,-1)
+  assert.deepEqual(match.getState().summary,{shots:{red:0,blue:0},possession:0,tackles:0})
+}
+console.log('Match summary checks passed')

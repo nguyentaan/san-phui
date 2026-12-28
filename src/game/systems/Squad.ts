@@ -178,7 +178,7 @@ export class Squad extends SquadRestarts {
       const speed = shoot ? skill.shotSpeed : carry ? skill.carry : clear ? 14 : 10
       const velocity = { x: Math.sin(angle)*speed, y: shoot ? 3.1 : clear ? 3.5 : 0.15, z: Math.cos(angle)*speed }
       if (carry) body.setLinvel(velocity,true)
-      else strikeBall(body, shoot ? 'kick' : 'pass', velocity)
+      else strikeBall(body, shoot ? 'kick' : 'pass', velocity, p.side)
       game.controllingBall = false
       this.lastTeam = p.side
       this.receiveTime = 1.4

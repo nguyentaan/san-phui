@@ -1,5 +1,9 @@
 # SÂN PHỦI · Version history
 
+## v0.19.0 · Full-time summary
+
+- The full-time card shows shots and possession for both teams, and how many tackles red won.
+
 ## v0.18.0 · Accident protection
 
 - Leaving the game window pauses the match.

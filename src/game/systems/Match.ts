@@ -12,6 +12,13 @@ export type Phase =
   | { kind: 'result'; result: MatchResult }
   | { kind: 'fullTime' }
 
+export interface MatchSummary {
+  shots: { red: number; blue: number }
+  /** Red's share of the time in play, as a whole percentage. */
+  possession: number
+  tackles: number
+}
+
 export interface MatchState {
   phase: Phase
   /** Players per side. Zero is shooting practice. */
@@ -30,6 +37,8 @@ export interface MatchState {
   seconds: number
   power: number
   aim: number
+  /** Set at full time. */
+  summary: MatchSummary | null
 }
 
 const MATCH_LENGTH = 180
@@ -39,7 +48,7 @@ const CELEBRATION = 1.65
 
 const store = createStore<MatchState>(() => ({
   phase: { kind: 'playing' }, size: 5, difficulty: 'normal', paused: false, number: 10,
-  goals: 0, away: 0, saves: 0, clock: MATCH_LENGTH, seconds: RESTART_LIMIT, power: 0, aim: 0,
+  goals: 0, away: 0, saves: 0, clock: MATCH_LENGTH, seconds: RESTART_LIMIT, power: 0, aim: 0, summary: null,
 }))
 
 /** Read-only outside this file. Change the match through the commands below. */
@@ -47,6 +56,8 @@ export const match: Pick<typeof store, 'getState' | 'getInitialState' | 'subscri
 
 let elapsed = 0
 let remaining = MATCH_LENGTH
+// Counted here and published once at full time, so a match in play does not re-render the HUD.
+let tally = { red: 0, blue: 0, tackles: 0, redTime: 0 }
 
 function enter(phase: Phase, changes: Partial<MatchState> = {}) {
   elapsed = 0
@@ -60,6 +71,7 @@ export function setMode(size: number) {
 
 function startMatch(size: number) {
   remaining = MATCH_LENGTH
+  tally = { red: 0, blue: 0, tackles: 0, redTime: 0 }
   enter({ kind: 'playing' }, { ...store.getInitialState(), size, difficulty: store.getState().difficulty })
 }
 
@@ -136,14 +148,23 @@ export function setShot(shot: Partial<Pick<MatchState, 'power' | 'aim'>>) {
   store.setState(shot)
 }
 
+/** Count a strike for the full-time summary. */
+export function recordStrike(kind: 'kick' | 'pass' | 'tackle', team: number) {
+  if (kind === 'kick') tally[team > 0 ? 'red' : 'blue']++
+  if (kind === 'tackle') tally.tackles++
+}
+
 /** Advance the timer of the current phase. The match clock runs only while the ball is in play. */
-export function tick(dt: number) {
+export function tick(dt: number, lastTeam = 1) {
   elapsed += dt
   const { phase, seconds, size, clock } = store.getState()
   if (phase.kind === 'playing' && size) {
     remaining -= dt
+    if (lastTeam > 0) tally.redTime += dt
     if (remaining <= 0) {
-      enter({ kind: 'fullTime' }, { clock: 0, power: 0, aim: 0 })
+      const { red, blue, tackles, redTime } = tally
+      const possession = Math.round(100 * redTime / (MATCH_LENGTH - remaining))
+      enter({ kind: 'fullTime' }, { clock: 0, power: 0, aim: 0, summary: { shots: { red, blue }, possession, tackles } })
       return emit({ kind: 'fullTime' })
     }
     if (Math.ceil(remaining) !== clock) store.setState({ clock: Math.ceil(remaining) })
