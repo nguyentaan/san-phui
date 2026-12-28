@@ -1,5 +1,10 @@
 # SÂN PHỦI · Version history
 
+## v0.19.2 · Project roadmap
+
+- Added a Vietnamese [roadmap](ROADMAP.md) with priorities, reproduction steps and acceptance criteria for pitch markings, match rules, controls and browser performance.
+- Linked the roadmap and local startup instructions from the README. This release updates documentation and version metadata.
+
 ## v0.19.1 · Continuous integration
 
 - GitHub now runs lint, the build and `check-duel.mjs` on every pull request.

@@ -1,4 +1,10 @@
-# React + TypeScript + Vite
+# SÂN PHỦI
+
+Game bóng đá đường phố trên trình duyệt. Xem [lộ trình và các điểm cần sửa](ROADMAP.md), [kiến trúc](docs/architecture.md) và [lịch sử phiên bản](CHANGELOG.md).
+
+Chạy `npm ci` rồi `npm run dev -- --host 127.0.0.1 --port 5173`. Mở [sân bóng](http://127.0.0.1:5173/) và nhấn **E** để giao bóng.
+
+## React + TypeScript + Vite
 
 This template provides a minimal setup to get React working in Vite with HMR and some Oxlint rules.
 
