@@ -1731,3 +1731,6 @@ const {createRig,playMatch,withSeed,DT}=await import('./match-sim.mjs')
   setMode(5)
 }
 console.log('Whole matches through BallStep passed')
+
+// The cup and 5v5 are one size, but FieldBot names its body before the ball step resets shirt numbers, so each needs its own team.
+assert.match(readFileSync('src/game/scene/GameScene.tsx','utf8'),/new Squad\(size\)[^\n]*\[size, cup\]/)

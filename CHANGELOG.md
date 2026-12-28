@@ -2,11 +2,12 @@
 
 ## v0.27.3 · Whole matches in the tests
 
-Players notice nothing: the game plays as it did.
+Apart from the fix below, the game plays as it did.
 
 - The ball rules (goals, restarts, touches, the red keeper’s hold and the missed-shot timer) moved from the `Football` component to `src/game/systems/BallStep.ts`, unchanged.
 - `match-sim.mjs` plays whole matches without a browser, with goal posts, both keepers and their gloves, a scripted red player and a fixed seed.
 - `check-duel.mjs` now plays every team size at every level to full time, and checks kickoffs, late restarts, the keeper’s hold and the challenge through the real ball rules.
+- Fixed: after switching between the cup and 5v5, a teammate could be taken for you, and your kickoff was whistled as a second touch.
 
 ## v0.27.2 · Passes reach the ringed teammate
 
