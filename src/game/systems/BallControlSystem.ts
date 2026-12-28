@@ -13,7 +13,13 @@ export function assistedShot(ball: {x:number;z:number}, line: number, width: num
   return Math.atan2(distance, target - ball.z)
 }
 
-export function aimAtGoal(ball: {x:number;z:number}, line: number, width: number, aim: number) {
+/** With `facing`, the shot goes where the player faces and nothing corrects it. */
+export function aimAtGoal(ball: {x:number;z:number}, line: number, width: number, aim: number, facing?: number) {
+  if (facing !== undefined) {
+    gameRuntime.shotAngle = facing
+    gameRuntime.shotDistance = Math.hypot(line - ball.x, ball.z)
+    return
+  }
   gameRuntime.shotAngle = assistedShot(ball, line, width, aim)
   gameRuntime.shotDistance = Math.hypot(line - ball.x, ball.z - aim * (width / 2 - 0.38))
 }

@@ -23,6 +23,7 @@ const CONTROLS = [
 
 const RULES = [
   'Thử thách 5 cú sút. Vào lưới được 1 điểm, đúng góc được 2 điểm. Đủ 10 điểm thì sút tiếp tới khi trượt góc. Chỉ dùng cú sút thường.',
+  '1v1 gôn tôm. Gôn nhỏ, không thủ môn, bóng đi theo hướng mặt cầu thủ.',
   'Trận đấu kéo dài 3 phút. Đồng hồ dừng khi bóng ngoài cuộc.',
   'Xoạc trúng bóng thì cướp được bóng. Xoạc hụt thì nằm sân.',
   'Khi đối thủ đá, dùng phím mũi tên để chọn vị trí phòng thủ.',

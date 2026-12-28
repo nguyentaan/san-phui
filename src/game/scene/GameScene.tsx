@@ -10,6 +10,7 @@ import { CuboidCollider, Physics, RigidBody } from '@react-three/rapier'
 import { SidelineCamera } from '../camera/SidelineCamera'
 import { useGameLoop } from '../core/GameLoop'
 import { getFieldBounds } from '../core/FieldBounds'
+import { pitchFor } from '../core/GameConfig'
 import { ChibiPlayer } from '../entities/ChibiPlayer'
 import type { MapConfig } from '../../shared/types/game'
 import { Environment } from './Environment'
@@ -26,7 +27,8 @@ export function GameScene({ config }: { config: MapConfig }) {
   const challenge = useStore(match, state => !!state.challenge)
   const paused = useStore(match, state => state.paused)
   const squad = useMemo(() => size ? new Squad(size) : undefined, [size])
-  const { halfLength, halfWidth } = getFieldBounds(config.pitch)
+  const pitch = useMemo(() => pitchFor(config.pitch, size), [config.pitch, size])
+  const { halfLength, halfWidth } = getFieldBounds(pitch)
   const spawn = challenge ? { x: halfLength - 10.5, z: 0 } : config.spawnPoints.player
   // Must match Environment B40Fence footprint (visual fence sits at this boundary).
   const fenceHalfL = halfLength + 1.2
@@ -37,14 +39,14 @@ export function GameScene({ config }: { config: MapConfig }) {
       <SidelineCamera />
       <GameLoop />
       <Environment config={config} />
-      <Pitch config={config.pitch} />
+      <Pitch config={pitch} />
       <group key={challenge ? 'challenge' : size}>
-        <ChibiPlayer squad={squad} spawn={spawn} pitch={config.pitch} />
-        <Football squad={squad} pitch={config.pitch} spawn={[spawn.x + 0.75, spawn.z]} />
+        <ChibiPlayer squad={squad} spawn={spawn} pitch={pitch} />
+        <Football squad={squad} pitch={pitch} spawn={[spawn.x + 0.75, spawn.z]} />
         {squad?.players.map(p => <FieldBot key={p.side * p.original} player={p} />)}
         {squad && <TeammateMarker squad={squad} />}
-        {size !== 1 && <Goalkeeper x={halfLength - 1} width={config.pitch.goalWidth} />}
-        {size >= 2 && <Goalkeeper x={1 - halfLength} width={config.pitch.goalWidth} />}
+        {size !== 1 && <Goalkeeper x={halfLength - 1} width={pitch.goalWidth} />}
+        {size >= 2 && <Goalkeeper x={1 - halfLength} width={pitch.goalWidth} />}
       </group>
       <RigidBody type="fixed" colliders={false} name="pitch-bounds">
         <CuboidCollider args={[fenceHalfL + 1, 0.1, fenceHalfW + 1]} position={[0, -0.1, 0]} />

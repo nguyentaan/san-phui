@@ -7,6 +7,7 @@ import * as THREE from 'three'
 import { createTurf } from './environment/Turf'
 import { PALETTE } from '../../shared/constants/palette'
 import type { PitchConfig } from '../../shared/types/game'
+import { DEFAULT_PITCH } from '../core/GameConfig'
 import { CENTER_RADIUS, PENALTY_RADIUS, getFieldBounds } from '../core/FieldBounds'
 
 const APRON = new THREE.MeshStandardMaterial({ color: '#3D7A52', roughness: 1 })
@@ -43,7 +44,8 @@ export function Pitch({ config }: PitchProps) {
         <planeGeometry args={[halfLength * 2, halfWidth * 2]} />
         <meshStandardMaterial map={turf} roughness={0.96} />
       </mesh>
-      <FieldLines goalWidth={config.goalWidth} halfLength={halfLength} halfWidth={halfWidth} lineWidth={config.lineWidth} />
+      {/* The rules measure the penalty area from normal posts, also in 1v1. */}
+      <FieldLines goalWidth={DEFAULT_PITCH.goalWidth} halfLength={halfLength} halfWidth={halfWidth} lineWidth={config.lineWidth} />
       <Goal side={-1} halfLength={halfLength} config={config} />
       <Goal side={1} halfLength={halfLength} config={config} />
     </group>

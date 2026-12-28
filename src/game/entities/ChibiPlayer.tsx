@@ -93,7 +93,9 @@ export function ChibiPlayer({ spawn, pitch, squad }: { squad?: Squad; spawn: Vec
       const passAngle = target && (!direction.x && !direction.z || gameRuntime.throughPass)
         ? Math.atan2(target.x - restart.x + (gameRuntime.throughPass ? 2.6 : 0), target.z - restart.z)
         : facing
-      const direct = restart.kind === 'kickoff' || restart.kind === 'corner'
+      // The goal is empty in 1v1, so its kickoff is always a tap.
+      const direct = (restart.kind === 'kickoff' && squad.hasKeepers) || restart.kind === 'corner'
+      if (strike === 'kick' && restart.kind === 'kickoff' && !direct) strike = 'pass'
       if (!red || strike === 'pass') restartShot.current = 0
       if (strike === 'kick' && direct && style === 'normal') {
         restartShot.current = 0.24
@@ -107,7 +109,7 @@ export function ChibiPlayer({ spawn, pitch, squad }: { squad?: Squad; spawn: Vec
         }
       }
       const shooting = direct && (key === 'KeyD' || restartShot.current > 0 || strike === 'kick')
-      if (shooting) aimAtGoal(restart, bounds.halfLength, pitch.goalWidth, inputManager.shotDirection())
+      if (shooting) aimAtGoal(restart, bounds.halfLength, pitch.goalWidth, inputManager.shotDirection(), squad.hasKeepers ? undefined : facing)
       const angle = shooting ? gameRuntime.shotAngle : passAngle
       for (const key of ['KeyC','KeyF']) inputManager.consume(key)
       action.current = null
@@ -173,7 +175,7 @@ export function ChibiPlayer({ spawn, pitch, squad }: { squad?: Squad; spawn: Vec
     // Snapshot direction at release. Movement during follow-through cannot steer a shot.
     if (challenge && match.getState().aim !== inputManager.shotDirection()) setShot({ aim: inputManager.shotDirection() })
     if (action.current?.name !== 'kick' || action.current.time === 0) {
-      aimAtGoal(gameRuntime.ballPosition, bounds.halfLength, pitch.goalWidth, inputManager.shotDirection())
+      aimAtGoal(gameRuntime.ballPosition, bounds.halfLength, pitch.goalWidth, inputManager.shotDirection(), squad && !squad.hasKeepers ? state.facing : undefined)
     }
     if (arrow.current) {
       arrow.current.position.x = arrow.current.position.z = 0
