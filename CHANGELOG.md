@@ -1,5 +1,9 @@
 # SÂN PHỦI · Version history
 
+## v0.16.0 · Teammate marker
+
+- With the ball, a blue ring shows which teammate E will pass to. Without it, a white ring shows which teammate X will switch to.
+
 ## v0.15.0 · Smarter blue team
 
 - On Vừa, blue now dribbles around red players and passes through open gaps, as it already did on Khó.

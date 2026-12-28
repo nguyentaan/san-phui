@@ -762,3 +762,16 @@ console.log('Restart follow-up checks passed')
   world.free()
 }
 console.log('Blue defending checks passed')
+
+// The marked teammate is the one who gets the pass, and looking does not change the squad.
+for(const size of [1,2,3,4,5]) for(let turn=0;turn<8;turn++){
+  const squad=new Squad(size)
+  const ball={x:-2,z:1}, facing=turn*Math.PI/4
+  const before=JSON.stringify(squad)
+  const marked=squad.findPass(ball,facing)
+  squad.nearestMate(ball)
+  assert.equal(JSON.stringify(squad),before)
+  assert.equal(Boolean(marked),size>=3)
+  assert.equal(squad.passTarget(ball,facing),marked?Math.atan2(marked.x-ball.x,marked.z-ball.z):facing)
+}
+console.log('Pass marker checks passed')

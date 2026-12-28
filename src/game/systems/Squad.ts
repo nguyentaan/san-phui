@@ -24,7 +24,8 @@ export function clearance(from: Vec2, to: Vec2, rivals: Vec2[]) {
 export class Squad extends SquadRestarts {
   private wedge = { x: 0, z: 0, time: 0 }
 
-  passTarget(ball: Vec2, facing: number) {
+  /** The red teammate who best matches the direction the human faces. */
+  findPass(ball: Vec2, facing: number) {
     let best = -Infinity
     let target: Outfielder | undefined
     for (const p of this.players) {
@@ -34,7 +35,11 @@ export class Squad extends SquadRestarts {
       const score = alignment - d * 0.025
       if (score > best) { best = score; target = p }
     }
-    this.receiver = target
+    return target
+  }
+
+  passTarget(ball: Vec2, facing: number) {
+    const target = this.receiver = this.findPass(ball, facing)
     this.receiveTime = 1.45
     return target ? Math.atan2(target.x - ball.x, target.z - ball.z) : facing
   }

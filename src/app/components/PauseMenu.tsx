@@ -6,9 +6,9 @@ const CONTROLS = [
   ['Z', 'Rê bóng sát chân'],
   ['SPACE', 'Giữ để tăng lực, thả để sút'],
   ['1 / 2 / 3', 'Chỉnh góc sút'],
-  ['E', 'Chuyền bóng'],
+  ['E', 'Chuyền cho đồng đội có vòng xanh'],
   ['Q', 'Xoạc bóng'],
-  ['X', 'Đổi sang đồng đội gần bóng nhất'],
+  ['X', 'Đổi sang đồng đội có vòng trắng'],
   ['R', 'Đá lại từ giữa sân'],
 ]
 
