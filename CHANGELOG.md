@@ -1,5 +1,11 @@
 # SÂN PHỦI · Version history
 
+## v0.17.0 · Whistle reasons
+
+- When the referee stops play, the message now says why: over 4 seconds, a second touch, a goal that does not count, or a throw touched inside the area.
+- Restart hints offer a shot only where a direct goal counts, and mention passing only when there is a teammate to pass to.
+- The controls list hides Q and X where they do nothing.
+
 ## v0.16.0 · Teammate marker
 
 - With the ball, a blue ring shows which teammate E will pass to. Without it, a white ring shows which teammate X will switch to.

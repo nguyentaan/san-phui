@@ -47,8 +47,8 @@ export class SquadRestarts {
 
   recordTouch(id:number, ball:Vec2, bounds:FieldBounds) {
     if (this.untouched && !this.violation) {
-      if (this.throwing && inArea(ball,this.untouched.team,bounds)) this.violation=this.untouched
-      else if (id===this.kicker && !this.alone) this.violation=indirect(ball,-Math.sign(id),bounds)
+      if (this.throwing && inArea(ball,this.untouched.team,bounds)) this.violation={...this.untouched,reason:'area'}
+      else if (id===this.kicker && !this.alone) this.violation={...indirect(ball,-Math.sign(id),bounds),reason:'twice'}
       this.untouched=null
     }
     this.lastTeam=Math.sign(id)

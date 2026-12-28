@@ -1,7 +1,12 @@
 import type { Vec2 } from '../../shared/types/game'
 import type { FieldBounds } from '../core/FieldBounds'
 
-export type Restart = Vec2 & { team: number; kind: 'kickoff' | 'line' | 'corner' | 'clearance' | 'keeper' | 'indirect' }
+export type Restart = Vec2 & {
+  team: number
+  kind: 'kickoff' | 'line' | 'corner' | 'clearance' | 'keeper' | 'indirect'
+  /** Why the referee stopped play, when it was not simply the ball going out. */
+  reason?: 'late' | 'twice' | 'direct' | 'area'
+}
 
 // Test the whole ball and use the first crossed edge near a corner.
 export function boundaryRestart(a: Vec2, b: Vec2, field: FieldBounds, radius: number, last: number): Restart | null {
@@ -45,9 +50,10 @@ export function indirect(at: Vec2, team: number, field: FieldBounds): Restart {
 }
 
 export function timeoutRestart(r: Restart,field: FieldBounds): Restart {
-  if (r.kind==='line') return {...r,team:-r.team}
-  if (r.kind==='corner') return {...r,team:-r.team,kind:'indirect'}
-  return indirect(r,-r.team,field)
+  const next = { team:-r.team, reason:'late' } as const
+  if (r.kind==='line') return {...r,...next}
+  if (r.kind==='corner') return {...r,...next,kind:'indirect'}
+  return {...indirect(r,-r.team,field),...next}
 }
 
 export function inArea(p:Vec2,defending:number,field:FieldBounds) {

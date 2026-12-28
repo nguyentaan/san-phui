@@ -775,3 +775,26 @@ for(const size of [1,2,3,4,5]) for(let turn=0;turn<8;turn++){
   assert.equal(squad.passTarget(ball,facing),marked?Math.atan2(marked.x-ball.x,marked.z-ball.z):facing)
 }
 console.log('Pass marker checks passed')
+
+// A stopped match says why.
+{
+  setMode(0)
+  setMode(5)
+  const { timeoutRestart }=await import('./src/game/systems/Restarts.ts')
+  for(const kind of ['line','corner','indirect','keeper','clearance'])
+    assert.equal(timeoutRestart({kind,team:1,x:5,z:3},bounds).reason,'late')
+  const touch=(restart,throwing,id,ball)=>{
+    const squad=new Squad(5)
+    Object.assign(squad,{untouched:restart,throwing,kicker:10})
+    squad.recordTouch(id,ball,bounds)
+    return squad.violation?.reason
+  }
+  assert.equal(touch({kind:'line',team:1,x:0,z:8},false,10,{x:0,z:5}),'twice')
+  assert.equal(touch({kind:'line',team:1,x:0,z:8},false,7,{x:0,z:5}),undefined)
+  assert.equal(touch({kind:'clearance',team:1,x:-12,z:0},true,-10,{x:-12,z:0}),'area')
+  const l=bounds.halfLength
+  const from={x:l-0.5,y:0.3,z:0}, to={x:l+0.5,y:0.3,z:0}
+  assert.equal(judgeBall(from,to,p,b.radius,{untouched:{kind:'line',team:1,x:0,z:8},lastTeam:1}).reason,'direct')
+  assert.equal(judgeBall({...from,z:5},{...to,z:5},p,b.radius,{untouched:null,lastTeam:1}).reason,undefined)
+}
+console.log('Whistle reason checks passed')
