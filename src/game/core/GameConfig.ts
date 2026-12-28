@@ -55,6 +55,9 @@ export const DIFFICULTY_CONFIG: Record<Difficulty, {
   hard: { chase: 7.4, support: 5.2, anticipate: 0.4, doublePress: true, steal: 0.85, shotRange: 10, shotSpeed: 19, shotError: 0.35, carry: 6.4, passLead: 1.5, keeper: 1.25 },
 }
 
+/** The keeper starts at `normal` and gains `keeperStep` with each bonus shot. At `keeperMax`, shots at 76 to 82% power still score. */
+export const CHALLENGE_CONFIG = { keeperStep: 0.1, keeperMax: 1.8 } as const
+
 export const CAMERA_CONFIG = {
   // Translate parallel to the pitch to preserve screen-relative arrow keys.
   mode: 'ball-sideline',

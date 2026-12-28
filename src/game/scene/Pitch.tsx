@@ -1,5 +1,5 @@
 import { useStore } from 'zustand'
-import { match, targets } from '../systems/Match'
+import { match, targetFor } from '../systems/Match'
 import { useFrame } from '@react-three/fiber'
 import { CoefficientCombineRule, CuboidCollider, CylinderCollider, RigidBody } from '@react-three/rapier'
 import { useEffect, useMemo, useRef } from 'react'
@@ -143,7 +143,7 @@ function Goal({ side, halfLength, config }: GoalProps) {
   const halfGoal = goalWidth / 2
 
   const target = useStore(match, state => state.challenge && side === 1 && state.phase.kind === 'playing'
-    ? targets[state.challenge.attempt] : null)
+    ? targetFor(state.challenge.attempt) : null)
   const net = useRef<THREE.LineSegments>(null)
   const pulse = useRef(0)
   useFrame((_, delta) => {

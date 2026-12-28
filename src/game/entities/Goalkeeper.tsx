@@ -1,10 +1,9 @@
 import { Vector3 } from 'three'
 import { useEffect, useMemo, useRef } from 'react'
 import { BallCollider, CapsuleCollider, RigidBody, useBeforePhysicsStep, type RapierRigidBody } from '@react-three/rapier'
-import { DIFFICULTY_CONFIG } from '../core/GameConfig'
 import { gameRuntime } from '../core/GameRuntime'
 import { PLAYER_ASSET_CONFIG } from '../core/AssetConfig'
-import { match, playStopped } from '../systems/Match'
+import { keeperSkill, playStopped } from '../systems/Match'
 import { KeeperMotion } from '../systems/KeeperMotion'
 import { createKeeper } from './player/KeeperRig'
 
@@ -25,7 +24,7 @@ export function Goalkeeper({ x, width }: { x: number; width: number }) {
       mirrored.ballVelocity.copy(gameRuntime.ballVelocity).applyAxisAngle(up, Math.PI)
     }
     motion.current.update(x < 0 ? mirrored : gameRuntime, Math.abs(x), width, world.timestep, playStopped(),
-      x < 0 ? 1 : DIFFICULTY_CONFIG[match.getState().difficulty].keeper)
+      x < 0 ? 1 : keeperSkill())
     rig.pose(motion.current, x)
     if (x > 0) gameRuntime.keeperPosition.copy(rig.center)
     else gameRuntime.homeKeeperPosition.copy(rig.center)

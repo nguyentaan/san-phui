@@ -1,7 +1,7 @@
 import { createStore } from 'zustand/vanilla'
 import type { PitchConfig } from '../../shared/types/game'
 import { getFieldBounds } from '../core/FieldBounds'
-import type { Difficulty } from '../core/GameConfig'
+import { CHALLENGE_CONFIG, DIFFICULTY_CONFIG, type Difficulty } from '../core/GameConfig'
 import { emit } from '../core/GameEvents'
 import { boundaryRestart, canScoreDirect, kickoffAfter, type Restart } from './Restarts'
 
@@ -72,9 +72,34 @@ function enter(phase: Phase, changes: Partial<MatchState> = {}) {
 export const targets = [-1, 1, 1, -1, 1] as const
 const bestKey = 'san-phui-five-shots'
 
+/** The side to aim for. Bonus shots repeat the five. */
+export const targetFor = (attempt: number) => targets[attempt % targets.length]
+
+/** Five shots, then on while every shot is perfect. */
+export function challengeOver({ attempt, points }: { attempt: number; points: number }) {
+  return attempt >= targets.length && points < attempt * 2
+}
+
+/** How good the blue keeper is. Everyone meets the same one in the challenge, so scores can be compared. */
+export function keeperSkill() {
+  const { challenge, difficulty } = store.getState()
+  if (!challenge) return DIFFICULTY_CONFIG[difficulty].keeper
+  const bonus = Math.max(0, challenge.attempt - targets.length)
+  return Math.min(CHALLENGE_CONFIG.keeperMax, DIFFICULTY_CONFIG.normal.keeper + bonus * CHALLENGE_CONFIG.keeperStep)
+}
+
+/** A whole number from 0 to 999. Anything else in storage counts as 0. */
+function readSaved(key: string) {
+  try {
+    const saved = localStorage.getItem(key) ?? ''
+    return /^\d{1,3}$/.test(saved) ? Number(saved) : 0
+  } catch {
+    return 0 // Storage is optional.
+  }
+}
+
 export function startChallenge() {
-  let best = 0
-  try { best = Math.min(10, Math.max(0, Number(localStorage.getItem(bestKey)) || 0)) } catch { /* Storage is optional. */ }
+  const best = readSaved(bestKey)
   startMatch(0)
   store.setState({ challenge: { attempt: 0, points: 0, best, hit: false, record: false } })
 }
@@ -122,7 +147,7 @@ export function playStopped() {
 /** Return the kickoff that follows the current phase. After full time this is a rematch; otherwise the score and clock stay. */
 export function resetPlay(): Restart {
   const { phase, size, challenge } = store.getState()
-  if (challenge && phase.kind === 'result' && challenge.attempt === targets.length) {
+  if (challenge && phase.kind === 'result' && challengeOver(challenge)) {
     enter({ kind: 'fullTime' })
     return kickoffAfter('')
   }
@@ -144,12 +169,13 @@ export function score(result: MatchResult, goalZ = 0) {
   if (state.phase.kind !== 'playing') return
   let challenge = state.challenge
   if (challenge) {
-    const hit = result === 'goal' && goalZ * targets[challenge.attempt] >= 0.9
+    const hit = result === 'goal' && goalZ * targetFor(challenge.attempt) >= 0.9
     const points = challenge.points + (hit ? 2 : result === 'goal' ? 1 : 0)
     const attempt = challenge.attempt + 1
-    const best = attempt === targets.length ? Math.max(points, challenge.best) : challenge.best
-    const record = best > challenge.best
-    if (record) {
+    // Saved after every bonus shot too, so leaving halfway keeps the record.
+    const best = attempt >= targets.length ? Math.max(points, challenge.best) : challenge.best
+    const record = challenge.record || best > challenge.best
+    if (best > challenge.best) {
       try { localStorage.setItem(bestKey, String(best)) } catch { /* Storage is optional. */ }
     }
     challenge = { attempt, points, best, hit, record }

@@ -3,8 +3,11 @@ import { sound, toggleMuted } from '../../game/audio/Sound'
 import { inputManager } from '../../game/controls/InputManager'
 import { MatchOptions } from './MatchOptions'
 import { MODES } from './modes'
-import { match, matchUnderway, targets } from '../../game/systems/Match'
+import { match, matchUnderway, targetFor } from '../../game/systems/Match'
 import { canScoreDirect } from '../../game/systems/Restarts'
+import { ChallengeEnd } from './ChallengeEnd'
+import { readRival } from './challengeLink'
+import { BONUS, inBonus, rivalLabel, shotLabel } from './challengeText'
 import { Radar } from './Radar'
 import { PauseMenu } from './PauseMenu'
 import type { MapConfig } from '../../shared/types/game'
@@ -22,6 +25,7 @@ export function HUD({ mapConfig }: { mapConfig: MapConfig }) {
   const restart = phase.kind === 'restart' ? phase.restart : null
   const result = phase.kind === 'result' ? phase.result : null
   const fullTime = phase.kind === 'fullTime'
+  const rival = readRival(location.search)
   return (
     <div className="pointer-events-none absolute inset-0 flex flex-col justify-between p-5 text-cream">
       <header className="flex items-start justify-between gap-2">
@@ -59,18 +63,15 @@ export function HUD({ mapConfig }: { mapConfig: MapConfig }) {
         <MatchOptions />
       </div>}
       {challenge && !fullTime && <div className="absolute top-44 left-5 rounded-lg sm:top-32 bg-night/90 px-4 py-2 text-xs font-bold">
-        <span className="text-warm-yellow">{Math.min(5, challenge.attempt + Number(!result))}/5 · {challenge.points} điểm</span>
+        <span className="text-warm-yellow">{shotLabel(challenge, !result)} · {challenge.points} điểm</span>
         <span className="ml-3">Kỷ lục {challenge.best}</span>
-        {!result && <div className="mt-1">Nhắm {targets[challenge.attempt] === -1 ? 'góc trái (1)' : 'góc phải (3)'} · Giữ D rồi thả</div>}
+        {rival !== null && <div className="mt-1">{rivalLabel(rival)}</div>}
+        {inBonus(challenge) && <div className="mt-1 text-warm-yellow">{BONUS}</div>}
+        {!result && <div className="mt-1">Nhắm {targetFor(challenge.attempt) === -1 ? 'góc trái (1)' : 'góc phải (3)'} · Giữ D rồi thả</div>}
       </div>}
-      {(fullTime || result || restart || power > 0) && <div aria-live="polite" className={`absolute left-1/2 -translate-x-1/2 rounded-xl bg-charcoal/90 text-center text-sm font-bold shadow-lg ${fullTime ? 'top-1/2 -translate-y-1/2 px-10 py-7' : 'bottom-32 max-w-[85vw] px-4 py-2'}`}>
-        {fullTime && challenge ? <>
-          <p className="text-warm-yellow">5 CÚ SÚT</p>
-          <p className="mt-2 text-3xl font-black">{challenge.points} / 10 điểm</p>
-          <p className="mt-2">Kỷ lục {challenge.best} · {goals} bàn</p>
-          <button type="button" onClick={() => inputManager.press('KeyR')}
-            className="pointer-events-auto mt-4 rounded-lg bg-warm-yellow px-4 py-2 text-charcoal">Thử lại (R)</button>
-        </> : fullTime ? <>
+      {fullTime && challenge && <ChallengeEnd />}
+      {(fullTime ? !challenge : result || restart || power > 0) && <div aria-live="polite" className={`absolute left-1/2 -translate-x-1/2 rounded-xl bg-charcoal/90 text-center text-sm font-bold shadow-lg ${fullTime ? 'top-1/2 -translate-y-1/2 px-10 py-7' : 'bottom-32 max-w-[85vw] px-4 py-2'}`}>
+        {fullTime ? <>
           <p className="text-cream/70">HẾT GIỜ</p>
           <p className="mt-1 text-2xl text-warm-yellow">{goals > away ? 'ĐỘI ĐỎ THẮNG!' : goals < away ? 'ĐỘI XANH THẮNG!' : 'HÒA!'}</p>
           <p className="mt-2 text-4xl font-extrabold tabular-nums"><span className="text-coral">{goals}</span> – <span className="text-sky-300">{away}</span></p>

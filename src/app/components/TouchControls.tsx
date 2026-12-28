@@ -1,19 +1,20 @@
 import type { PointerEvent } from 'react'
 import { useStore } from 'zustand'
 import { inputManager } from '../../game/controls/InputManager'
-import { match, targets } from '../../game/systems/Match'
+import { match, targetFor, targets } from '../../game/systems/Match'
+import { BONUS, inBonus } from './challengeText'
 import { FOCUS } from './touch'
 
 const SIDES = [[-1, 'Trái'], [0, 'Giữa'], [1, 'Phải']] as const
 const RESULTS = { goal: 'VÀO LƯỚI +1', save: 'THỦ MÔN CẢN PHÁ!', miss: 'SÚT TRƯỢT', away: '' }
 
-function PowerBar({ power, tip }: { power: number; tip: string }) {
+function PowerBar({ power, tip, bonus }: { power: number; tip: string; bonus: boolean }) {
   return (
     <div aria-hidden="true" className="w-full text-xs tabular-nums">
       <div className="flex justify-between"><span>Lực {power}%</span><span>{tip}</span></div>
       <div className="relative mt-2 h-3 rounded-b-md bg-night outline outline-cream/60">
         <div className={`h-full rounded-bl-md ${power > 85 ? 'bg-coral' : 'bg-warm-yellow'}`} style={{ width: power + '%' }} />
-        <div className="absolute -top-1.5 left-[60%] h-[5px] w-[20%] rounded-t-xs bg-fresh-green" />
+        <div className={`absolute -top-1.5 h-[5px] rounded-t-xs bg-fresh-green ${bonus ? 'left-[75%] w-[7%]' : 'left-[60%] w-[20%]'}`} />
       </div>
     </div>
   )
@@ -25,9 +26,10 @@ export function TouchControls() {
   if (!challenge || phase.kind === 'fullTime') return null
   const result = phase.kind === 'result' ? phase.result : null
   const ready = phase.kind === 'playing' && struck === null && !paused
-  const target = targets[challenge.attempt]
+  const target = targetFor(challenge.attempt)
+  const bonus = inBonus(challenge)
   const soft = struck !== null && struck < 45 && 'Nhẹ quá, giữ lâu hơn'
-  const tip = result === 'goal' ? !challenge.hit && 'Đúng góc vòng vàng được +2' :
+  const tip = result === 'goal' ? challenge.hit ? bonus && challenge.attempt === targets.length && BONUS : 'Đúng góc vòng vàng được +2' :
     result === 'miss' && struck !== null && struck >= 85 ? 'Mạnh quá, thả sớm hơn' : soft
   const shoot = {
     onPointerDown: (event: PointerEvent<HTMLButtonElement>) => {
@@ -47,8 +49,9 @@ export function TouchControls() {
             {result === 'goal' && challenge.hit ? 'TRÚNG ĐÍCH +2' : RESULTS[result]}
           </span>
           {tip && <span className="block text-xs">{tip}</span>}
-        </p> : power > 0 || struck !== null ? <PowerBar power={struck ?? power} tip={struck === null ? 'Thả ở vạch xanh' : ''} /> : <p>
-          {challenge.attempt === targets.length - 1 && 'Cú cuối! '}
+        </p> : power > 0 || struck !== null ? <PowerBar bonus={bonus} power={struck ?? power} tip={struck === null ? 'Thả ở vạch xanh' : ''} /> : <p>
+          {/* A perfect fifth shot is not the last. */}
+          {challenge.attempt === targets.length - 1 && challenge.points < challenge.attempt * 2 && 'Cú cuối! '}
           {aim === target ? <>Giữ <b className="text-warm-yellow">SÚT</b>, tới vạch xanh thì thả</> :
             <>Chọn <b className="text-warm-yellow">{target < 0 ? 'Trái' : 'Phải'}</b>, góc có vòng vàng</>}
         </p>}

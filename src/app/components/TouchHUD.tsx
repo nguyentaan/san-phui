@@ -1,7 +1,10 @@
 import { useStore } from 'zustand'
 import { sound, toggleMuted } from '../../game/audio/Sound'
 import { inputManager } from '../../game/controls/InputManager'
-import { match, setDifficulty, targets } from '../../game/systems/Match'
+import { match, setDifficulty } from '../../game/systems/Match'
+import { ChallengeEnd } from './ChallengeEnd'
+import { readRival } from './challengeLink'
+import { rivalLabel, shotLabel } from './challengeText'
 import { LEVELS } from './modes'
 import { FOCUS } from './touch'
 import { TouchControls } from './TouchControls'
@@ -9,23 +12,8 @@ import { TouchControls } from './TouchControls'
 const ICON_BUTTON = `pointer-events-auto grid size-12 place-items-center rounded-xl bg-night/90 ${FOCUS}`
 const MAIN_BUTTON = `h-14 w-full rounded-xl bg-warm-yellow text-base font-bold text-charcoal ${FOCUS}`
 
-function EndCard() {
-  const { challenge, goals } = useStore(match)
-  if (!challenge) return null
-  const { points, best, record } = challenge
-  return (
-    <div className="absolute left-1/2 top-1/2 w-[300px] -translate-1/2 rounded-2xl bg-charcoal p-6 text-center text-sm font-semibold">
-      <p className="font-extrabold text-warm-yellow">{record ? 'KỶ LỤC MỚI!' : '5 CÚ SÚT'}</p>
-      <p className="mt-1 text-4xl font-extrabold">{points} / 10 điểm</p>
-      <p className="mt-2">Vào lưới {goals}/5 cú{!record && ` · Kỷ lục ${best}`}</p>
-      <p>{points === 10 ? 'Quá đỉnh!' : points >= 6 ? 'Chân sút cứng đấy!' : points ? 'Cũng được đấy, làm ván nữa nhé!' : 'Đen quá, làm lại ván nữa nhé!'}</p>
-      <button type="button" autoFocus onClick={() => inputManager.press('KeyR')} className={`pointer-events-auto mt-4 ${MAIN_BUTTON}`}>Thử lại</button>
-    </div>
-  )
-}
-
 function TouchPauseMenu() {
-  const difficulty = useStore(match, state => state.difficulty)
+  const { difficulty, challenge } = useStore(match)
   return (
     <div role="dialog" aria-modal="true" aria-labelledby="pause-title"
       className="absolute inset-0 z-10 flex overflow-y-auto bg-charcoal/60 p-4 text-cream">
@@ -37,7 +25,9 @@ function TouchPauseMenu() {
           <li>Chọn góc có vòng vàng.</li>
           <li>Giữ SÚT, lực tới vạch xanh thì thả.</li>
           <li>Vào lưới 1 điểm, trúng góc 2 điểm.</li>
+          <li>Đủ 10 điểm thì sút tiếp tới khi trượt góc.</li>
         </ul>
+        {!challenge && <>
         <h3 className="mt-4 font-bold">Độ khó</h3>
         <div role="group" aria-label="Độ khó" className="mt-1 grid grid-cols-3 gap-1 rounded-xl bg-night/90 p-1">
           {LEVELS.map(([level, label]) => (
@@ -45,6 +35,7 @@ function TouchPauseMenu() {
               className={`h-12 rounded-lg text-base font-bold ${FOCUS} ${difficulty === level ? 'bg-warm-yellow text-charcoal' : ''}`}>{label}</button>
           ))}
         </div>
+        </>}
         <p className="mt-4">Đá trận: mở trên máy tính</p>
       </div>
     </div>
@@ -56,18 +47,19 @@ export function TouchHUD() {
   const { phase, paused, challenge } = useStore(match)
   const { muted } = useStore(sound)
   if (!challenge) return null
-  const { attempt, points, best } = challenge
+  const { points, best } = challenge
+  const rival = readRival(location.search)
   const fullTime = phase.kind === 'fullTime'
-  const shot = Math.min(targets.length, attempt + Number(phase.kind === 'playing'))
+  const playing = phase.kind === 'playing'
   return (
     <>
       <div onContextMenu={event => event.preventDefault()}
         className="pointer-events-none absolute inset-0 touch-none select-none text-cream [-webkit-touch-callout:none]">
         <header className="absolute inset-x-4 top-4 flex justify-between">
-          {!fullTime && <div role="group" aria-label={`Cú ${shot} trên 5, ${points} điểm${best ? `, kỷ lục ${best}` : ''}`}
+          {!fullTime && <div role="group" aria-label={`${shotLabel(challenge, playing, ' trên ')}, ${points} điểm${best ? `, kỷ lục ${best}` : ''}${rival === null ? '' : `, ${rivalLabel(rival).toLowerCase()}`}`}
             className="flex h-12 flex-col justify-center rounded-xl bg-night/90 px-3">
-            <span className="text-sm font-bold text-warm-yellow">Cú {shot}/5 · {points} điểm</span>
-            {best > 0 && <span className="text-xs font-semibold">Kỷ lục {best}</span>}
+            <span className="text-sm font-bold text-warm-yellow">{shotLabel(challenge, playing)} · {points} điểm</span>
+            {(rival !== null || best > 0) && <span className="text-xs font-semibold">{rival === null ? `Kỷ lục ${best}` : rivalLabel(rival)}</span>}
           </div>}
           <div className="ml-auto flex gap-2">
             <button type="button" aria-label={muted ? 'Bật âm thanh' : 'Tắt âm thanh'} onClick={toggleMuted} className={ICON_BUTTON}>
@@ -86,7 +78,7 @@ export function TouchHUD() {
             </button>}
           </div>
         </header>
-        {fullTime ? <EndCard /> : <TouchControls />}
+        {fullTime ? <ChallengeEnd /> : <TouchControls />}
       </div>
       {paused && <TouchPauseMenu />}
     </>

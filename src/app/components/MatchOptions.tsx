@@ -24,7 +24,7 @@ export function MatchOptions() {
           5 cú sút
         </button>
       </nav>
-      <div role="group" aria-label="Độ khó" className="flex flex-wrap gap-1 rounded-xl bg-night/90 p-1 shadow-lg">
+      {!challenge && <div role="group" aria-label="Độ khó" className="flex flex-wrap gap-1 rounded-xl bg-night/90 p-1 shadow-lg">
         {LEVELS.map(([level, label]) => (
           <button key={level} type="button" aria-pressed={difficulty === level}
             className={`cursor-pointer rounded-lg px-2.5 py-1.5 text-xs font-bold transition-colors ${difficulty === level ? 'bg-warm-yellow text-charcoal' : 'text-cream hover:bg-white/15'}`}
@@ -33,7 +33,7 @@ export function MatchOptions() {
               setDifficulty(level)
             }}>{label}</button>
         ))}
-      </div>
+      </div>}
     </div>
   )
 }

@@ -79,7 +79,7 @@ stateDiagram-v2
   playing --> result: goal, or save in shooting practice
   result --> restart: after 1.65 s (kickoff)
   result --> playing: after 1.65 s (shooting practice)
-  result --> fullTime: last shot of the challenge
+  result --> fullTime: last shot of the challenge, or first bonus shot off target
   playing --> fullTime: clock reaches 0
   fullTime --> restart: rematch
 ```
@@ -157,6 +157,12 @@ type Phase =
 - **Binds:** challenge camera, matches on phones
 - **Prevents:** separate phone and desktop cameras.
 - **Rule:** `CAMERA_CONFIG` states how many metres must fit each side of the target. `fitZoom` turns that into the largest allowed zoom. `SidelineCamera` applies it after smoothing. It only ever widens the view.
+
+### AD-10: One place says how strong the opponent is
+
+- **Binds:** difficulty levels, challenge bonus shots, cup
+- **Prevents:** components choosing a level or changing the player's own choice.
+- **Rule:** `Match.ts` exports `keeperSkill`, the skill of the blue keeper. `Goalkeeper` only reads it. The challenge ignores the difficulty, so that shared scores can be compared. The `difficulty` in the store changes only through `setDifficulty`.
 
 ## Conventions
 

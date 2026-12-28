@@ -44,7 +44,9 @@ export function ChibiPlayer({ spawn, pitch, squad }: { squad?: Squad; spawn: Vec
     const fullTime = phase.kind === 'fullTime'
     const reset = (inputManager.consume('KeyR') && (!challenge || fullTime)) || initial.current
     initial.current = false
-    const input = inputManager.readCharge()
+    const charge = inputManager.readCharge()
+    // Curl and low shots beat the keeper at almost any power, and a touch screen has neither.
+    const input = challenge ? { ...charge, style: 'normal' as const } : charge
     const { key, style } = input
     const through = inputManager.consume('KeyW')
     const alternate = inputManager.consume('KeyA')

@@ -1184,3 +1184,125 @@ assert.equal(percentile([30,10],0.5),10)
 assert.equal(percentile([33],0.95),33)
 assert.deepEqual(frames,[50,16,17,100,16],'Measuring must not reorder the frames')
 console.log('Touch input, record, framing and frame time checks passed')
+
+// A perfect five goes on until the first shot that misses the marked corner.
+{
+  const {keeperSkill,targetFor,setDifficulty}=await import('./src/game/systems/Match.ts')
+  const {CHALLENGE_CONFIG:bonus,DIFFICULTY_CONFIG:levels}=await import('./src/game/core/GameConfig.ts')
+  const {inBonus,shotLabel,endText}=await import('./src/app/components/challengeText.ts')
+  const {challengeUrl,readRival,shareText}=await import('./src/app/components/challengeLink.ts')
+  const saved=Object.getOwnPropertyDescriptor(globalThis,'localStorage')
+  const items=new Map(), key='san-phui-five-shots'
+  Object.defineProperty(globalThis,'localStorage',{configurable:true,value:{getItem:key=>items.get(key)??null,setItem:(key,value)=>items.set(key,value)}})
+  const state=()=>match.getState().challenge
+  const shoot=(result,side=1)=>{ score(result,targetFor(state().attempt)*side*1.4); const now=phase(); resetPlay(); return now }
+  const perfect=count=>{ startChallenge(); for(let i=0;i<count;i++) shoot('goal') }
+  for (const [end,side,points] of [['miss',1,14],['save',1,14],['goal',-1,15]]) {
+    items.clear()
+    perfect(4)
+    assert.equal(shotLabel(state(),true),'Cú 5/5')
+    assert.ok(!inBonus(state()))
+    shoot('goal')
+    assert.equal(phase(),'playing','A perfect five continues')
+    assert.ok(inBonus(state()))
+    assert.equal(shotLabel(state(),true),'Cú thêm 1')
+    assert.equal(shotLabel(state(),false),'Cú 5/5')
+    shoot('goal'); shoot('goal')
+    assert.equal(items.get(key),'14','Leaving halfway keeps the record')
+    assert.equal(phase(),'playing')
+    shoot(end,side)
+    assert.equal(phase(),'fullTime','The first bonus shot off target ends the run')
+    assert.equal(state().points,points)
+    assert.ok(state().record)
+    assert.ok(!inBonus(state()))
+    startChallenge()
+    assert.equal(state().best,points,'A best score above 10 survives a reload')
+  }
+  // Four perfect shots and a wide one stop at five, as before.
+  perfect(4)
+  shoot('goal',-1)
+  assert.equal(phase(),'fullTime')
+  assert.equal(state().points,9)
+  for (const [value,best] of [['1e999',0],['-3',0],['7.5',0],['abc',0],['',0],['1000',0],['999',999],['10',10]]) {
+    items.set(key,value)
+    startChallenge()
+    assert.equal(state().best,best,`Saved best ${value}`)
+  }
+  assert.deepEqual([0,1,2,3,4,5,6,9,10].map(targetFor),[-1,1,1,-1,1,-1,1,1,-1])
+
+  for (const level of ['easy','normal','hard']) {
+    setMode(5)
+    setDifficulty(level)
+    assert.equal(keeperSkill(),levels[level].keeper)
+    startChallenge()
+    let last=0
+    for(let i=0;i<20;i++) {
+      const skill=keeperSkill()
+      if(i<=5) assert.equal(skill,levels.normal.keeper,'The same keeper at every level')
+      else assert.ok(skill>last || skill===bonus.keeperMax)
+      last=skill
+      shoot('goal')
+    }
+    assert.equal(last,bonus.keeperMax)
+    assert.equal(match.getState().difficulty,level)
+  }
+  setMode(5)
+  setDifficulty('normal')
+
+  const site='https://san-phui.vercel.app/'
+  assert.equal(challengeUrl(site,14),site+'?keo=14')
+  assert.equal(shareText(14),'Tôi được 14 điểm ở Sân Phủi. Thua thì bao trà đá nhé!')
+  for (const points of [0,9,14,999]) assert.equal(readRival(new URL(challengeUrl(site,points)).search),points)
+  assert.equal(readRival('?fbclid=abc&keo=14'),14)
+  for (const search of ['','?keo=','?keo=abc','?keo=-3','?keo=1.5','?keo=1e2','?keo=1000','?keo=+5','?keo=%205','?KEO=5']) assert.equal(readRival(search),null,search)
+  const end=(points,rival,record=false)=>endText({attempt:5,points,best:9,hit:false,record},4,rival)
+  assert.equal(end(8,null).title,'5 CÚ SÚT')
+  assert.equal(end(8,null,true).title,'KỶ LỤC MỚI!')
+  assert.equal(end(8,null).score,'8 / 10 điểm')
+  assert.equal(end(15,null).score,'15 điểm')
+  assert.equal(end(8,7).title,'THẮNG KÈO!')
+  assert.equal(end(8,8).title,'HÒA KÈO!')
+  assert.equal(end(0,0).title,'HÒA KÈO!','A rival score of 0 is still a rival')
+  assert.equal(end(8,9).title,'THUA KÈO! Bao trà đá nhé.')
+  if(saved) Object.defineProperty(globalThis,'localStorage',saved)
+  else delete globalThis.localStorage
+
+  // The strongest keeper lets the best power through on both sides, and stops a power that beat the first one.
+  const shot=(power,aim,skill)=>{
+    const rig=createKeeper(), motion=new KeeperMotion(), world=new R.World({x:0,y:-9.81,z:0})
+    world.createCollider(R.ColliderDesc.cuboid(20,0.1,12).setTranslation(0,-0.1,0))
+    const still=()=>world.createRigidBody(R.RigidBodyDesc.kinematicPositionBased().setTranslation(line-1,0.77,0))
+    const body=still(), hands=rig.sides.map(still)
+    world.createCollider(R.ColliderDesc.capsule(0.49,0.275),body)
+    for (const hand of hands) world.createCollider(R.ColliderDesc.ball(0.125).setRestitution(0.48),hand)
+    const ball=world.createRigidBody(R.RigidBodyDesc.dynamic().setTranslation(line-9.75,b.radius,0).setLinearDamping(b.linearDamping).setAngularDamping(b.angularDamping).setCcdEnabled(true))
+    world.createCollider(R.ColliderDesc.ball(b.radius).setMass(b.mass).setFriction(b.friction).setRestitution(b.restitution),ball)
+    let goal=false
+    for(let i=0;i<150 && !goal;i++) {
+      if(i===20) {
+        aimAtGoal(ball.translation(),line,p.goalWidth,aim)
+        Object.assign(g,{shotPower:power,shotStyle:'normal'})
+        shootBall(ball)
+      }
+      const before=ball.translation()
+      g.ballPosition.copy(before)
+      g.ballVelocity.copy(ball.linvel())
+      motion.update(g,line-1,p.goalWidth,world.timestep,false,skill)
+      rig.pose(motion,line-1)
+      body.setNextKinematicTranslation(rig.center)
+      body.setNextKinematicRotation(rig.root.quaternion)
+      hands.forEach((hand,i)=>hand.setNextKinematicTranslation(rig.sides[i].hand))
+      world.step()
+      goal=crossesGoal(before,ball.translation(),p,b.radius) && ball.translation().z*aim>=0.9
+    }
+    world.free()
+    rig.dispose()
+    return goal
+  }
+  for (const aim of [-1,1]) {
+    for (const power of [0.78,0.8]) assert.ok(shot(power,aim,bonus.keeperMax),`${power} must beat the best keeper`)
+    assert.ok(shot(0.6,aim,levels.normal.keeper))
+    assert.ok(!shot(0.6,aim,bonus.keeperMax),'The run must get harder')
+  }
+}
+console.log('Bonus run, keeper skill and challenge link checks passed')
