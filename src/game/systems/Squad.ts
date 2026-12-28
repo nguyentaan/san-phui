@@ -22,6 +22,8 @@ export function clearance(from: Vec2, to: Vec2, rivals: Vec2[]) {
 
 /** Bot decisions while the ball is in play: position, chase, pass and shoot. */
 export class Squad extends SquadRestarts {
+  private wedge = { x: 0, z: 0, time: 0 }
+
   passTarget(ball: Vec2, facing: number) {
     let best = -Infinity
     let target: Outfielder | undefined
@@ -42,6 +44,16 @@ export class Squad extends SquadRestarts {
     if (this.throwing && this.untouched && !inArea(ball,this.untouched.team,bounds)) this.throwing=false
     this.active ||= game.playerVelocity.lengthSq() > 0.01 || game.strikeKind !== null
     if (!this.active) return
+    // A ball resting on players is too high for anyone to play, so bounce it clear towards midfield.
+    // It can vibrate, so judge by distance and not by speed.
+    if (ball.y < 0.45 || distance(ball,this.wedge) > 0.3) this.wedge = { x:ball.x, z:ball.z, time:0 }
+    else this.wedge.time += dt
+    if (this.wedge.time > 0.5) {
+      this.wedge.time = 0
+      // Squeezed between bodies, it ignores a push until it is above their heads.
+      body.setTranslation({ x:ball.x, y:1.55, z:ball.z },true)
+      body.setLinvel({ x:-Math.sign(ball.x || 1)*4, y:1.5, z:-Math.sign(ball.z || 1)*2 },true)
+    }
     game.defenderGap = Infinity
     for (const p of this.players) {
       if (p.side < 0) game.defenderGap = Math.min(game.defenderGap, distance(p,ball))
@@ -55,6 +67,8 @@ export class Squad extends SquadRestarts {
     for (const p of this.players) {
       p.cooldown -= dt
       if (p.cooldown > 0) continue
+      // The taker leaves the ball to a teammate. A second touch is a foul.
+      if (this.untouched && !this.alone && p.side*p.number === this.kicker) continue
       if (p.side > 0 && (!red || distance(p,ball) < distance(red,ball))) red = p
       if (p.side < 0 && (!blue || distance(p,ball) < distance(blue,ball))) blue = p
     }

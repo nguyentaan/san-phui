@@ -72,7 +72,7 @@ export function Football({ pitch, squad, spawn, radius = BALL_CONFIG.radius }: {
     const { phase } = match.getState()
     if (squad && phase.kind === 'restart') {
       const r = phase.restart
-      tick(dt)
+      tick(Math.min(dt, 0.05))
       if (restartTimedOut()) {
         pending.current = timeoutRestart(r,bounds)
         return
@@ -105,7 +105,8 @@ export function Football({ pitch, squad, spawn, radius = BALL_CONFIG.radius }: {
   <RigidBody ref={body} colliders={false} position={[spawn[0], radius + 0.03, spawn[1]]}
     onCollisionEnter={({ other }) => {
       const name = other.rigidBodyObject?.name
-      if (squad && match.getState().phase.kind === 'playing' && !gameRuntime.resetBall) {
+      // While a restart is leaving, the ball can brush its own taker.
+      if (squad && !squad.holdingStep && match.getState().phase.kind === 'playing' && !gameRuntime.resetBall) {
         const id = name === 'home-keeper' ? 1 : name === 'goalkeeper' ? -1 :
           name === 'human-player' ? match.getState().number : Number(name)
         if (id) squad.recordTouch(id,gameRuntime.ballPosition,bounds)

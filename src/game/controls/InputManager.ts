@@ -22,6 +22,8 @@ class InputManager {
 
   attach(): () => void {
     const onKeyDown = (event: KeyboardEvent) => {
+      // Let Space press a focused button instead of shooting.
+      if (event.code === 'Space' && event.target instanceof HTMLButtonElement) return
       if (event.code in MOVE_KEYS || ['Digit1', 'Digit2', 'Digit3', 'KeyZ', 'ShiftLeft', 'ShiftRight', 'Space', 'KeyE', 'KeyQ', 'KeyX', 'KeyF', 'KeyC', 'KeyR', 'KeyP', 'Escape'].includes(event.code)) {
         if (event.code === 'Space') event.preventDefault()
         if (!event.repeat && !this.pressed.has(event.code)) this.queued.add(event.code)

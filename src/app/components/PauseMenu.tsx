@@ -16,7 +16,7 @@ const RULES = [
   'Trận đấu kéo dài 3 phút. Đồng hồ dừng khi bóng ngoài cuộc.',
   'Xoạc trúng bóng thì cướp được bóng. Xoạc hụt thì nằm sân.',
   'Đá biên và phạt góc phải thực hiện trong 4 giây.',
-  'Từ 2v2, người đá phạt không được chạm bóng hai lần liên tiếp.',
+  'Từ 3v3, người đá phạt không được chạm bóng hai lần liên tiếp.',
 ]
 
 export function PauseMenu() {

@@ -25,6 +25,8 @@ export class SquadRestarts {
       }
     }
   }
+  /** 1v1 and 2v2 have one outfield player per side, so a restart taker has nobody to pass to. */
+  get alone() { return this.players.length === 1 }
   active = false
   lastTeam = 1
   handoff: (Vec2 & { facing: number }) | null = null
@@ -46,8 +48,7 @@ export class SquadRestarts {
   recordTouch(id:number, ball:Vec2, bounds:FieldBounds) {
     if (this.untouched && !this.violation) {
       if (this.throwing && inArea(ball,this.untouched.team,bounds)) this.violation=this.untouched
-      // Alone in 1v1, the taker has nobody to pass to and may play the ball again.
-      else if (id===this.kicker && this.hasKeepers) this.violation=indirect(ball,-Math.sign(id),bounds)
+      else if (id===this.kicker && !this.alone) this.violation=indirect(ball,-Math.sign(id),bounds)
       this.untouched=null
     }
     this.lastTeam=Math.sign(id)
@@ -72,7 +73,11 @@ export class SquadRestarts {
     const mates = this.players.filter(p => p.side > 0)
     if (!mates.length) return
     const next = mates.reduce((a,b) => distance(b,ball) < distance(a,ball) ? b : a)
+    const { locked, receiver } = this
     this.swap(next,{x:next.x,z:next.z},next.facing)
+    // Switching must not interrupt what blue is doing.
+    this.locked = locked
+    if (receiver?.side === -1) this.receiver = receiver
   }
 
   startRestart(r: Restart) {
@@ -155,7 +160,7 @@ export class SquadRestarts {
       if (target) return Math.atan2(target.x-r.x,target.z-r.z)
     }
     // With no teammate behind, open forwards and away from the human.
-    if (r.kind === 'kickoff') return restartAngle(r,this.hasKeepers ? {x:0,z:0} : {x:-1,z:-Math.sign(game.playerPosition.z)})
+    if (r.kind === 'kickoff') return restartAngle(r,!this.alone ? {x:0,z:0} : {x:-1,z:-Math.sign(game.playerPosition.z)})
     return restartAngle(r,{x:-0.8,z:-Math.sign(r.z)})
   }
 
@@ -173,13 +178,14 @@ export class SquadRestarts {
       }
     }
     // With no teammate, a restart is a tap the taker can run on to.
-    const speed = shoot ? 15 : this.hasKeepers ? 10 : 5
+    const thrown = this.hasKeepers && keeperRestart(r)
+    const speed = shoot ? 15 : this.alone && !thrown ? 5 : 10
     // Keepers throw over nearby players, because a throw touched inside the area is retaken.
-    const lift = shoot ? 1.8 : this.hasKeepers && keeperRestart(r) ? 4 : 0.2
+    const lift = shoot ? 1.8 : thrown ? 4 : 0.2
     strikeBall(body,shoot?'kick':'pass',{ x:Math.sin(angle)*speed,y:lift,z:Math.cos(angle)*speed })
     body.setAngvel({x:0,y:0,z:0},true)
     if (this.taker) {
-      this.taker.cooldown = this.hasKeepers ? 0.65 : 0.3
+      this.taker.cooldown = this.alone ? 0.3 : 0.65
       this.taker.animation.current='pass'
     }
     this.active = true
