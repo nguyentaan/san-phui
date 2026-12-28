@@ -1,11 +1,12 @@
 import { strikeBall } from './BallControlSystem'
 import type { Outfielder } from './Outfielder'
-import { inArea } from './Restarts'
+import { inArea, restartAngle, type Restart } from './Restarts'
 import { SquadRestarts } from './SquadRestarts'
 import type { RapierRigidBody } from '@react-three/rapier'
 import { level } from './Match'
 import { DIFFICULTY_CONFIG, SMALL_GOAL_AIM } from '../core/GameConfig'
 import { gameRuntime as game } from '../core/GameRuntime'
+import { BALL_CONFIG } from '../core/AssetConfig'
 import type { FieldBounds } from '../core/FieldBounds'
 import type { Vec2 } from '../../shared/types/game'
 import { clamp, distance } from '../../shared/utils/math'
@@ -45,6 +46,16 @@ export class Squad extends SquadRestarts {
     // Lead the runner towards the far goal and leave room to collect the ball.
     const lead = through ? Math.max(0, Math.min(3.4, 12.4 - target.x)) : 0
     return Math.atan2(target.x + lead - ball.x, target.z - ball.z)
+  }
+
+  /** Choose the teammate for a red kick-in or corner, and return the direction of the ball. */
+  aimRestart(r: Restart, direction: Vec2, through: boolean, kicking: boolean) {
+    const facing = restartAngle(r, direction)
+    const setPiece = r.team === 1 && (r.kind === 'line' || r.kind === 'corner')
+    const mate = this.restartMate = setPiece ? this.findPass(r, facing) : undefined
+    // D follows the arrows. A pass goes to the ring.
+    if (!mate || (kicking && (direction.x || direction.z))) return facing
+    return Math.atan2(mate.x - r.x + (through ? 2.6 : 0), mate.z - r.z)
   }
 
   update(body: RapierRigidBody, bounds: FieldBounds, dt: number) {
@@ -112,6 +123,12 @@ export class Squad extends SquadRestarts {
         const lead = p.side < 0 ? Math.min(skill.anticipate, distance(p,ball) / blueChase) : Math.min(0.22, distance(p,ball) / 26)
         x = ball.x + v.x * lead - p.side * 0.43
         z = ball.z + v.z * lead
+      }
+      // Under a high pass, a red receiver runs to where it comes down, not to where it is.
+      if (p === this.receiver && p.side === 1 && ball.y > 0.55) {
+        const fall = (v.y + Math.sqrt(Math.max(0, v.y**2 + 19.62*(ball.y-BALL_CONFIG.radius)))) / 9.81
+        x = ball.x + v.x*fall
+        z = ball.z + v.z*fall
       }
       if (attacking && !chase && p.side === 1 && game.controllingBall && p.lane !== 0) {
         // Overlap the ball carrier and offer a clear passing option on either wing.

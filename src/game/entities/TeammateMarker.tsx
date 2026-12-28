@@ -13,7 +13,7 @@ export function TeammateMarker({ squad }: { squad: Squad }) {
     const { controllingBall, ballPosition, playerFacing } = gameRuntime
     const phase = match.getState().phase
     const mate = phase.kind === 'restart' && phase.restart.team === 1 && (phase.restart.kind === 'line' || phase.restart.kind === 'corner')
-      ? squad.findPass(ballPosition, playerFacing)
+      ? squad.restartMate
       : phase.kind === 'playing'
       ? controllingBall ? squad.findPass(ballPosition, playerFacing) : squad.nearestMate(ballPosition)
       : undefined
