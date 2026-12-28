@@ -7,11 +7,17 @@ import { Goalkeeper } from '../entities/Goalkeeper'
 import { Football } from '../entities/Football'
 import { CuboidCollider, Physics, RigidBody } from '@react-three/rapier'
 import { SidelineCamera } from '../camera/SidelineCamera'
+import { useGameLoop } from '../core/GameLoop'
 import { getFieldBounds } from '../core/FieldBounds'
 import { ChibiPlayer } from '../entities/ChibiPlayer'
 import type { MapConfig } from '../../shared/types/game'
 import { Environment } from './Environment'
 import { Pitch } from './Pitch'
+
+function GameLoop() {
+  useGameLoop()
+  return null
+}
 
 /** Active match scene: only the selected map's content is mounted. */
 export function GameScene({ config }: { config: MapConfig }) {
@@ -25,6 +31,7 @@ export function GameScene({ config }: { config: MapConfig }) {
   return (
     <Physics gravity={[0, -9.81, 0]}>
       <SidelineCamera />
+      <GameLoop />
       <Environment config={config} />
       <Pitch config={config.pitch} />
       <group key={size}>

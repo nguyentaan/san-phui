@@ -22,7 +22,7 @@ export const gameRuntime = {
   defenderGap: Infinity,
   keeperPosition: new THREE.Vector3(100, 0, 0),
   strikeId: 0,
-  strikeKind: null as 'kick' | 'pass' | null,
+  strikeKind: null as 'kick' | 'pass' | 'tackle' | null,
   strikeOrigin: new THREE.Vector3(),
   ballPosition: new THREE.Vector3(),
   ballVelocity: new THREE.Vector3(),

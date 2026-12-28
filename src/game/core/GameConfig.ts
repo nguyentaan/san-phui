@@ -11,6 +11,21 @@ export const PLAYER_CONFIG = {
   rotationLerp: 14,
 } as const
 
+/** Times are seconds from the key press. A miss costs the whole tackle animation. */
+export const TACKLE_CONFIG = {
+  slideSpeed: 10,
+  slideTime: 0.5,
+  winUntil: 0.35,
+  followThrough: 0.3,
+  reach: 1.1,
+  /** Cosine of the widest angle between the slide and the ball. */
+  cone: 0.35,
+  ballSpeed: 6,
+  /** Opponents this close to the ball cannot win it back for `stun` seconds. */
+  stunRadius: 1.6,
+  stun: 0.8,
+} as const
+
 export const CAMERA_CONFIG = {
   // Translate parallel to the pitch to preserve screen-relative WASD.
   mode: 'ball-sideline',

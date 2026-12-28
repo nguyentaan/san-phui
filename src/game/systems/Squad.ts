@@ -1,9 +1,11 @@
+import { strikeBall } from './BallControlSystem'
 import { beginRestart, match, resumePlay, setControlled } from './Match'
 import type { Restart } from './Restarts'
 import { inArea, indirect, keeperRestart, restartAngle } from './Restarts'
 import type { RapierRigidBody } from '@react-three/rapier'
 import { MathUtils } from 'three'
 import { gameRuntime as game } from '../core/GameRuntime'
+import { TACKLE_CONFIG } from '../core/GameConfig'
 import type { FieldBounds } from '../core/FieldBounds'
 import type { Vec2 } from '../../shared/types/game'
 import type { PlayerAnimationState } from '../entities/player/PlayerModel'
@@ -179,19 +181,24 @@ export class Squad {
       }
     }
     const speed = shoot ? 15 : 10
-    body.setLinvel({ x:Math.sin(angle)*speed,y:shoot?1.8:0.2,z:Math.cos(angle)*speed },true)
+    strikeBall(body,shoot?'kick':'pass',{ x:Math.sin(angle)*speed,y:shoot?1.8:0.2,z:Math.cos(angle)*speed })
     body.setAngvel({x:0,y:0,z:0},true)
     if (this.taker) {
       this.taker.cooldown = 0.65
       this.taker.animation.current='pass'
     }
     this.active = true
-    game.strikeKind=shoot?'kick':'pass'
-    game.strikeId++
-    game.strikeOrigin.copy(body.translation())
     game.ballVelocity.copy(body.linvel())
     game.ballActionConsumed=true
     resumePlay()
+  }
+
+  /** The human won the ball in a tackle. */
+  dispossess(ball: Vec2) {
+    this.receiver = undefined
+    for (const p of this.players) {
+      if (p.side < 0 && distance(p,ball) < TACKLE_CONFIG.stunRadius) p.cooldown = TACKLE_CONFIG.stun
+    }
   }
 
   /** Stop bots running on the spot once updates end. */
@@ -321,12 +328,9 @@ export class Squad {
       const carry = !shoot && !this.receiver
       const angle = Math.atan2(target.x-ball.x,target.z-ball.z)
       const speed = shoot ? 17 : carry ? 4.4 : 10
-      body.setLinvel({ x: Math.sin(angle)*speed, y: shoot ? 3.1 : 0.15, z: Math.cos(angle)*speed },true)
-      if (!carry) {
-        game.strikeId++
-        game.strikeOrigin.copy(ball)
-        game.strikeKind = shoot ? 'kick' : 'pass'
-      }
+      const velocity = { x: Math.sin(angle)*speed, y: shoot ? 3.1 : 0.15, z: Math.cos(angle)*speed }
+      if (carry) body.setLinvel(velocity,true)
+      else strikeBall(body, shoot ? 'kick' : 'pass', velocity)
       game.controllingBall = false
       this.lastTeam = p.side
       this.receiveTime = 1.4
