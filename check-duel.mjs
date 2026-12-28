@@ -1354,3 +1354,112 @@ console.log('Bonus run, keeper skill and challenge link checks passed')
   setMode(0)
 }
 console.log('Small goal checks passed')
+
+// Neighbourhood cup: rounds, saved progress and the golden goal.
+{
+  const {startCup,level,keeperSkill,setDifficulty}=await import('./src/game/systems/Match.ts')
+  const {CUP}=await import('./src/game/core/CupConfig.ts')
+  const {DIFFICULTY_CONFIG:levels}=await import('./src/game/core/GameConfig.ts')
+  const saved=Object.getOwnPropertyDescriptor(globalThis,'localStorage')
+  const items=new Map(), key='san-phui-cup'
+  Object.defineProperty(globalThis,'localStorage',{configurable:true,value:{getItem:key=>items.get(key)??null,setItem:(key,value)=>items.set(key,value)}})
+  let whistles=0
+  const off=onGameEvent(event=>{ whistles+=event.kind==='fullTime' })
+  const round=()=>match.getState().cup.round
+  const goal=result=>{ resumePlay(); score(result); tick(1.7); resetPlay() }
+  const timeUp=()=>{ resumePlay(); tick(200) }
+
+  setMode(0)
+  setMode(5)
+  setDifficulty('hard')
+  assert.deepEqual(CUP.map(c=>c.difficulty),['easy','normal','hard'])
+  startCup()
+  assert.deepEqual([round(),match.getState().size,level(),keeperSkill()],[0,5,'easy',levels.easy.keeper])
+
+  // A loss repeats the round and saves nothing.
+  goal('away'); timeUp()
+  assert.equal(phase(),'fullTime')
+  assert.ok(!items.has(key))
+  resetPlay()
+  assert.deepEqual([round(),match.getState().away],[0,0])
+
+  // R during a cup match neither wins nor loses it.
+  resumePlay(); tick(10)
+  assert.equal(resetPlay().team,-1)
+  assert.deepEqual([round(),match.getState().clock],[0,170])
+
+  // A win is saved at full time, so a reload on the end card keeps it.
+  goal('goal'); timeUp()
+  assert.equal(items.get(key),'1')
+  startCup()
+  assert.deepEqual([round(),match.getState().goals,match.getState().clock,level()],[1,0,180,'normal'])
+
+  // Level at 0:00: play goes on, also from a ball out, with the clock held at 0.
+  resumePlay(); tick(179.5)
+  beginRestart(throwIn)
+  whistles=0
+  resumePlay(); tick(1)
+  assert.equal(phase(),'playing')
+  tick(5)
+  assert.equal(match.getState().clock,0)
+  beginRestart(throwIn); tick(5); resumePlay(); tick(5)
+  assert.equal(phase(),'playing')
+  resetPlay()
+  assert.equal(phase(),'playing','R cannot end a level match')
+  resumePlay(); tick(1)
+  score('goal'); tick(1.7)
+  assert.equal(whistles,0,'The celebration comes first')
+  resetPlay()
+  assert.equal(phase(),'fullTime')
+  assert.deepEqual([whistles,match.getState().goals,match.getState().summary.possession],[1,1,100])
+  assert.equal(items.get(key),'2')
+  tick(5)
+  assert.equal(whistles,1)
+
+  // The final: a golden goal against red loses, and the round stays.
+  resetPlay()
+  assert.deepEqual([round(),level()],[2,'hard'])
+  timeUp(); goal('away')
+  assert.equal(phase(),'fullTime')
+  assert.equal(items.get(key),'2')
+  resetPlay()
+  assert.equal(round(),2)
+  // Winning it saves round 0, and R starts the cup over.
+  goal('goal'); timeUp()
+  assert.equal(items.get(key),'0')
+  assert.equal(round(),2,'The champion card still shows the final')
+  resetPlay()
+  assert.equal(round(),0)
+
+  for (const [value,start] of [['3',0],['999',0],['-1',0],['1.5',0],['abc',0],['',0],['2',2]]) {
+    items.set(key,value)
+    startCup()
+    assert.equal(round(),start,`Saved round ${value}`)
+  }
+
+  // Leaving keeps the player's own difficulty, also for the same size, and ordinary matches still draw.
+  for (const leave of [()=>setMode(5),()=>setMode(0),startChallenge]) {
+    startCup()
+    leave()
+    assert.equal(match.getState().cup,null)
+    assert.equal(level(),'hard')
+  }
+  setMode(5)
+  timeUp()
+  assert.equal(phase(),'fullTime')
+
+  // Blocked storage still lets the cup move on.
+  Object.defineProperty(globalThis,'localStorage',{configurable:true,get(){ throw new Error('blocked') }})
+  startCup()
+  assert.equal(round(),0)
+  goal('goal'); timeUp(); resetPlay()
+  assert.equal(round(),1)
+
+  off()
+  if(saved) Object.defineProperty(globalThis,'localStorage',saved)
+  else delete globalThis.localStorage
+  setMode(0)
+  setMode(5)
+  setDifficulty('normal')
+}
+console.log('Neighbourhood cup checks passed')

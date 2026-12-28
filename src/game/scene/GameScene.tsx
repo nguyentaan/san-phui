@@ -25,6 +25,7 @@ function GameLoop() {
 export function GameScene({ config }: { config: MapConfig }) {
   const size = useStore(match, state => state.size)
   const challenge = useStore(match, state => !!state.challenge)
+  const cup = useStore(match, state => !!state.cup)
   const paused = useStore(match, state => state.paused)
   const squad = useMemo(() => size ? new Squad(size) : undefined, [size])
   const pitch = useMemo(() => pitchFor(config.pitch, size), [config.pitch, size])
@@ -40,7 +41,7 @@ export function GameScene({ config }: { config: MapConfig }) {
       <GameLoop />
       <Environment config={config} />
       <Pitch config={pitch} />
-      <group key={challenge ? 'challenge' : size}>
+      <group key={challenge ? 'challenge' : cup ? 'cup' : size}>
         <ChibiPlayer squad={squad} spawn={spawn} pitch={pitch} />
         <Football squad={squad} pitch={pitch} spawn={[spawn.x + 0.75, spawn.z]} />
         {squad?.players.map(p => <FieldBot key={p.side * p.original} player={p} />)}

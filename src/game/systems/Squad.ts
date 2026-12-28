@@ -3,7 +3,7 @@ import type { Outfielder } from './Outfielder'
 import { inArea } from './Restarts'
 import { SquadRestarts } from './SquadRestarts'
 import type { RapierRigidBody } from '@react-three/rapier'
-import { match } from './Match'
+import { level } from './Match'
 import { DIFFICULTY_CONFIG, SMALL_GOAL_AIM } from '../core/GameConfig'
 import { gameRuntime as game } from '../core/GameRuntime'
 import type { FieldBounds } from '../core/FieldBounds'
@@ -83,7 +83,7 @@ export class Squad extends SquadRestarts {
     if (this.receiver?.side === 1 && (!red || distance(red,ball)>0.91)) red = this.receiver
     if (this.receiver?.side === -1) blue = this.receiver
     const { halfLength: length, halfWidth: width } = bounds
-    const blueSkill = DIFFICULTY_CONFIG[match.getState().difficulty]
+    const blueSkill = DIFFICULTY_CONFIG[level()]
     // Without a keeper or teammates, a lone defender needs more speed to matter.
     const blueChase = blueSkill.chase * (this.hasKeepers ? 1 : 1.15)
     let second: Outfielder | undefined
