@@ -1,4 +1,4 @@
-import { keeperRestart, timeoutRestart, restartAngle, type Restart } from '../systems/Restarts'
+import { keeperRestart, timeoutRestart, type Restart } from '../systems/Restarts'
 import type { Squad } from '../systems/Squad'
 import { getFieldBounds } from '../core/FieldBounds'
 import type { PitchConfig } from '../../shared/types/game'
@@ -80,7 +80,7 @@ export function Football({ pitch, squad, spawn, radius = BALL_CONFIG.radius }: {
       const red = r.team === 1
       const shoot = gameRuntime.action === 'kick'
       if (red ? (shoot || gameRuntime.action === 'pass') : awayRestartReady()) {
-        const angle = red ? gameRuntime.shotAngle : restartAngle(r,r.kind === 'kickoff' ? {x:0,z:0} : {x:-0.8,z:-Math.sign(r.z)})
+        const angle = red ? gameRuntime.shotAngle : squad.awayRestartAngle(r)
         body.current.setEnabled(true)
         body.current.setTranslation(previous.current,true)
         squad.resume(body.current,r,angle,shoot)

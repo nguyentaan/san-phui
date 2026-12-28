@@ -1,5 +1,11 @@
 # SÂN PHỦI · Version history
 
+## v0.11.1 · Keeper throws and 1v1 restarts
+
+- Keepers now throw over nearby players. Before, running at the blue keeper blocked every throw, and the throw was retaken for ever.
+- The blue keeper aims at the teammate with the most space instead of straight down the middle.
+- In 1v1, a restart is a short tap and the taker may play the ball again. Before, every restart gave the ball to the opponent.
+
 ## v0.11.0 · Sound
 
 - Kicks, saves, goals, restarts and full time now have sound. The cheer for a red goal differs from the groan for a blue goal.

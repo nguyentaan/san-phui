@@ -219,7 +219,7 @@ for(const side of [-1,1]){
 }
 console.log('Both goal lines passed')
 
-const {boundaryRestart,timeoutRestart,canScoreDirect}=await import('./src/game/systems/Restarts.ts')
+const {boundaryRestart,timeoutRestart,canScoreDirect,inArea}=await import('./src/game/systems/Restarts.ts')
 const {assistedShot}=await import('./src/game/systems/BallControlSystem.ts')
 for(const side of [-1,1]){
   const from={x:2,z:side*bounds.halfWidth}
@@ -289,10 +289,34 @@ for(const size of [1,2,3,4,5]) for(const result of ['', 'goal', 'away']){
   assert.ok(ball.linvel().x*kickoff.team<0)
   if(size>=3) assert.ok(ball.linvel().z < -3)
   squad.recordTouch(10*kickoff.team,{x:1,z:0},bounds)
-  assert.equal(squad.violation.kind,'indirect')
+  // Alone in 1v1, the taker may play the ball again.
+  assert.equal(squad.violation?.kind,size===1?undefined:'indirect')
   world.free()
 }
 console.log('15 kickoff cases passed')
+
+// Keeper throws clear everyone inside the area, so they are not retaken for ever.
+for(const size of [2,3,4,5]) for(const team of [1,-1]) for(const kind of ['clearance','keeper']){
+  const squad=new Squad(size)
+  const spot={kind,team,x:-team*(bounds.halfLength-1.9),z:0}
+  const world=new R.World({x:0,y:-9.81,z:0})
+  const ball=world.createRigidBody(R.RigidBodyDesc.dynamic().setTranslation(spot.x,0.94,0).setLinearDamping(b.linearDamping))
+  world.createCollider(R.ColliderDesc.ball(b.radius).setMass(b.mass),ball)
+  g.playerPosition.set(-team*6,0,0)
+  squad.startRestart(spot)
+  const angle=team<0?squad.awayRestartAngle(spot):Math.PI/2
+  if(team<0) assert.ok(squad.players.some(p=>p.side<0 && Math.abs(Math.atan2(p.x-spot.x,p.z)-angle)<1e-9),'Throw must aim at a teammate')
+  squad.resume(ball,spot,angle,false)
+  // The closest an opponent may stand is 6.25 m. They can run in once the ball is thrown.
+  for(let i=0;i<120 && inArea(ball.translation(),team,bounds);i++){
+    world.step()
+    const at=ball.translation()
+    if(Math.abs(at.x-spot.x)>1.2) assert.ok(at.y>1.2,'Throw is low enough to block')
+  }
+  assert.ok(!inArea(ball.translation(),team,bounds))
+  world.free()
+}
+console.log('Keeper throw checks passed')
 
 // Every phase transition in docs/architecture.md that exists so far.
 const phase=()=>match.getState().phase.kind
