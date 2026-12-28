@@ -62,7 +62,6 @@ for(const power of [0.05,0.65,1]) for(const aim of [0,-1,1]){
   if (aim === 0 && power < 1) assert.ok(contact)
   world.free()
 }
-rig.dispose()
 
 // Direction is captured on release, even when facing changes before foot contact.
 for(let i=0;i<8;i++){
@@ -1296,7 +1295,6 @@ console.log('Touch input, record, framing and frame time checks passed')
       goal=crossesGoal(before,ball.translation(),p,b.radius) && ball.translation().z*aim>=0.9
     }
     world.free()
-    rig.dispose()
     return goal
   }
   for (const aim of [-1,1]) {
@@ -1463,3 +1461,36 @@ console.log('Small goal checks passed')
   setDifficulty('normal')
 }
 console.log('Neighbourhood cup checks passed')
+
+// One build per key. Each player gets a clone that shares the parts and moves alone.
+{
+  const {buildPlayer}=await import('./src/game/entities/player/PlayerRig.ts')
+  const {createPlayerClips}=await import('./src/game/entities/player/PlayerAnimations.ts')
+  const {AnimationMixer}=await import('three')
+  const create=document.createElement
+  let canvases=0
+  document.createElement=(...args)=>{ canvases++; return create(...args) }
+  const first=buildPlayer('home',8), built=canvases
+  const second=buildPlayer('home',8)
+  assert.ok(built>0)
+  assert.equal(canvases,built)
+  buildPlayer('away',8)
+  assert.equal(canvases,built*2)
+  document.createElement=create
+  const parts=root=>{ const out=[]; root.traverse(o=>{ if(o.isMesh) out.push(o) }); return out }
+  const twins=parts(second)
+  parts(first).forEach((mesh,i)=>{
+    assert.notEqual(mesh,twins[i])
+    assert.equal(mesh.geometry,twins[i].geometry)
+    assert.equal(mesh.material,twins[i].material)
+    assert.ok(twins[i].castShadow)
+  })
+  const thigh=root=>root.getObjectByName('LeftThigh').quaternion
+  const rest=thigh(second).clone()
+  const mixer=new AnimationMixer(first)
+  mixer.clipAction(createPlayerClips().run).play()
+  mixer.update(0.2)
+  assert.ok(thigh(first).angleTo(rest)>0.1)
+  assert.equal(thigh(second).angleTo(rest),0)
+}
+console.log('Player model cache checks passed')

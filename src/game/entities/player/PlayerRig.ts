@@ -11,9 +11,18 @@ const white = material('#F6EEE1'), iris = material('#503321'), pupil = material(
 const kits = { home: { jersey: '#DF2428', trim: '#FFD359' }, away: { jersey: '#1266CD', trim: '#F3F2EA' }, goalkeeper: { jersey: '#F5BE19', trim: '#24272C' } }
 const cloth = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.8 })
 
+const built = new Map<string, THREE.Group>()
+
+/** One build per team, number and colour. Each caller gets a clone that shares its geometry, materials and textures, so never change or dispose those. */
+export function buildPlayer(team: PlayerTeam, number: number, jerseyColor?: string) {
+  const key = `${team} ${number} ${jerseyColor}`
+  let model = built.get(key)
+  if (!model) built.set(key, model = build(team, number, jerseyColor))
+  return model.clone()
+}
 
 /** Rigid-segment Bone rig: mesh pieces follow named joints, no external GLB dependency. */
-export function buildPlayer(team: PlayerTeam, number: number, jerseyColor?: string) {
+function build(team: PlayerTeam, number: number, jerseyColor?: string) {
   const root = new THREE.Group()
   root.name = 'FootballPlayer'
   const kit = kits[team]
@@ -128,7 +137,6 @@ export function buildPlayer(team: PlayerTeam, number: number, jerseyColor?: stri
     for (const x of [-0.055, 0.055]) for (const z of [-0.035, 0.12]) mesh(shin, cylinder, trim, [x, -0.337, z], [0.018, 0.025, 0.018])
   }
   // Bake solid pieces in joint-local space to keep one opaque draw per joint.
-  const batches: THREE.BufferGeometry[] = []
   root.traverse(joint => {
     if (!(joint instanceof THREE.Bone)) return
     const pieces = joint.children.flatMap(child => {
@@ -146,19 +154,8 @@ export function buildPlayer(team: PlayerTeam, number: number, jerseyColor?: stri
       joint.remove(child)
       part.dispose()
     }
-    batches.push(batch)
     mesh(joint, batch, cloth, [0, 0, 0], [1, 1, 1])
   })
-  return { root, dispose: () => {
-    batches.forEach(batch => batch.dispose())
-    hairstyle.dispose()
-    complexion.dispose()
-    jersey.dispose()
-    trim.dispose()
-    digits.dispose()
-    texture.dispose()
-    badge.dispose()
-    emblem.dispose()
-  } }
+  return root
 }
 

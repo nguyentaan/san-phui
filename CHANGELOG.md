@@ -1,5 +1,10 @@
 # SÂN PHỦI · Version history
 
+## v0.27.1 · No model rebuilds during play
+
+- A player model is built once per team and shirt number. Switching to a teammate no longer rebuilds two models in the middle of play.
+- Players look the same.
+
 ## v0.27.0 · The neighbourhood cup
 
 - `Giải khu phố` is a run of three 5v5 matches against Hẻm 47 FC (easy), Cà Phê Cóc FC (normal) and Xưởng Gỗ FC (hard). A win moves on, a loss repeats the match, and winning all three makes you champion.

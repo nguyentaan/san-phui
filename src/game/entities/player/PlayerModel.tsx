@@ -12,19 +12,18 @@ export interface PlayerAppearance { team?: PlayerTeam; number?: number; jerseyCo
 const clips = createPlayerClips()
 
 export function PlayerModel({ team = 'home', number = 10, jerseyColor, scale = 1, animation }: PlayerAppearance & { animation: PlayerAnimationState }) {
-  const asset = useMemo(() => buildPlayer(team, number, jerseyColor), [team, number, jerseyColor])
+  const root = useMemo(() => buildPlayer(team, number, jerseyColor), [team, number, jerseyColor])
   const controller = useMemo(() => {
-    const mixer = new THREE.AnimationMixer(asset.root)
+    const mixer = new THREE.AnimationMixer(root)
     const actions = Object.fromEntries(Object.entries(clips).map(([name, clip]) => [name, mixer.clipAction(clip)])) as Record<PlayerAnimation, THREE.AnimationAction>
     return { mixer, actions }
-  }, [asset])
+  }, [root])
   const active = useRef<PlayerAnimation | null>(null)
   useEffect(() => () => {
     // A new shirt number builds a new mixer, which has to start its animation again.
     active.current = null
     controller.mixer.stopAllAction()
-    asset.dispose()
-  }, [asset, controller])
+  }, [controller])
   useFrame((_, dt) => {
     if (active.current !== animation.current) {
       const next = controller.actions[animation.current]
@@ -45,5 +44,5 @@ export function PlayerModel({ team = 'home', number = 10, jerseyColor, scale = 1
     }
     controller.mixer.update(match.getState().paused ? 0 : Math.min(dt, 0.05))
   })
-  return <primitive object={asset.root} scale={scale} dispose={null} />
+  return <primitive object={root} scale={scale} dispose={null} />
 }
