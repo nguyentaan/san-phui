@@ -1,16 +1,32 @@
 import { useStore } from 'zustand'
 import { sound, toggleMuted } from '../../game/audio/Sound'
 import { inputManager } from '../../game/controls/InputManager'
-import { match, setDifficulty } from '../../game/systems/Match'
+import { match, setDifficulty, setMode, startChallenge } from '../../game/systems/Match'
 import { ChallengeEnd } from './ChallengeEnd'
 import { readRival } from './challengeLink'
 import { rivalLabel, shotLabel } from './challengeText'
 import { LEVELS } from './modes'
 import { FOCUS } from './touch'
 import { TouchControls } from './TouchControls'
+import { TouchMatch } from './TouchMatch'
 
 const ICON_BUTTON = `pointer-events-auto grid size-12 place-items-center rounded-xl bg-night/90 ${FOCUS}`
 const MAIN_BUTTON = `h-14 w-full rounded-xl bg-warm-yellow text-base font-bold text-charcoal ${FOCUS}`
+const RULES = {
+  challenge: [
+    'Chọn góc có vòng vàng.',
+    'Giữ SÚT, lực tới vạch xanh thì thả.',
+    'Vào lưới 1 điểm, trúng góc 2 điểm.',
+    'Đủ 10 điểm thì sút tiếp tới khi trượt góc.',
+  ],
+  match: [
+    'Kéo cần bên trái để chạy. Đẩy nhẹ để rê bóng sát chân, đẩy hết cỡ để chạy nhanh.',
+    'Đẩy cần lên hoặc xuống cũng là ngắm góc sút.',
+    'Giữ Chuyền hoặc SÚT để lấy lực, thả để đá.',
+    'Xoạc / Bổng: mất bóng thì xoạc, có bóng thì chuyền bổng.',
+    'Đổi người: sang đồng đội gần bóng nhất khi không cầm bóng.',
+  ],
+}
 
 function TouchPauseMenu() {
   const { difficulty, challenge } = useStore(match)
@@ -20,13 +36,8 @@ function TouchPauseMenu() {
       <div className="m-auto w-full max-w-sm rounded-2xl bg-charcoal p-5 text-sm">
         <h2 id="pause-title" className="text-2xl font-extrabold text-warm-yellow">Tạm dừng</h2>
         <button type="button" autoFocus onClick={() => inputManager.press('KeyP')} className={`mt-3 ${MAIN_BUTTON}`}>Tiếp tục</button>
-        <h3 className="mt-4 font-bold">Cách chơi</h3>
-        <ul className="mt-1 list-disc pl-5">
-          <li>Chọn góc có vòng vàng.</li>
-          <li>Giữ SÚT, lực tới vạch xanh thì thả.</li>
-          <li>Vào lưới 1 điểm, trúng góc 2 điểm.</li>
-          <li>Đủ 10 điểm thì sút tiếp tới khi trượt góc.</li>
-        </ul>
+        <button type="button" onClick={() => challenge ? setMode(3) : startChallenge()}
+          className={`mt-2 h-12 w-full rounded-xl bg-white/15 text-base font-bold ${FOCUS}`}>{challenge ? 'Đá trận 3v3' : 'Chơi 5 cú sút'}</button>
         {!challenge && <>
         <h3 className="mt-4 font-bold">Độ khó</h3>
         <div role="group" aria-label="Độ khó" className="mt-1 grid grid-cols-3 gap-1 rounded-xl bg-night/90 p-1">
@@ -36,18 +47,20 @@ function TouchPauseMenu() {
           ))}
         </div>
         </>}
-        <p className="mt-4">Đá trận: mở trên máy tính</p>
+        <h3 className="mt-4 font-bold">Cách chơi</h3>
+        <ul className="mt-1 list-disc pl-5">
+          {RULES[challenge ? 'challenge' : 'match'].map(rule => <li key={rule}>{rule}</li>)}
+        </ul>
       </div>
     </div>
   )
 }
 
-/** The whole interface on a touch device, which plays only the five-shot challenge. */
+/** The whole interface on a touch device: the five-shot challenge or a match. */
 export function TouchHUD() {
-  const { phase, paused, challenge } = useStore(match)
+  const { phase, paused, challenge, size } = useStore(match)
   const { muted } = useStore(sound)
-  if (!challenge) return null
-  const { points, best } = challenge
+  if (!challenge && !size) return null
   const rival = readRival(location.search)
   const fullTime = phase.kind === 'fullTime'
   const playing = phase.kind === 'playing'
@@ -56,10 +69,10 @@ export function TouchHUD() {
       <div onContextMenu={event => event.preventDefault()}
         className="pointer-events-none absolute inset-0 touch-none select-none text-cream [-webkit-touch-callout:none]">
         <header className="absolute inset-x-4 top-4 flex justify-between">
-          {!fullTime && <div role="group" aria-label={`${shotLabel(challenge, playing, ' trên ')}, ${points} điểm${best ? `, kỷ lục ${best}` : ''}${rival === null ? '' : `, ${rivalLabel(rival).toLowerCase()}`}`}
+          {challenge && !fullTime && <div role="group" aria-label={`${shotLabel(challenge, playing, ' trên ')}, ${challenge.points} điểm${challenge.best ? `, kỷ lục ${challenge.best}` : ''}${rival === null ? '' : `, ${rivalLabel(rival).toLowerCase()}`}`}
             className="flex h-12 flex-col justify-center rounded-xl bg-night/90 px-3">
-            <span className="text-sm font-bold text-warm-yellow">{shotLabel(challenge, playing)} · {points} điểm</span>
-            {(rival !== null || best > 0) && <span className="text-xs font-semibold">{rival === null ? `Kỷ lục ${best}` : rivalLabel(rival)}</span>}
+            <span className="text-sm font-bold text-warm-yellow">{shotLabel(challenge, playing)} · {challenge.points} điểm</span>
+            {(rival !== null || challenge.best > 0) && <span className="text-xs font-semibold">{rival === null ? `Kỷ lục ${challenge.best}` : rivalLabel(rival)}</span>}
           </div>}
           <div className="ml-auto flex gap-2">
             <button type="button" aria-label={muted ? 'Bật âm thanh' : 'Tắt âm thanh'} onClick={toggleMuted} className={ICON_BUTTON}>
@@ -78,7 +91,7 @@ export function TouchHUD() {
             </button>}
           </div>
         </header>
-        {fullTime ? <ChallengeEnd /> : <TouchControls />}
+        {!challenge ? <TouchMatch /> : fullTime ? <ChallengeEnd /> : <TouchControls />}
       </div>
       {paused && <TouchPauseMenu />}
     </>

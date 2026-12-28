@@ -17,8 +17,14 @@ export function MatchPage() {
   useEffect(() => inputManager.attach(), [])
   useEffect(() => attachSound(), [])
   useEffect(() => {
+    // Phones may hide the page without a blur.
+    const onHide = () => { if (document.hidden) pauseMatch() }
     window.addEventListener('blur', pauseMatch)
-    return () => window.removeEventListener('blur', pauseMatch)
+    document.addEventListener('visibilitychange', onHide)
+    return () => {
+      window.removeEventListener('blur', pauseMatch)
+      document.removeEventListener('visibilitychange', onHide)
+    }
   }, [])
 
   return (

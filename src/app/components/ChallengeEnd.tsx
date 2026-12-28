@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { useStore } from 'zustand'
 import { inputManager } from '../../game/controls/InputManager'
-import { match } from '../../game/systems/Match'
+import { match, setMode } from '../../game/systems/Match'
 import { challengeUrl, readRival, shareText } from './challengeLink'
 import { endText } from './challengeText'
 import { FOCUS, isTouch } from './touch'
@@ -40,6 +40,8 @@ export function ChallengeEnd() {
         <button type="button" autoFocus={isTouch} onClick={() => inputManager.press('KeyR')}
           className={`${BUTTON} bg-warm-yellow text-charcoal`}>Thử lại{!isTouch && ' (R)'}</button>
         <button type="button" onClick={share} className={`${BUTTON} bg-white/15`}>THÁCH BẠN BÈ</button>
+        {isTouch && <button type="button" onClick={() => setMode(3)}
+          className={`pointer-events-auto col-span-full h-12 rounded-xl font-bold text-warm-yellow underline underline-offset-4 ${FOCUS}`}>Đá trận 3v3</button>}
       </div>
       {shared === 'copied' && <p className="mt-3 text-xs">Đã chép. Dán vào tin nhắn cho bạn bè nhé!</p>}
       {shared === 'link' && <label className="mt-3 block text-xs">Chép đường dẫn này gửi bạn bè:

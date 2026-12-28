@@ -1,12 +1,12 @@
 # SÂN PHỦI · Lộ trình phát triển
 
-Bản v0.27.5 có chế độ tập sút, thử thách 5 cú sút chơi được bằng cảm ứng và gửi được kèo cho bạn bè, thi đấu 1v1 gôn tôm và 2v2 đến 5v5, giải khu phố ba trận (chỉ trên máy tính), ba mức khó và bảng thống kê cuối trận. Vòng tròn giữa sân dùng bán kính 3 m. Vạch khu phạt đền và luật dùng chung cung 6 m tính từ hai cột dọc.
+Bản v0.28.0 có chế độ tập sút, thử thách 5 cú sút chơi được bằng cảm ứng và gửi được kèo cho bạn bè, trận 3v3 đá được bằng cảm ứng (chưa thử trên điện thoại thật), thi đấu 1v1 gôn tôm và 2v2 đến 5v5, giải khu phố ba trận (chỉ trên máy tính), ba mức khó và bảng thống kê cuối trận. Vòng tròn giữa sân dùng bán kính 3 m. Vạch khu phạt đền và luật dùng chung cung 6 m tính từ hai cột dọc.
 
 ## Việc cần sửa
 
 | Ưu tiên | Hiện trạng | Cách kiểm tra sau khi sửa |
 | --- | --- | --- |
-| P2 · HUD trên màn hình hẹp | Thử thách 5 cú sút đã có giao diện cảm ứng riêng, cần kiểm tra trên một iPhone và một máy Android tầm trung. HUD của trận đấu vẫn cần kiểm tra ở các kích thước nhỏ hơn 774 × 632. | Kiểm tra khi giao bóng, canh lực và hết giờ. Giữ tỷ số, đồng hồ và thao tác chính dễ đọc, tránh che bóng. |
+| P2 · HUD trên màn hình hẹp | Thử thách 5 cú sút đã có giao diện cảm ứng riêng, cần kiểm tra trên một iPhone và một máy Android tầm trung. HUD máy tính của trận đấu vẫn cần kiểm tra ở các kích thước nhỏ hơn 774 × 632. Trận 3v3 bằng cảm ứng chưa thử trên điện thoại thật: cần đo tốc độ khung hình và xem người chơi có ngắm trúng góc theo ý muốn bằng cần điều khiển không. | Kiểm tra khi giao bóng, canh lực và hết giờ. Giữ tỷ số, đồng hồ và thao tác chính dễ đọc, tránh che bóng. |
 
 ## Lộ trình đề xuất
 

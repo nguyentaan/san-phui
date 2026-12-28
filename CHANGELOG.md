@@ -1,5 +1,15 @@
 # SÂN PHỦI · Version history
 
+## v0.28.0 · 3v3 matches by touch
+
+- On a touch device, `Đá trận 3v3` in the pause menu or on the challenge end card starts a match. `Chơi 5 cú sút` in the pause menu goes back.
+- A stick on the left moves and aims: a light push keeps the ball close, a full push sprints, and up or down aims the shot. Buttons are `Chuyền`, `SÚT`, `Xoạc / Bổng` and `Đổi người`.
+- Pausing, full time, a hidden page and a rotated screen let go of the stick and buttons. A hidden page also pauses the match.
+- On narrow screens the match camera zooms out to keep more of the pitch in view.
+- Portrait works; the first kickoff suggests turning the phone.
+- Out of scope for touch: 1v1, 2v2, 4v4, 5v5, shooting practice, through balls, curl and low shots.
+- No real phone has been tested. Speed and feel are unknown until one is.
+
 ## v0.27.5 · A Khó level that can be won
 
 - Khó in 3v3, 4v4 and 5v5 now closes down the ball with one player instead of two. In 5v5, including the cup final, blue also pushes the ball further ahead when dribbling.

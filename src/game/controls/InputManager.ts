@@ -18,6 +18,7 @@ type ChargeKey = 'KeyS' | 'KeyD' | 'KeyA' | 'KeyW'
 class InputManager {
   private setPiece = false
   private aim = 0
+  private stick: Vec2 | null = null
   private lastShotRelease = -Infinity
   private low = false
   private curl = false
@@ -35,6 +36,7 @@ class InputManager {
     const onKeyUp = (event: KeyboardEvent) => this.release(event.code, event.timeStamp)
     const onBlur = () => {
       this.pressed.clear()
+      this.stick = null
       this.clearQueue()
     }
 
@@ -49,8 +51,7 @@ class InputManager {
       window.removeEventListener('keyup', onKeyUp)
       window.removeEventListener('blur', onBlur)
       window.removeEventListener('visibilitychange', onBlur)
-      this.pressed.clear()
-      this.clearQueue()
+      onBlur()
     }
   }
 
@@ -93,7 +94,14 @@ class InputManager {
     this.pressed.delete(code)
   }
 
+  /** The on-screen stick, at most 1 long. It also aims, and letting go keeps the last aim. */
+  setStick(stick: Vec2 | null) {
+    this.stick = stick
+    if (stick && Math.hypot(stick.x, stick.z) > 0.35) this.aim = Math.abs(stick.z) > 0.35 ? Math.sign(stick.z) : 0
+  }
+
   getMoveDirection(): Vec2 {
+    if (this.stick) return this.stick
     let x = 0
     let z = 0
     for (const code of this.pressed) {
@@ -149,7 +157,7 @@ class InputManager {
   }
 
   isSprinting(): boolean {
-    return this.pressed.has('KeyE')
+    return this.pressed.has('KeyE') || (!!this.stick && Math.hypot(this.stick.x, this.stick.z) > 0.9)
   }
 
   consume(code: string): boolean {
