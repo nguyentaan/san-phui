@@ -2,6 +2,8 @@ import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js
 import * as THREE from 'three'
 import type { PlayerTeam } from './PlayerModel'
 const sphere = new THREE.SphereGeometry(1, 16, 12)
+// Face parts, hair locks and joints are a few pixels wide in play.
+const tiny = new THREE.SphereGeometry(1, 8, 6)
 const box = new THREE.BoxGeometry(1, 1, 1)
 const cylinder = new THREE.CylinderGeometry(1, 0.9, 1, 12)
 const plane = new THREE.PlaneGeometry(1, 1)
@@ -91,19 +93,19 @@ function build(team: PlayerTeam, number: number, jerseyColor?: string) {
   mesh(head, sphere, complexion, [0, 0, 0], [0.25, 0.28, 0.235])
   mesh(head, sphere, hairstyle, [0, 0.12, -0.035], [0.26, 0.22, 0.235])
   for (const s of [-1, 1]) {
-    mesh(head, sphere, complexion, [s * 0.247, -0.015, 0], [0.045, 0.073, 0.04])
-    mesh(head, sphere, white, [s * 0.097, 0.005, 0.212], [0.065, 0.075, 0.025])
-    mesh(head, sphere, iris, [s * 0.094, 0.002, 0.235], [0.04, 0.051, 0.013])
-    mesh(head, sphere, pupil, [s * 0.094, 0.004, 0.246], [0.023, 0.033, 0.008])
-    mesh(head, sphere, white, [s * 0.094 - 0.009, 0.025, 0.252], [0.009, 0.012, 0.005])
-    const brow = mesh(head, sphere, hairstyle, [s * 0.1, 0.103, 0.218], [0.072, 0.019, 0.018])
+    mesh(head, tiny, complexion, [s * 0.247, -0.015, 0], [0.045, 0.073, 0.04])
+    mesh(head, tiny, white, [s * 0.097, 0.005, 0.212], [0.065, 0.075, 0.025])
+    mesh(head, tiny, iris, [s * 0.094, 0.002, 0.235], [0.04, 0.051, 0.013])
+    mesh(head, tiny, pupil, [s * 0.094, 0.004, 0.246], [0.023, 0.033, 0.008])
+    mesh(head, tiny, white, [s * 0.094 - 0.009, 0.025, 0.252], [0.009, 0.012, 0.005])
+    const brow = mesh(head, tiny, hairstyle, [s * 0.1, 0.103, 0.218], [0.072, 0.019, 0.018])
     brow.rotation.z = s * 0.25
   }
-  mesh(head, sphere, complexion, [0, -0.06, 0.234], [0.038, 0.034, 0.04])
-  mesh(head, sphere, material('#9A4937'), [0, -0.134, 0.204], [0.06, 0.012, 0.012])
+  mesh(head, tiny, complexion, [0, -0.06, 0.234], [0.038, 0.034, 0.04])
+  mesh(head, tiny, material('#9A4937'), [0, -0.134, 0.204], [0.06, 0.012, 0.012])
   // Swept, overlapping locks rather than a spherical helmet.
   for (let i = 0; i < 9; i++) {
-    const lock = mesh(head, sphere, hairstyle, [Math.sin(i * 2.4) * 0.19, 0.19 + (i % 3) * 0.025, 0.11 + Math.cos(i * 2.4) * 0.1], [0.09, 0.16, 0.075])
+    const lock = mesh(head, tiny, hairstyle, [Math.sin(i * 2.4) * 0.19, 0.19 + (i % 3) * 0.025, 0.11 + Math.cos(i * 2.4) * 0.1], [0.09, 0.16, 0.075])
     lock.rotation.z = (number % 2 ? 1 : -1) * (-0.6 + i * 0.08)
     lock.rotation.x = number % 3 === 1 ? -0.8 : -0.4
   }
@@ -116,7 +118,7 @@ function build(team: PlayerTeam, number: number, jerseyColor?: string) {
     mesh(arm, cylinder, complexion, [0, -0.205, 0], [0.062, 0.09, 0.065])
     if (number === 10 && s === -1) mesh(arm, cylinder, trim, [0, -0.105, 0], [0.09, 0.05, 0.087])
     const forearm = bone(arm, `${side}Forearm`, 0, -0.24)
-    mesh(forearm, sphere, complexion, [0, 0, 0], [0.062, 0.062, 0.062])
+    mesh(forearm, tiny, complexion, [0, 0, 0], [0.062, 0.062, 0.062])
     mesh(forearm, cylinder, complexion, [0, -0.085, 0], [0.058, 0.17, 0.06])
     mesh(forearm, sphere, team === 'goalkeeper' ? white : complexion, [0, -0.205, 0.015], [0.07, 0.085, 0.06])
     if (team === 'goalkeeper') {
@@ -128,7 +130,7 @@ function build(team: PlayerTeam, number: number, jerseyColor?: string) {
     if (s < 0) mesh(thigh, plane, digits, [0, -0.095, 0.109], [0.095, 0.11, 1])
     mesh(thigh, cylinder, complexion, [0, -0.205, 0], [0.075, 0.08, 0.075])
     const shin = bone(thigh, `${side}Shin`, 0, -0.25)
-    mesh(shin, sphere, complexion, [0, 0, 0], [0.075, 0.068, 0.075])
+    mesh(shin, tiny, complexion, [0, 0, 0], [0.075, 0.068, 0.075])
     mesh(shin, cylinder, jersey, [0, -0.12, 0], [0.073, 0.24, 0.075])
     for (const y of [-0.025, -0.05]) mesh(shin, cylinder, trim, [0, y, 0], [0.075, 0.014, 0.077])
     mesh(shin, sphere, team === 'goalkeeper' ? black : white, [0, -0.275, 0.046], [0.09, 0.065, 0.15])

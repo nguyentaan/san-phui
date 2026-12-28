@@ -3,7 +3,8 @@
 ## v0.27.1 · No model rebuilds during play
 
 - A player model is built once per team and shirt number. Switching to a teammate no longer rebuilds two models in the middle of play.
-- Players look the same.
+- Face parts, hair locks, elbows and knees use coarser spheres: a player has at most 7,366 triangles, down from 14,710.
+- Players look the same at the camera distance of the game.
 
 ## v0.27.0 · The neighbourhood cup
 

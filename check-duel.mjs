@@ -1485,6 +1485,8 @@ console.log('Neighbourhood cup checks passed')
     assert.equal(mesh.material,twins[i].material)
     assert.ok(twins[i].castShadow)
   })
+  for (const root of [first,buildPlayer('goalkeeper',1)])
+    assert.ok(parts(root).reduce((n,{geometry:g})=>n+(g.index??g.attributes.position).count/3,0)<=8000)
   const thigh=root=>root.getObjectByName('LeftThigh').quaternion
   const rest=thigh(second).clone()
   const mixer=new AnimationMixer(first)
