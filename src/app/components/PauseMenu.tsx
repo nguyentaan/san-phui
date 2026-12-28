@@ -9,7 +9,7 @@ const CONTROLS = [
   ['E', 'Chuyền cho đồng đội có vòng xanh'],
   ['Q', 'Xoạc bóng'],
   ['X', 'Đổi sang đồng đội có vòng trắng'],
-  ['R', 'Đá lại từ giữa sân'],
+  ['R', 'Đá lại từ giữa sân, đội Xanh giao bóng'],
 ]
 
 const RULES = [

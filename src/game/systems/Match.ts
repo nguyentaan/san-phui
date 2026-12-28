@@ -74,6 +74,18 @@ export function togglePause() {
   if (paused || phase.kind !== 'fullTime') store.setState({ paused: !paused })
 }
 
+/** Leaving the window pauses a match, but not shooting practice. */
+export function pauseMatch() {
+  const { size, paused } = store.getState()
+  if (size && !paused) togglePause()
+}
+
+/** Changing the mode now would throw away a match in progress. */
+export function matchUnderway() {
+  const { size, phase } = store.getState()
+  return size > 0 && remaining < MATCH_LENGTH && phase.kind !== 'fullTime'
+}
+
 /** Play is over until the next kickoff. */
 export function playStopped() {
   const { kind } = store.getState().phase
@@ -83,9 +95,13 @@ export function playStopped() {
 /** Return the kickoff that follows the current phase. After full time this is a rematch; otherwise the score and clock stay. */
 export function resetPlay(): Restart {
   const { phase, size } = store.getState()
+  // Asking for a new kickoff in open play gives it to blue, so R cannot rescue red.
+  const forfeit = matchUnderway() && phase.kind !== 'result'
+  const taker = phase.kind === 'restart' && phase.restart.kind === 'kickoff' ? phase.restart.team : forfeit ? -1 : 0
   if (phase.kind === 'fullTime') startMatch(size)
   else enter({ kind: 'playing' }, { number: 10, power: 0, aim: 0 })
-  return kickoffAfter(phase.kind === 'result' ? phase.result : '')
+  const next = kickoffAfter(phase.kind === 'result' ? phase.result : '')
+  return taker ? { ...next, team: taker } : next
 }
 
 export function score(result: MatchResult) {

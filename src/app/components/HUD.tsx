@@ -2,7 +2,7 @@ import { useStore } from 'zustand'
 import { sound, toggleMuted } from '../../game/audio/Sound'
 import { inputManager } from '../../game/controls/InputManager'
 import type { Difficulty } from '../../game/core/GameConfig'
-import { match, setDifficulty, setMode } from '../../game/systems/Match'
+import { match, matchUnderway, setDifficulty, setMode } from '../../game/systems/Match'
 import { canScoreDirect } from '../../game/systems/Restarts'
 import { PauseMenu } from './PauseMenu'
 import type { MapConfig } from '../../shared/types/game'
@@ -66,6 +66,7 @@ export function HUD({ mapConfig }: { mapConfig: MapConfig }) {
             className={`cursor-pointer rounded-lg px-2.5 py-1.5 text-xs font-bold transition-colors ${size === index ? 'bg-warm-yellow text-charcoal' : 'text-cream hover:bg-white/15'}`}
             onClick={event => {
               event.currentTarget.blur()
+              if (index !== size && matchUnderway() && !window.confirm('Bỏ trận đang đá và bắt đầu lại từ 0 – 0?')) return
               setMode(index)
             }}>{label}</button>
         ))}
