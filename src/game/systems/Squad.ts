@@ -3,7 +3,7 @@ import type { Outfielder } from './Outfielder'
 import { inArea, restartAngle, type Restart } from './Restarts'
 import { SquadRestarts } from './SquadRestarts'
 import type { RapierRigidBody } from '@react-three/rapier'
-import { level } from './Match'
+import { blueSkill } from './Match'
 import { DIFFICULTY_CONFIG, SMALL_GOAL_AIM } from '../core/GameConfig'
 import { gameRuntime as game } from '../core/GameRuntime'
 import { BALL_CONFIG } from '../core/AssetConfig'
@@ -94,11 +94,11 @@ export class Squad extends SquadRestarts {
     if (this.receiver?.side === 1 && (!red || distance(red,ball)>0.91)) red = this.receiver
     if (this.receiver?.side === -1) blue = this.receiver
     const { halfLength: length, halfWidth: width } = bounds
-    const blueSkill = DIFFICULTY_CONFIG[level()]
+    const theirs = blueSkill(this.size)
     // Without a keeper or teammates, a lone defender needs more speed to matter.
-    const blueChase = blueSkill.chase * (this.hasKeepers ? 1 : 1.15)
+    const blueChase = theirs.chase * (this.hasKeepers ? 1 : 1.15)
     let second: Outfielder | undefined
-    if (blueSkill.doublePress && this.lastTeam > 0) {
+    if (theirs.doublePress && this.lastTeam > 0) {
       for (const p of this.players) {
         if (p.side < 0 && p !== blue && p.cooldown <= 0 && (!second || distance(p,ball) < distance(second,ball))) second = p
       }
@@ -112,7 +112,7 @@ export class Squad extends SquadRestarts {
     }
     for (const p of this.players) {
       if (p===this.taker && this.holdingStep) continue
-      const skill = p.side < 0 ? blueSkill : DIFFICULTY_CONFIG.normal
+      const skill = p.side < 0 ? theirs : DIFFICULTY_CONFIG.normal
       const attacking = p.side === this.lastTeam
       const chase = p === blue || p === second || (p === red && !game.controllingBall &&
         (this.receiver === p || distance(human, ball) > 2.3))

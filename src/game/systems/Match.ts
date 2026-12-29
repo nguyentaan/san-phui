@@ -2,7 +2,7 @@ import { createStore } from 'zustand/vanilla'
 import type { PitchConfig } from '../../shared/types/game'
 import { CUP } from '../core/CupConfig'
 import { getFieldBounds } from '../core/FieldBounds'
-import { CHALLENGE_CONFIG, DIFFICULTY_CONFIG, type Difficulty } from '../core/GameConfig'
+import { CHALLENGE_CONFIG, DIFFICULTY_CONFIG, SIZE_CONFIG, type BlueSkill, type Difficulty } from '../core/GameConfig'
 import { emit } from '../core/GameEvents'
 import { boundaryRestart, canScoreDirect, kickoffAfter, type Restart } from './Restarts'
 
@@ -88,6 +88,11 @@ export function challengeOver({ attempt, points }: { attempt: number; points: nu
 export function level(): Difficulty {
   const { cup, difficulty } = store.getState()
   return cup ? CUP[cup.round].difficulty : difficulty
+}
+
+/** The opponent's level as it plays with this many a side. */
+export function blueSkill(size: number): BlueSkill {
+  return { ...DIFFICULTY_CONFIG[level()], ...SIZE_CONFIG[size]?.[level()] }
 }
 
 /** How good the blue keeper is. Everyone meets the same one in the challenge, so scores can be compared. */
