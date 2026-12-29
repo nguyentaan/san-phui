@@ -51,7 +51,7 @@ export function Environment({ config }: { config: MapConfig }) {
   const fenceHalfL = halfLength + 1.2
   const fenceHalfW = halfWidth + 1.2
   const fenceHeightFar = 2.15
-  const fenceHeightNear = 1.12
+  const fenceHeightNear = 0.25
   const light = config.lighting
 
   const assets = useMemo(() => createEnvAssets(), [])

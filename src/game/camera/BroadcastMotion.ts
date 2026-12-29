@@ -68,7 +68,7 @@ export class BroadcastMotion {
 
     const height = cfg.target.y + Math.max(0, ball.y - 0.25) * cfg.heightFollow
     if (!this.ready) {
-      this.target.set(ball.x, height, ball.z)
+      this.target.set(ball.x, height, Math.min(ball.z, cfg.nearFollowLimit))
       this.focus.copy(this.target)
       this.ready = true
     }
@@ -77,7 +77,7 @@ export class BroadcastMotion {
     const lookAhead = state.controllingBall ? 0.09 : 0.065
     const leadX = challenge && state.controllingBall ? 4.4 : MathUtils.clamp(velocity.x * lookAhead, -1.6, 1.6)
     const leadZ = MathUtils.clamp(velocity.z * lookAhead, -1, 1)
-    this.offset.set(ball.x + leadX, height, ball.z + leadZ).sub(this.focus).multiplyScalar(alpha)
+    this.offset.set(ball.x + leadX, height, Math.min(ball.z + leadZ, cfg.nearFollowLimit)).sub(this.focus).multiplyScalar(alpha)
     this.focus.add(this.offset.clampLength(0, cfg.maxPanSpeed * dt))
     this.target.lerp(this.focus, alpha)
   }
