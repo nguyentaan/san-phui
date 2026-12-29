@@ -58,6 +58,8 @@ Run 2026-12-29 on commit `32d992ba0974ae5800270bd41e675f8a00ecda56` (pre-edit) a
 
 Node 24 prints a Rapier deprecation warning on stderr for the headless scripts ("using deprecated parameters for the initialization function; pass a single object instead"); exit code remains 0. In PowerShell, capture output with `*>` and check `$LASTEXITCODE` explicitly.
 
+Final Lead verification after all initialization doc edits: `npm run build` exit 0 (664 modules; `index-M0xKpVN0.js` 3,640.71 kB / gzip 1,243.72 kB; CSS `index-E10guK_P.css` 28.00 kB / gzip 6.39 kB; expected chunk warning only) and `npm run lint` exit 0. Fingerprints match the post-docs QA re-run.
+
 ## Repository audit summary
 
 Full audit: `docs/repository-audit.md`. Independent initialization review: `docs/reviews/2026-12-29-initialization.md`.
@@ -132,7 +134,7 @@ Prompting checklist for each delegation:
 
 | Checkpoint | Branch / commit | Included | Excluded |
 |---|---|---|---|
-| Initialization | Branch `chore/multi-agent-workflow` (created from `32d992b`); commit subject `chore: initialize multi-agent workflow and project docs` | `.opencode/agents/*`, `AGENTS.md`, `GOAL.md`, `ROADMAP.md`, `PROGRESS.md`, `ACCEPTANCE_CRITERIA.md`, `docs/repository-audit.md`, `docs/reviews/2026-12-29-initialization.md` | Pre-existing `package.json` / `package-lock.json` `@opencode-ai/sdk` change; `dist/` (ignored); `legacy-echo-courier/` (ignored) |
+| Initialization | Branch `chore/multi-agent-workflow` (created from `32d992b`); checkpoint commit `a8603ed` (`chore: initialize multi-agent workflow and project docs`) | `.opencode/agents/*`, `AGENTS.md`, `GOAL.md`, `ROADMAP.md`, `PROGRESS.md`, `ACCEPTANCE_CRITERIA.md`, `docs/repository-audit.md`, `docs/reviews/2026-12-29-initialization.md` | Pre-existing `package.json` / `package-lock.json` `@opencode-ai/sdk` change; `dist/` (ignored); `legacy-echo-courier/` (ignored) |
 
 No remote push performed or authorized.
 
