@@ -1,4 +1,5 @@
 import * as THREE from 'three'
+import { random } from './Turf'
 
 function canvasTexture(width: number, height: number, draw: (ctx: CanvasRenderingContext2D, w: number, h: number) => void): THREE.CanvasTexture {
   const canvas = document.createElement('canvas')
@@ -11,8 +12,6 @@ function canvasTexture(width: number, height: number, draw: (ctx: CanvasRenderin
   texture.anisotropy = 4
   return texture
 }
-
-const VIET_FONT = '"Be Vietnam Pro", "Segoe UI", Tahoma, sans-serif'
 
 /** B40 chain-link diamond mesh (alpha map). Thin lines keep it from dominating the pitch. */
 export function createChainLinkTexture(repeatX: number, repeatY: number): THREE.CanvasTexture {
@@ -45,20 +44,6 @@ export function createChainLinkTexture(repeatX: number, repeatY: number): THREE.
   return texture
 }
 
-/** Alternating striped cloth for awnings and parasols. */
-export function createStripedTexture(colorA: string, colorB: string, repeatX = 1, repeatY = 1): THREE.CanvasTexture {
-  const texture = canvasTexture(64, 64, (ctx) => {
-    ctx.fillStyle = colorA
-    ctx.fillRect(0, 0, 64, 64)
-    ctx.fillStyle = colorB
-    ctx.fillRect(0, 0, 32, 64)
-  })
-  texture.wrapS = THREE.RepeatWrapping
-  texture.wrapT = THREE.RepeatWrapping
-  texture.repeat.set(repeatX, repeatY)
-  return texture
-}
-
 /** Corrugated metal roofing sheet texture. */
 export function createCorrugatedTexture(base: string, shade: string): THREE.CanvasTexture {
   const texture = canvasTexture(64, 64, (ctx) => {
@@ -79,125 +64,59 @@ export function createCorrugatedTexture(base: string, shade: string): THREE.Canv
   return texture
 }
 
-/** Generic Vietnamese sign board (single or two-line). */
-export function createSignTexture(
-  lines: string[],
-  background: string,
-  colors: string[],
-  options: { width?: number; height?: number; fontSizes?: number[]; border?: string; borderWidth?: number } = {},
-): THREE.CanvasTexture {
-  const width = options.width ?? 512
-  const height = options.height ?? 128
-  const border = options.border
-  const borderWidth = options.borderWidth ?? 5
-  return canvasTexture(width, height, (ctx) => {
-    ctx.fillStyle = background
-    ctx.fillRect(0, 0, width, height)
-    if (border) {
-      ctx.strokeStyle = border
-      ctx.lineWidth = borderWidth
-      ctx.strokeRect(borderWidth, borderWidth, width - borderWidth * 2, height - borderWidth * 2)
-    }
-    const sizes = options.fontSizes ?? lines.map(() => Math.floor(height * 0.5))
-    const totalHeight = sizes.reduce((a, b) => a + b, 0)
-    let cursor = (height - totalHeight) / 2
-    lines.forEach((line, i) => {
-      const size = sizes[i]
-      ctx.fillStyle = colors[i] ?? colors[0]
-      ctx.font = `900 ${size}px ${VIET_FONT}`
-      ctx.textAlign = 'center'
-      ctx.textBaseline = 'top'
-      ctx.fillText(line, width / 2, cursor + size * 0.04)
-      cursor += size
-    })
-  })
-}
-
-/** Main far-side banner: the venue name with a football on the right. */
-export function createBannerTexture(): THREE.CanvasTexture {
-  return canvasTexture(1024, 256, (ctx, w, h) => {
-    const gradient = ctx.createLinearGradient(0, 0, 0, h)
-    gradient.addColorStop(0, '#25499F')
-    gradient.addColorStop(1, '#17327D')
-    ctx.fillStyle = gradient
+/** The near pavement, 10 m by 5 m: hand-drawn joints, stains and a few fallen leaves. Repeats along the street. */
+export function createPavingTexture(): THREE.CanvasTexture {
+  const texture = canvasTexture(1024, 512, (ctx, w, h) => {
+    const next = random(41)
+    const tile = w / 16
+    ctx.fillStyle = '#C6AE90'
     ctx.fillRect(0, 0, w, h)
-    ctx.strokeStyle = '#F2E8D5'
-    ctx.lineWidth = 6
-    ctx.strokeRect(8, 8, w -16, h - 16)
-
-    ctx.textAlign = 'center'
-    ctx.textBaseline = 'middle'
-    ctx.fillStyle = '#F6EEDC'
-    ctx.font = `900 74px ${VIET_FONT}`
-    ctx.fillText('SÂN BÓNG MINI', 420, 82)
-    ctx.fillStyle = '#F6C445'
-    ctx.font = `900 96px ${VIET_FONT}`
-    ctx.fillText('SÀI GÒN', 420, 178)
-
-    // Stylised football
-    const cx = 856
-    const cy = 128
-    const r = 74
-    ctx.fillStyle = '#F6F1E7'
-    ctx.beginPath()
-    ctx.arc(cx, cy, r, 0, Math.PI * 2)
-    ctx.fill()
-    ctx.strokeStyle = '#16213A'
-    ctx.lineWidth = 6
-    ctx.stroke()
-    ctx.fillStyle = '#16213A'
-    // centre pentagon
-    const pent = (px: number, py: number, rad: number, rot: number) => {
-      ctx.beginPath()
-      for (let i = 0; i < 5; i++) {
-        const a = rot + (i * Math.PI * 2) / 5
-        const x = px + Math.cos(a) * rad
-        const y = py + Math.sin(a) * rad
-        if (i === 0) ctx.moveTo(x, y)
-        else ctx.lineTo(x, y)
+    for (let y = 0; y < h; y += tile) {
+      for (let x = 0; x < w; x += tile) {
+        ctx.fillStyle = ['#CDB597', '#C2A98C', '#D1BA9A', '#BEA68D', '#C9AC93'][Math.floor(next() * 5)]
+        ctx.fillRect(x + 2, y + 2, tile - 4, tile - 4)
       }
-      ctx.closePath()
-      ctx.fill()
     }
-    pent(cx, cy, 24, -Math.PI / 2)
-    for (let i = 0; i < 5; i++) {
-      const a = -Math.PI / 2 + (i * Math.PI * 2) / 5
-      pent(cx + Math.cos(a) * 50, cy + Math.sin(a) * 50, 14, a + Math.PI / 2)
-      ctx.strokeStyle = '#16213A'
-      ctx.lineWidth = 4
+    const patch = (x: number, y: number, rx: number, ry: number, color: string) => {
+      ctx.fillStyle = color
+      // Drawn again one width over, so a patch on the seam continues on the other side.
+      for (const shift of [-w, 0, w]) {
+        ctx.beginPath()
+        ctx.ellipse(x + shift, y, rx, ry, 0, 0, Math.PI * 2)
+        ctx.fill()
+      }
+    }
+    for (let i = 0; i < 90; i++) patch(next() * w, next() * h, 14 + next() * 60, 8 + next() * 30, next() < 0.5 ? 'rgba(110,80,70,0.09)' : 'rgba(255,238,210,0.12)')
+    // Joints, wandering a little.
+    ctx.strokeStyle = 'rgba(112,82,68,0.7)'
+    ctx.lineWidth = 4
+    ctx.lineCap = 'round'
+    for (let y = 0; y <= h; y += tile) {
+      for (let x = 0; x < w; x += tile) {
+        ctx.beginPath()
+        ctx.moveTo(x, y)
+        ctx.quadraticCurveTo(x + tile / 2, y + (next() - 0.5) * 5, x + tile, y)
+        ctx.moveTo(x, y)
+        ctx.quadraticCurveTo(x + (next() - 0.5) * 5, y + tile / 2, x, y + tile)
+        ctx.stroke()
+      }
+    }
+    for (let i = 0; i < 26; i++) {
+      const x = 20 + next() * (w - 40), y = 20 + next() * (h - 40), angle = next() * Math.PI, size = 9 + next() * 6
+      ctx.fillStyle = ['#8FA44E', '#C9A24A', '#B9764A'][i % 3]
+      ctx.strokeStyle = '#6A4030'
+      ctx.lineWidth = 1.5
       ctx.beginPath()
-      ctx.moveTo(cx + Math.cos(a) * 24, cy + Math.sin(a) * 24)
-      ctx.lineTo(cx + Math.cos(a) * 50, cy + Math.sin(a) * 50)
+      ctx.ellipse(x, y, size, size * 0.45, angle, 0, Math.PI * 2)
+      ctx.fill()
+      ctx.moveTo(x - Math.cos(angle) * size * 1.4, y - Math.sin(angle) * size * 1.4)
+      ctx.lineTo(x + Math.cos(angle) * size * 0.8, y + Math.sin(angle) * size * 0.8)
       ctx.stroke()
     }
-    // deco lines on left
-    ctx.strokeStyle = 'rgba(242,232,213,0.5)'
-    ctx.lineWidth = 4
-    ctx.beginPath()
-    ctx.moveTo(34, 200)
-    ctx.lineTo(150, 200)
-    ctx.stroke()
   })
-}
-
-export function createMenuBoardTexture(): THREE.CanvasTexture {
-  return canvasTexture(160, 224, (ctx, w, h) => {
-    ctx.fillStyle = '#23292B'
-    ctx.fillRect(0, 0, w, h)
-    ctx.strokeStyle = '#9A7B52'
-    ctx.lineWidth = 8
-    ctx.strokeRect(4, 4, w - 8, h - 8)
-    ctx.fillStyle = '#F2E8D5'
-    ctx.font = `900 26px ${VIET_FONT}`
-    ctx.textAlign = 'center'
-    ctx.fillText('MENU', w / 2, 42)
-    const rows = ['CÀ PHÊ SỮA', 'TRÀ ĐÀO', 'NƯỚC MÍA', 'STING', 'SODA']
-    ctx.font = `bold 15px ${VIET_FONT}`
-    rows.forEach((row, i) => {
-      ctx.fillStyle = i % 2 === 0 ? '#F2C14E' : '#F2E8D5'
-      ctx.fillText(row, w / 2, 82 + i * 28)
-    })
-  })
+  texture.wrapS = THREE.RepeatWrapping
+  texture.repeat.set(84 / 10.2, 1)
+  return texture
 }
 
 /** Painted afternoon sky for the inside of a dome: blue above, peach at the horizon, big soft clouds. */

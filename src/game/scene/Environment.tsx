@@ -7,26 +7,20 @@ import { Baked } from './environment/Baked'
 import { Supporters } from './environment/Supporters'
 import { SideCourts } from './environment/SideCourts'
 import { B40Fence } from './environment/B40Fence'
-import { DrinkShop } from './environment/DrinkShop'
+import { CafeTables, DrinkShop } from './environment/DrinkShop'
+import { BACK, FRONT } from './environment/facades'
+import { FoodCart } from './environment/FoodCart'
 import { FloodlightRig } from './environment/Floodlight'
 import { GEO, MAT } from './environment/materials'
 import { Motorbike, type BikeColor } from './environment/Motorbike'
 import { ParkingShed } from './environment/ParkingShed'
-import { Parasol, PlasticChair, PlasticStool, PlasticTable, TrashBin } from './environment/PlasticFurniture'
+import { Glass, PlasticStool, PlasticTable } from './environment/PlasticFurniture'
 import { createSkyTexture } from './environment/textures'
-import { PottedPlant, TropicalTree } from './environment/TropicalTree'
-import { TubeHouse, type TubeHouseProps } from './environment/TubeHouse'
+import { ArecaPalm, BananaPlant, PottedPlant, TropicalTree } from './environment/TropicalTree'
+import { TubeHouse } from './environment/TubeHouse'
 import { UtilityPole, PowerLines } from './environment/UtilityPole'
 import { BannerStand, FlagPole } from './environment/VenueSignage'
 
-type HouseSpec = Omit<TubeHouseProps, 'position'> & { x: number; y?: number; z?: number }
-
-function House({ spec, defaultZ }: { spec: HouseSpec; defaultZ: number }) {
-  const { x, y = 0, z = defaultZ, ...props } = spec
-  return <TubeHouse position={[x, y, z]} {...props} />
-}
-
-/** Front row of tube houses facing the pitch. Front façade sits at z = -18.4. */
 const FRONT_Z = -21.0
 const BACK_Z = -28.4
 
@@ -65,35 +59,6 @@ export function Environment({ config }: { config: MapConfig }) {
       }),
     [],
   )
-
-  const frontHouses: HouseSpec[] = [
-    // outer edges (lite detail, far left / right of the frame)
-    { x: -38.2, width: 5.6, floors: 3, wall: MAT.wallYellow, seed: 21, variant: 1, detail: 'lite', tank: MAT.tankBlue, side: 1 },
-    // main row, left → right
-    { x: -32.9, width: 5.2, floors: 3, wall: MAT.wallPeach, seed: 12, variant: 2, tank: MAT.tankSteel, awning: MAT.awningMetal, groundDoor: 'wood' },
-    { x: -27.3, width: 5.6, floors: 3, wall: MAT.wallYellow, seed: 3, variant: 1, tank: MAT.tankBlue, balcony: true, awning: assets.awningGreen },
-    { x: -21.7, width: 5.4, floors: 2, wall: MAT.wallCream, seed: 8, variant: 0, roof: 'corrugated', roofSheet: assets.corrugatedGreen, tank: null },
-    { x: -16.3, width: 5.2, floors: 3, wall: MAT.wallPeach, seed: 5, variant: 1, tank: MAT.tankBlue, balcony: true, awning: assets.awningCoral, groundDoor: 'wood' },
-    { x: -11.0, width: 5.2, floors: 4, wall: MAT.wallCream, seed: 9, variant: 2, tank: MAT.tankSteel, balcony: true, awning: MAT.awningMetal, signMaterial: assets.hairSign, signAspect: 3.69 },
-    { x: -5.75, width: 5.2, floors: 3, wall: MAT.wallPeach, seed: 2, variant: 0, tank: MAT.tankBlue, shopfront: true, awning: assets.awningGreen, signMaterial: assets.shopSign, signAspect: 3.69 },
-    { x: -0.45, width: 5.2, floors: 4, wall: MAT.wallYellow, seed: 6, variant: 2, tank: MAT.tankBlue, balcony: true },
-    { x: 4.95, width: 5.2, floors: 3, wall: MAT.wallLavender, seed: 4, variant: 1, tank: MAT.tankBlue, awning: assets.awningBlue, signMaterial: assets.teaSign, signAspect: 3.69 },
-    { x: 10.15, width: 5.0, floors: 4, wall: MAT.wallCream, seed: 7, variant: 0, tank: MAT.tankSteel, balcony: true },
-    { x: 15.45, width: 5.2, floors: 3, wall: MAT.wallYellow, seed: 11, variant: 2, roof: 'corrugated', roofSheet: assets.corrugatedGray, tank: null, awning: assets.awningCoral, signMaterial: assets.phoSign, signAspect: 4.92, groundDoor: 'wood' },
-    { x: 20.75, width: 5.2, floors: 3, wall: MAT.wallMint, seed: 14, variant: 1, tank: MAT.tankBlue, balcony: true, awning: MAT.awningMetal, signMaterial: assets.shopSign2, signAspect: 3.69 },
-    { x: 26.1, width: 5.2, floors: 2, wall: MAT.wallBlue, seed: 16, variant: 0, tank: MAT.tankSteel, awning: MAT.awningMetal },
-    { x: 31.6, width: 5.4, floors: 4, wall: MAT.wallPeach, seed: 18, variant: 2, tank: MAT.tankBlue, balcony: true },
-    { x: 37.1, width: 5.6, floors: 3, wall: MAT.wallYellow, seed: 22, variant: 0, detail: 'lite', tank: MAT.tankSteel, side: -1 },
-  ]
-
-  const backHouses: HouseSpec[] = [
-    { x: -29.5, width: 11.5, depth: 5.6, floors: 5, wall: MAT.wallBlue, seed: 31, variant: 0, detail: 'lite', tank: MAT.tankSteel },
-    { x: -17.0, width: 11.5, depth: 5.6, floors: 5, wall: MAT.wallLavender, seed: 32, variant: 1, detail: 'lite', tank: MAT.tankBlue },
-    { x: -4.2, width: 12.0, depth: 5.6, floors: 5, wall: MAT.wallBackdrop, seed: 33, variant: 2, detail: 'lite', tank: MAT.tankSteel },
-    { x: 8.7, width: 12.0, depth: 5.6, floors: 5, wall: MAT.wallBlue, seed: 34, variant: 0, detail: 'lite', tank: MAT.tankBlue },
-    { x: 21.5, width: 11.5, depth: 5.6, floors: 5, wall: MAT.wallLavender, seed: 35, variant: 1, detail: 'lite', tank: MAT.tankSteel },
-    { x: 33.8, width: 11.5, depth: 5.6, floors: 5, wall: MAT.wallBackdrop, seed: 36, variant: 2, detail: 'lite', tank: MAT.tankBlue },
-  ]
 
   // Power pole anchor points (left near parking bay, right near the row of houses)
   const poleA = { x: -23.6, z: -10.5, h: 9.8 }
@@ -138,7 +103,7 @@ export function Environment({ config }: { config: MapConfig }) {
       {/* far venue yard (z -18.8 … -10.6) */}
       <mesh geometry={GEO.box} material={MAT.concrete} position={[0, -0.05, -14.7]} scale={[84, 0.1, 8.2]} receiveShadow />
       {/* near sidewalk (z 10.6 … 15.7) + curb + road beyond */}
-      <mesh geometry={GEO.box} material={MAT.concreteLight} position={[0, -0.05, 13.15]} scale={[84, 0.1, 5.1]} receiveShadow />
+      <mesh geometry={GEO.box} material={assets.paving} position={[0, -0.05, 13.15]} scale={[84, 0.1, 5.1]} receiveShadow />
       <mesh geometry={GEO.box} material={MAT.concreteLight} position={[0, -0.02, 15.72]} scale={[84, 0.16, 0.26]} receiveShadow />
       {/* side aprons between fence ends and outer walls */}
       {([-1, 1] as const).map((s) => (
@@ -154,27 +119,17 @@ export function Environment({ config }: { config: MapConfig }) {
       </group>
 
       {/* ── VENUE STALLS & SIGNAGE ──────────────────────────────────── */}
-      <BannerStand position={[0, -12.25]} assets={assets} />
+      <BannerStand position={[0, -12.25]} />
 
       <DrinkShop position={[8.85, -13.35]} assets={assets} />
-      <Parasol position={[12.15, 0, -12.3]} canopy={assets.parasol} rotation={0.4} />
-
-      {/* cafe tables and plastic chairs in front of the drink shop */}
-      <PlasticTable position={[8.95, 0, -11.02]} color="red" rotation={0.04} width={0.92} depth={0.64} />
-      <PlasticChair position={[8.95, 0, -11.66]} color="blue" rotation={0.03} />
-      <PlasticChair position={[8.95, 0, -10.36]} color="red" rotation={Math.PI} />
-      <PlasticTable position={[10.55, 0, -11.05]} color="blue" rotation={-0.03} width={0.92} depth={0.64} />
-      <PlasticChair position={[10.55, 0, -11.69]} color="red" rotation={-0.02} />
-      <PlasticChair position={[10.55, 0, -10.4]} color="blue" rotation={Math.PI} />
-      <PlasticTable position={[12.55, 0, -10.95]} color="red" rotation={0.05} width={0.9} depth={0.62} />
-      <PlasticChair position={[12.55, 0, -11.58]} color="blue" rotation={0.02} />
-      <PlasticChair position={[13.25, 0, -10.95]} color="red" rotation={-Math.PI / 2} />
+      <CafeTables />
+      <FoodCart position={[-10.1, 0, -11.9]} />
 
       <ParkingShed position={[-18.8, -12.55]} assets={assets} />
       <PottedPlant position={[-22.45, 0, -10.25]} scale={0.9} rotation={0.3} />
       <PottedPlant position={[-15.05, 0, -14.8]} scale={0.85} pot="concrete" rotation={-0.4} />
 
-      <FlagPole position={[15.6, 0, -13.85]} flag={assets.flag} height={7.2} />
+      <FlagPole position={[15.25, 0, -13.85]} flag={assets.flag} height={7.2} />
 
       {/* motorbikes parked along the right-hand houses */}
       {RIGHT_BIKES.map((bike, i) => (
@@ -182,16 +137,20 @@ export function Environment({ config }: { config: MapConfig }) {
       ))}
 
       {/* ── TREES & PLANTS ──────────────────────────────────────────── */}
-      <TropicalTree position={[-8.13, 0, -13.7]} scale={1.12} rotation={0.35} planter />
+      <TropicalTree position={[-9, 0, -13.7]} scale={1.12} rotation={0.35} planter />
       <TropicalTree position={[-24.8, 0, -12.2]} scale={0.8} rotation={1.9} planter />
-      <TropicalTree position={[19.5, 0, -13.8]} scale={0.82} rotation={-0.7} planter />
+      <TropicalTree position={[23.6, 0, -13.8]} scale={0.82} rotation={-0.7} planter />
       <TropicalTree position={[28.9, 0, -13.2]} scale={0.72} rotation={2.6} planter />
+
+      <ArecaPalm position={[-12.2, 0, -14.4]} height={5.4} />
+      <ArecaPalm position={[11.8, 0, -15.3]} height={6.2} />
+      <BananaPlant position={[5.6, 0, -13.6]} />
+      <BananaPlant position={[-15.6, 0, -15.6]} scale={1.15} />
 
       {/* far-side accent plants around the shops */}
       <PottedPlant position={[6.02, 0, -12.35]} scale={0.95} rotation={0.2} />
       <PottedPlant position={[17.1, 0, -12.95]} scale={0.9} pot="concrete" rotation={1.1} />
       <PottedPlant position={[13.1, 0, -10.4]} scale={0.85} rotation={-0.4} />
-      <PottedPlant position={[-13.2, 0, -10.4]} scale={0.85} pot="concrete" rotation={0.7} />
 
       {/* ── UTILITY POLES + OVERHEAD WIRES ──────────────────────────── */}
       <UtilityPole position={[poleA.x, 0, poleA.z]} height={poleA.h} />
@@ -210,25 +169,24 @@ export function Environment({ config }: { config: MapConfig }) {
       <PowerLines from={[poleB.x, lowWireY, poleB.z]} to={[20.4, 7.8, -18.3]} offsets={[0]} axis="x" sag={0.5} segments={12} />
 
       {/* ── NEIGHBOURHOOD TUBE HOUSES ───────────────────────────────── */}
-      {frontHouses.map((house) => (
-        <House key={`front-${house.x}`} spec={house} defaultZ={FRONT_Z} />
-      ))}
-      {backHouses.map((house) => (
-        <House key={`back-${house.x}`} spec={house} defaultZ={BACK_Z} />
-      ))}
+      {FRONT.map((house) => <TubeHouse key={house.x} house={house} z={FRONT_Z} />)}
+      {BACK.map((house) => <TubeHouse key={house.x} house={house} z={BACK_Z} />)}
 
       {/* ── NEAR-SIDE SIDEWALK LIFE (foreground, outside pitch) ─────── */}
       <PottedPlant position={[10.35, 0, 11.2]} scale={1.12} rotation={0.25} />
       <PottedPlant position={[9.45, 0, 11.62]} scale={0.8} pot="concrete" rotation={1.3} />
       <PottedPlant position={[-10.35, 0, 11.2]} scale={1.12} pot="concrete" rotation={-0.3} />
       <PottedPlant position={[-9.45, 0, 11.62]} scale={0.8} rotation={0.8} />
-      <TrashBin position={[-8.55, 0, 11.05]} rotation={0.25} />
 
-      <PlasticTable position={[-6.3, 0, 11.38]} color="blue" rotation={0.08} width={0.95} depth={0.66} />
-      <PlasticChair position={[-7.08, 0, 11.15]} color="red" rotation={0.62} />
-      <PlasticChair position={[-5.52, 0, 11.12]} color="red" rotation={-0.58} />
-      <PlasticStool position={[-6.4, 0, 12.1]} color="blue" rotation={0.3} />
-      <PlasticChair position={[-4.35, 0, 11.25]} color="red" rotation={-0.18} />
+      {/* a low pavement café: stools round a table of iced coffee */}
+      <PlasticTable position={[-6.3, 0, 11.35]} color="yellow" radius={0.42} height={0.46} />
+      <Glass position={[-6.48, 0.49, 11.28]} />
+      <Glass position={[-6.14, 0.49, 11.44]} phin />
+      <Glass position={[-6.1, 0.49, 11.18]} />
+      <PlasticStool position={[-7.12, 0, 11.2]} color="red" scale={1.15} />
+      <PlasticStool position={[-5.48, 0, 11.3]} color="green" scale={1.15} />
+      <PlasticStool position={[-6.45, 0, 12.1]} color="blue" scale={1.15} />
+      <PlasticStool position={[-4.6, 0, 11.75]} color="red" rotation={0.5} />
       </Baked>
       <Supporters />
     </group>

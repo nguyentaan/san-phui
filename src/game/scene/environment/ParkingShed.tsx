@@ -90,7 +90,7 @@ export function ParkingShed({
       <mesh geometry={GEO.box} material={MAT.roofDark} position={[0, eaveFrontY - 0.04, eaveFrontZ + 0.02]} scale={[roofW, 0.14, 0.08]} />
 
       {/* Parking sign fixed under the front eave */}
-      <SignBoard position={[0, 2.68, frontZ + 0.16]} width={2.12} height={0.8} material={assets.parkingSign} backing={MAT.trim} backingDepth={0.08} />
+      <SignBoard position={[0, 2.68, frontZ + 0.16]} width={2.12} height={0.8} sign="parking" backing={MAT.trim} backingDepth={0.08} />
 
       {/* hanging bulb + warm pool of light */}
       <mesh geometry={GEO.cylLow} material={MAT.steelDark} position={[0, 2.86, 0.55]} scale={[0.014, 0.5, 0.014]} />

@@ -4,7 +4,7 @@ const WIDTH = 1024
 const HEIGHT = 640
 
 /** Repeatable random numbers, so the paint looks the same every time. */
-function random(seed: number) {
+export function random(seed: number) {
   return () => (seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 4294967296
 }
 

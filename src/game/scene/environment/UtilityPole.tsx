@@ -61,7 +61,7 @@ export function UtilityPole({
       <mesh geometry={GEO.box} material={MAT.steelDark} position={[0, 2.75, 0.23]} scale={[0.38, 0.5, 0.22]} castShadow />
       <mesh geometry={GEO.box} material={MAT.plate} position={[0, 2.82, 0.35]} scale={[0.24, 0.2, 0.02]} />
       <mesh geometry={GEO.cylLow} material={MAT.steelDark} position={[0.12, 1.65, 0.2]} scale={[0.035, 1.6, 0.035]} />
-      <mesh geometry={GEO.box} material={MAT.ac} position={[-0.18, 4.2, 0.19]} scale={[0.26, 0.34, 0.16]} />
+      <mesh geometry={GEO.box} material={MAT.tankSteel} position={[-0.18, 4.2, 0.19]} scale={[0.26, 0.34, 0.16]} />
 
       {/* small hazard band near the base */}
       <mesh geometry={GEO.cyl} material={MAT.warmYellowBand} position={[0, 0.95, 0]} scale={[0.162, 0.22, 0.162]} />

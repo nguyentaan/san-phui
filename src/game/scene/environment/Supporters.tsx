@@ -1,59 +1,265 @@
-import { useMemo, useRef } from 'react'
+import { useRef, useState } from 'react'
 import { useFrame } from '@react-three/fiber'
 import * as THREE from 'three'
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
+import { face, FACE_HEIGHT, mapTo, RECT } from '../../entities/player/PlayerArt'
+import { headShape, smoothNormals } from '../../entities/player/PlayerRig'
 import { match } from '../../systems/Match'
+import { ink } from '../outline'
 import { toon } from '../toon'
 
-const cloth = toon({})
+const SKINS = ['#F6C08F', '#E29E6C', '#FFD0A2']
+const FEELINGS = ['neutral', 'joy'] as const
 
-const tops = ['#f3b7a6', '#fdd97a', '#8fc7c0', '#f1ecdc', '#a9bd8a', '#d9a9cf']
-const skin = ['#f7b47f', '#d58a56', '#e8aa7c']
-const positions = [-12.4,-11.6,-10.9,-9.9,-6.8,-6.1,-5.4,-4.6,-3.25,-2.45,2.3,3.1,4.45,5.2,6,6.7,7.4,13.1,13.8]
-const parts = 8
+interface Person {
+  /** Feet on the far side of the fence. */
+  x: number
+  z: number
+  shirt: string
+  pants: string
+  skin: number
+  hair?: 'short' | 'bob' | 'pony' | 'bun' | 'thin'
+  hairColor?: string
+  hat?: 'nonla' | 'helmet' | 'cap'
+  size?: number
+  turn?: number
+  sit?: boolean
+  extra?: 'apron' | 'backpack' | 'glass' | 'vest'
+  /** How the left and right arms rest, out from the body; above 2 is a raised hand. */
+  arms?: [number, number]
+}
 
-/** Spectators share one instanced draw, including arms raised after a goal. */
+/** The neighbours, in pastels: strong red and blue belong to the players. */
+const PEOPLE: Person[] = [
+  // Grandmother in a nón lá and đồ bộ, on a stool by the fence.
+  { x: -6.5, z: -10.85, shirt: '#C7B2DA', pants: '#C7B2DA', skin: 1, hair: 'bun', hairColor: '#C9C4C4', hat: 'nonla', sit: true, size: 0.95, turn: 0.75 },
+  { x: -5.65, z: -10.7, shirt: '#F7D27C', pants: '#7E93A8', skin: 0, hair: 'short', size: 0.72, arms: [0.1, 2.4] },
+  { x: -4.95, z: -10.8, shirt: '#A8D5C2', pants: '#8A7484', skin: 2, hair: 'pony', size: 0.68, arms: [0.55, 0.55] },
+  { x: -3.2, z: -10.75, shirt: '#F4F0E6', pants: '#4E5872', skin: 2, hair: 'pony', extra: 'backpack', size: 0.95, turn: 0.25 },
+  { x: -2.35, z: -11.0, shirt: '#EFB4A4', pants: '#6F7F78', skin: 0, hair: 'bob', hat: 'nonla', arms: [0.5, 0] },
+  { x: 2.25, z: -10.8, shirt: '#A9C3A0', pants: '#6B5B52', skin: 1, hair: 'short', hat: 'cap', turn: -0.2, arms: [0.35, 0.35] },
+  { x: 3.0, z: -10.65, shirt: '#F0C3D4', pants: '#F0C3D4', skin: 0, hair: 'bob', size: 0.66 },
+  // Xe ôm driver waiting for a fare.
+  { x: 4.55, z: -10.8, shirt: '#8E9A78', pants: '#54545C', skin: 1, hat: 'helmet', extra: 'vest' },
+  // Uncle on a stool with a glass of iced tea.
+  { x: 5.95, z: -10.85, shirt: '#F1EDE0', pants: '#8C8270', skin: 1, hair: 'thin', hairColor: '#5A5358', sit: true, extra: 'glass', turn: -0.75 },
+  // Three at the café tables.
+  { x: 8.25, z: -11.15, shirt: '#B9D6E0', pants: '#6A6670', skin: 0, hair: 'short', sit: true, turn: 0.9, extra: 'glass' },
+  { x: 9.75, z: -11.15, shirt: '#F6D9A0', pants: '#7A8C74', skin: 2, hair: 'bob', sit: true, turn: -0.8 },
+  { x: 11.3, z: -11.1, shirt: '#D9C0DA', pants: '#5E6478', skin: 1, hair: 'short', sit: true, turn: 0.7, extra: 'glass' },
+  { x: 13.7, z: -10.75, shirt: '#F2C3A8', pants: '#8B6F7A', skin: 2, hair: 'pony', turn: -0.3, arms: [0, 0.6] },
+  { x: 14.45, z: -10.65, shirt: '#BFD9A6', pants: '#6E7F96', skin: 0, hair: 'short', size: 0.7, turn: -0.3, arms: [2.5, 0.2] },
+  // The bánh mì seller behind the cart, and a customer on a stool.
+  { x: -9.7, z: -12.75, shirt: '#EBC0B0', pants: '#6D5E66', skin: 1, hair: 'bun', hat: 'nonla', extra: 'apron', arms: [0.7, 0.2] },
+  { x: -12.35, z: -11.0, shirt: '#BCD3CB', pants: '#7C6E62', skin: 2, hair: 'short', sit: true, turn: 0.8 },
+  { x: -15.1, z: -10.8, shirt: '#E9D9A8', pants: '#5D6874', skin: 0, hair: 'short', turn: 0.3, arms: [0, 2.3] },
+  { x: -7.75, z: -10.75, shirt: '#CFC3E6', pants: '#70707E', skin: 2, hair: 'bob', size: 0.9 },
+]
+
+/** The faces of the crowd: every skin, calm and overjoyed, painted as the players' faces are. */
+function paintFaces() {
+  const canvas = Object.assign(document.createElement('canvas'), { width: 1024, height: 512 })
+  const c = canvas.getContext('2d')!
+  SKINS.forEach((skin, s) => FEELINGS.forEach((feeling, f) => {
+    const [x, y] = RECT.face(s * 2 + f)
+    c.setTransform(1, 0, 0, 256 / FACE_HEIGHT, x, y)
+    face(c, feeling, skin, '#3E2416')
+  }))
+  c.setTransform(1, 0, 0, 1, 0, 0)
+  c.fillStyle = '#FFFFFF'
+  c.fillRect(RECT.white[0] - 16, RECT.white[1] - 6, RECT.white[2] + 32, RECT.white[3] + 10)
+  const map = new THREE.CanvasTexture(canvas)
+  map.colorSpace = THREE.SRGBColorSpace
+  map.anisotropy = 4
+  return map
+}
+
+const ball = (w = 6, h = 4) => new THREE.SphereGeometry(1, w, h)
+const tube = (top: number, bottom: number, height: number, sides = 6) => new THREE.CylinderGeometry(top, bottom, height, sides, 1, true)
+
+/** All the neighbours in one skinned mesh and its ink line: a few bones each, two draws in all. */
+function build() {
+  const root = new THREE.Group()
+  root.name = 'supporters'
+  const bones: THREE.Bone[] = [], parts: THREE.BufferGeometry[] = [], lines: boolean[] = []
+  const bone = (parent: THREE.Object3D, x: number, y: number, z = 0) => {
+    const b = new THREE.Bone()
+    b.position.set(x, y, z)
+    parent.add(b)
+    bones.push(b)
+    return b
+  }
+  function add(joint: THREE.Bone, geometry: THREE.BufferGeometry, color: string, at = [0, 0, 0], scale = [1, 1, 1], turn = [0, 0, 0], { rect, line = true }: { rect?: number[]; line?: boolean } = {}) {
+    geometry.applyMatrix4(new THREE.Matrix4().compose(
+      new THREE.Vector3().fromArray(at), new THREE.Quaternion().setFromEuler(new THREE.Euler(turn[0], turn[1], turn[2])), new THREE.Vector3().fromArray(scale),
+    ))
+    const count = geometry.getAttribute('position').count
+    const colors = new Float32Array(count * 3), tint = new THREE.Color(color)
+    for (let i = 0; i < count; i++) tint.toArray(colors, i * 3)
+    geometry.setAttribute('color', new THREE.BufferAttribute(colors, 3))
+    const uv = geometry.getAttribute('uv') as THREE.BufferAttribute
+    if (rect) mapTo(uv, rect)
+    else for (let i = 0; i < count; i++) mapTo(uv, [RECT.white[0] + 32, RECT.white[1] + 4, 0, 0])
+    joint.updateWorldMatrix(true, false)
+    geometry.applyMatrix4(joint.matrixWorld)
+    const index = new Uint16Array(count * 4), weight = new Float32Array(count * 4)
+    for (let i = 0; i < count; i++) {
+      index[i * 4] = bones.indexOf(joint)
+      weight[i * 4] = 1
+    }
+    geometry.setAttribute('skinIndex', new THREE.BufferAttribute(index, 4))
+    geometry.setAttribute('skinWeight', new THREE.BufferAttribute(weight, 4))
+    parts.push(geometry)
+    lines.push(line)
+  }
+
+  const people = PEOPLE.map((p, n) => {
+    const size = p.size ?? 1, yaw = p.turn ?? -p.x * 0.025
+    const place = (b: THREE.Bone) => {
+      b.rotation.y = yaw
+      b.scale.setScalar(size)
+      return b
+    }
+    // What stays on the ground: the contact shadow and the stool.
+    const ground = place(bone(root, p.x, 0, p.z))
+    add(ground, new THREE.CircleGeometry(0.33, 8), '#94826F', [0, 0.012, p.sit ? 0.1 : 0], [1, 0.75, 1], [-Math.PI / 2, 0, 0], { line: false })
+    const body = place(bone(root, p.x, 0, p.z))
+    // Sitting lowers everything above the hips.
+    const drop = p.sit ? 0.31 : 0, hip = 0.62 - drop
+    if (p.sit) {
+      const stool = n % 2 ? '#7FA8C9' : '#D98E7E'
+      add(ground, new THREE.BoxGeometry(), stool, [0, 0.21, -0.06], [0.42, 0.07, 0.4])
+      for (const x of [-0.13, 0.13]) add(ground, new THREE.BoxGeometry(), stool, [x * 1.2, 0.09, -0.06], [0.07, 0.19, 0.34])
+    }
+    for (const s of [-1, 1]) {
+      if (p.sit) {
+        add(body, tube(0.095, 0.105, 0.3), p.pants, [s * 0.12, hip, 0.14], [1, 1, 1], [Math.PI / 2, 0, 0])
+        add(body, tube(0.085, 0.07, 0.3), p.pants, [s * 0.12, hip - 0.12, 0.29], [1, 0.75, 1])
+      } else add(body, tube(0.105, 0.075, 0.52), p.pants, [s * 0.115, 0.36, 0])
+      add(body, ball(), '#4A3B40', [s * 0.12, 0.075, p.sit ? 0.32 : 0.04], [0.1, 0.075, 0.14])
+    }
+    add(body, ball(8, 4), p.pants, [0, hip + 0.02, 0], [0.21, 0.12, 0.15])
+    const torso = [[0.19, 0], [0.19, 0.12], [0.235, 0.32], [0.2, 0.39], [0.07, 0.43]].map(([r, y]) => new THREE.Vector2(r, y))
+    add(body, new THREE.LatheGeometry(torso, 9), p.shirt, [0, hip + 0.04, 0], [1, 1, 0.7])
+    if (p.extra === 'apron') add(body, new THREE.BoxGeometry(), '#8FB7AE', [0, hip + 0.04, 0.15], [0.3, 0.46, 0.04])
+    if (p.extra === 'backpack') add(body, ball(8, 6), '#7C9A8E', [0, hip + 0.26, -0.19], [0.19, 0.21, 0.13])
+    if (p.extra === 'vest') add(body, new THREE.LatheGeometry(torso.slice(0, 4), 9, 0.5, Math.PI * 2 - 1), '#C9A86A', [0, hip + 0.045, 0], [1.05, 1, 0.75], [0, 0, 0], { line: false })
+
+    const head = bone(body, 0, 1.32 - drop)
+    const skin = SKINS[p.skin], hairColor = p.hairColor ?? (n % 3 ? '#2B2127' : '#4A2E22')
+    add(head, headShapeOf(ball(12, 8), 1), skin)
+    const faces = FEELINGS.map((_, f) => {
+      const b = bone(head, 0, 0)
+      add(b, headShapeOf(new THREE.SphereGeometry(1, 7, 5, Math.PI / 2 - 1.02, 2.04, 1.0, 1.38), 1.014), '#FFFFFF', [0, 0, 0], [1, 1, 1], [0, 0, 0], { rect: RECT.face(p.skin * 2 + f), line: false })
+      return b
+    })
+    if (p.hair === 'thin') for (const s of [-1, 1]) add(head, ball(), hairColor, [s * 0.25, 0.14, -0.08], [0.09, 0.1, 0.15])
+    else if (p.hair) {
+      // A cap of hair down to a hairline: high on the brow, low at the nape.
+      const long = p.hair === 'bob'
+      const cap = new THREE.SphereGeometry(1, 12, 4, 0, Math.PI * 2, 0, Math.PI / 2), position = cap.getAttribute('position'), v = new THREE.Vector3()
+      for (let i = 0; i < position.count; i++) {
+        v.fromBufferAttribute(position, i)
+        const angle = Math.atan2(v.z, v.x), ahead = Math.sin(angle), row = Math.floor(i / 13) / 4
+        const line = ahead > 0 ? 0 + 0.58 * Math.min(1, ahead * 1.6) : (long ? -0.75 : -0.55) * Math.min(1, -ahead * 1.5) + (long ? -0.45 * (1 + ahead) : 0)
+        const theta = row * Math.acos(line)
+        v.set(Math.cos(angle) * Math.sin(theta), Math.cos(theta), Math.sin(angle) * Math.sin(theta))
+        headShape(v, long && row > 0.7 ? 1.16 : 1.08)
+        position.setXYZ(i, v.x, v.y, v.z)
+      }
+      cap.computeVertexNormals()
+      add(head, cap, hairColor)
+      if (p.hair === 'bun') add(head, ball(8, 5), hairColor, [0, 0.19, -0.29], [0.12, 0.11, 0.11])
+      if (p.hair === 'pony') add(head, ball(8, 5), hairColor, [0, 0, -0.34], [0.1, 0.2, 0.11], [0.5, 0, 0])
+    }
+    if (p.hat === 'nonla') add(head, new THREE.ConeGeometry(0.47, 0.25, 12, 1, true), '#EFD9A0', [0, 0.41, -0.03], [1, 1, 1], [-0.16, 0, 0])
+    if (p.hat === 'helmet') add(head, new THREE.SphereGeometry(1, 12, 5, 0, Math.PI * 2, 0, 1.35), '#E8E2D2', [0, 0.1, -0.02], [0.36, 0.33, 0.34], [-0.25, 0, 0])
+    if (p.hat === 'cap') {
+      add(head, new THREE.SphereGeometry(1, 10, 4, 0, Math.PI * 2, 0, 1.2), '#7FA08A', [0, 0.11, 0], [0.33, 0.29, 0.31])
+      add(head, ball(8, 4), '#7FA08A', [0, 0.24, 0.3], [0.17, 0.025, 0.13])
+    }
+
+    const arms = [-1, 1].map(s => {
+      const arm = bone(body, s * 0.23, 1.01 - drop)
+      // Held out a little from the body; someone with a glass holds it up in front.
+      const holds = p.extra === 'glass' && s > 0
+      add(arm, ball(), p.shirt, [0, 0, 0], [0.085, 0.085, 0.085], [0, 0, 0], { line: false })
+      add(arm, tube(0.08, 0.065, 0.2), p.shirt, [s * 0.012, -0.1, 0], [1, 1, 1], [0, 0, s * 0.09])
+      const elbow = [s * 0.025, -0.19, 0]
+      add(arm, tube(0.052, 0.045, 0.21), skin, holds ? [elbow[0], elbow[1], 0.1] : [s * 0.033, -0.29, 0], [1, 1, 1], holds ? [Math.PI / 2, 0, 0] : [0, 0, s * 0.05])
+      const hand = holds ? [elbow[0], elbow[1], 0.23] : [s * 0.038, -0.41, 0]
+      add(arm, ball(), skin, hand, [0.066, 0.072, 0.062])
+      if (holds) add(arm, new THREE.CylinderGeometry(0.05, 0.04, 0.14, 7), '#D9A25A', [hand[0], hand[1] + 0.09, hand[2]])
+      return arm
+    })
+    return { body, head, arms, faces, sit: !!p.sit, size, yaw, rest: p.arms ?? [0, 0], phase: n * 2.4, lift: 0, holds: p.extra === 'glass' }
+  })
+
+  const geometry = mergeGeometries(parts)
+  const outline = new THREE.BufferGeometry()
+  for (const name of ['position', 'skinIndex', 'skinWeight']) outline.setAttribute(name, geometry.getAttribute(name))
+  const smooth = parts.map(smoothNormals)
+  const normals = new Float32Array(geometry.getAttribute('position').count * 3), indices: number[] = []
+  let offset = 0
+  parts.forEach((part, i) => {
+    normals.set(smooth[i].array as Float32Array, offset * 3)
+    if (lines[i]) for (const index of part.index!.array) indices.push(index + offset)
+    offset += part.getAttribute('position').count
+    part.dispose()
+  })
+  outline.setAttribute('normal', new THREE.BufferAttribute(normals, 3))
+  outline.setIndex(indices)
+
+  root.updateMatrixWorld(true)
+  const skeleton = new THREE.Skeleton(bones)
+  for (const mesh of [new THREE.SkinnedMesh(geometry, toon({ map: paintFaces(), vertexColors: true })), new THREE.SkinnedMesh(outline, ink)]) {
+    mesh.frustumCulled = false
+    root.add(mesh)
+    mesh.bind(skeleton)
+  }
+  // Hidden only after binding: the rest pose needs both faces at full size.
+  for (const person of people) person.faces[1].scale.setScalar(0)
+  return { root, people }
+}
+
+function headShapeOf(geometry: THREE.BufferGeometry, size: number) {
+  const position = geometry.getAttribute('position'), v = new THREE.Vector3()
+  for (let i = 0; i < position.count; i++) {
+    headShape(v.fromBufferAttribute(position, i), size)
+    position.setXYZ(i, v.x, v.y, v.z)
+  }
+  geometry.computeVertexNormals()
+  return geometry
+}
+
+/** The neighbours idle softly, and throw up their arms and hop after either side scores. */
 export function Supporters() {
-  const crowd = useRef<THREE.InstancedMesh>(null)
-  const pose = useMemo(() => new THREE.Object3D(), [])
-  const color = useMemo(() => new THREE.Color(), [])
+  const [crowd] = useState(build)
+  const people = useRef(crowd.people)
   const time = useRef(0)
   useFrame((_, delta) => {
-    const mesh = crowd.current
-    if (!mesh || match.getState().paused) return
-    const phase = match.getState().phase
+    const { paused, phase } = match.getState()
+    if (paused) return
     const cheering = phase.kind === 'result' && (phase.result === 'goal' || phase.result === 'away')
-    time.current += Math.min(delta, 0.05)
-    const updateColor = !mesh.instanceColor
-    for (let i = 0; i < positions.length; i++) {
-      const x = positions[i], z = -10.65 - (i % 3) * 0.32
-      const pulse = Math.sin(time.current * (cheering ? 8 : 2.3) + i * 4.8)
-      const y = 0.94 + 0.055 * (i % 4) + pulse * (cheering ? 0.105 : 0.013)
-      const shirt = tops[(i * 5 + Math.floor(i / 3)) % tops.length]
-      const face = skin[i % skin.length]
-      const draw = (part: number, px: number, py: number, pz: number, w: number, h: number, d: number, paint: string, roll = 0) => {
-        pose.position.set(x + px, py, z + pz)
-        pose.rotation.set(0, -x * 0.038, roll)
-        pose.scale.set(w, h, d)
-        pose.updateMatrix()
-        mesh.setMatrixAt(i * parts + part, pose.matrix)
-        if (updateColor) mesh.setColorAt(i * parts + part, color.set(paint))
-      }
-      draw(0, 0, y, 0, 0.27, 0.38, 0.18, shirt)
-      draw(1, 0, y+0.49, 0, 0.205, 0.235, 0.2, face)
-      draw(2, 0, y+0.62, -0.04, 0.215, 0.155, 0.22, '#251e22')
-      draw(3, 0, y-0.3, 0, 0.24, 0.19, 0.16, '#222d3c')
-      for (const side of [-1,1]) {
-        const lift = cheering ? 2.4 + pulse * 0.34 : 0.3 + 0.12 * pulse
-        draw(side === -1 ? 4 : 5, side*0.12, 0.33, 0, 0.095, 0.36, 0.11, '#28303b')
-        draw(side === -1 ? 6 : 7, side*(0.24 + 0.24*Math.sin(lift)), y+0.18-0.24*Math.cos(lift), 0.06,
-          0.08, 0.29, 0.085, face, side*lift)
-      }
+    const dt = Math.min(delta, 0.05), t = time.current += dt
+    for (const p of people.current) {
+      p.lift += ((cheering ? 1 : 0) - p.lift) * (1 - Math.exp(-9 * dt))
+      const pulse = Math.sin(t * 9 + p.phase)
+      p.body.position.y = p.sit ? 0 : Math.abs(pulse) * 0.16 * p.lift * p.size
+      p.body.rotation.z = Math.sin(t * 1.3 + p.phase) * 0.025
+      p.head.rotation.y = Math.sin(t * 0.55 + p.phase * 1.7) * 0.28 * (1 - p.lift)
+      p.head.rotation.z = Math.sin(t * 1.9 + p.phase) * 0.04
+      p.arms.forEach((arm, i) => {
+        const s = i * 2 - 1
+        // The hand with the glass stays low enough not to pour it out.
+        const up = p.holds && s > 0 ? 1.1 : 2.55
+        // A raised hand waves.
+        const rest = p.rest[i] + Math.sin(t * (p.rest[i] > 2 ? 5 : 1.6) + p.phase) * (p.rest[i] > 2 ? 0.2 : 0.03)
+        arm.rotation.z = s * (rest + p.lift * (up + pulse * 0.25 - rest))
+      })
+      p.faces[0].scale.setScalar(cheering ? 0 : 1)
+      p.faces[1].scale.setScalar(cheering ? 1 : 0)
     }
-    mesh.instanceMatrix.needsUpdate = true
-    if (updateColor && mesh.instanceColor) mesh.instanceColor.needsUpdate = true
   })
-  return <instancedMesh ref={crowd} args={[undefined, undefined, positions.length * parts]} frustumCulled={false}>
-    <sphereGeometry args={[1, 7, 4]} />
-    <primitive object={cloth} attach="material" />
-  </instancedMesh>
+  return <primitive object={crowd.root} />
 }
