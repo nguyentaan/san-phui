@@ -1,5 +1,15 @@
 # SÂN PHỦI · Version history
 
+## v0.29.0 · A cartoon afternoon
+
+First step of the visual redesign ([art direction](docs/art-direction.md)). Rules, physics, AI and input are unchanged.
+
+- The night match is now a late afternoon: a warm sun, violet shade and a painted sky with clouds.
+- Cel shading for the scenery, players, crowd and ball. The floodlight towers stay, switched off.
+- Painted turf with mowing stripes and leaf shade that sways slightly. With reduced motion it stays still.
+- Rounder tree crowns, and the crowd wears pastels so the shirts stand out.
+- Static scenery is merged after loading: a 5v5 kickoff went from 1,579 to about 345 draw calls. Triangles went from 194,000 to about 227,000.
+
 ## v0.28.1 · The blue keeper holds a dribbled ball
 
 - In 2v2 to 5v5, the blue keeper now takes a low ball within 0.75 m, whether you are dribbling it or it is rolling slowly, then throws it out. A struck ball is still saved only by contact.

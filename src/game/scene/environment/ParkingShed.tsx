@@ -95,7 +95,6 @@ export function ParkingShed({
       {/* hanging bulb + warm pool of light */}
       <mesh geometry={GEO.cylLow} material={MAT.steelDark} position={[0, 2.86, 0.55]} scale={[0.014, 0.5, 0.014]} />
       <mesh geometry={GEO.sphere} material={MAT.warmBulb} position={[0, 2.58, 0.55]} scale={[0.085, 0.1, 0.085]} />
-      <pointLight position={[0, 2.42, 0.6]} color="#FFD08A" intensity={11} distance={9} decay={2} />
 
       {/* parked scooters */}
       {PARKED_BIKES.map((bike, i) => (

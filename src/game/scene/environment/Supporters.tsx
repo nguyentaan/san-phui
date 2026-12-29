@@ -2,13 +2,16 @@ import { useMemo, useRef } from 'react'
 import { useFrame } from '@react-three/fiber'
 import * as THREE from 'three'
 import { match } from '../../systems/Match'
+import { toon } from '../toon'
 
-const tops = ['#de4944', '#fdd054', '#1767c9', '#e5ede6', '#2b9487', '#e7734c']
+const cloth = toon({})
+
+const tops = ['#f3b7a6', '#fdd97a', '#8fc7c0', '#f1ecdc', '#a9bd8a', '#d9a9cf']
 const skin = ['#f7b47f', '#d58a56', '#e8aa7c']
 const positions = [-12.4,-11.6,-10.9,-9.9,-6.8,-6.1,-5.4,-4.6,-3.25,-2.45,2.3,3.1,4.45,5.2,6,6.7,7.4,13.1,13.8]
 const parts = 8
 
-/** Low-poly spectators share one instanced draw, including arms raised after a goal. */
+/** Spectators share one instanced draw, including arms raised after a goal. */
 export function Supporters() {
   const crowd = useRef<THREE.InstancedMesh>(null)
   const pose = useMemo(() => new THREE.Object3D(), [])
@@ -50,7 +53,7 @@ export function Supporters() {
     if (updateColor && mesh.instanceColor) mesh.instanceColor.needsUpdate = true
   })
   return <instancedMesh ref={crowd} args={[undefined, undefined, positions.length * parts]} frustumCulled={false}>
-    <dodecahedronGeometry args={[1]} />
-    <meshLambertMaterial />
+    <sphereGeometry args={[1, 7, 4]} />
+    <primitive object={cloth} attach="material" />
   </instancedMesh>
 }

@@ -3,6 +3,7 @@ import * as THREE from 'three'
 import type { MapConfig } from '../../shared/types/game'
 import { getFieldBounds } from '../core/FieldBounds'
 import { createEnvAssets } from './environment/assets'
+import { Baked } from './environment/Baked'
 import { Supporters } from './environment/Supporters'
 import { SideCourts } from './environment/SideCourts'
 import { B40Fence } from './environment/B40Fence'
@@ -38,11 +39,11 @@ const TOP_WIRE_OFFSETS = [-1.05, -0.35, 0.35, 1.05]
 const LOW_WIRE_OFFSETS = [-0.78, 0.78]
 
 /**
- * Map 01 — Saigon Night Football.
- * A neighbourhood mini-pitch at night: artificial turf inside a B40 fence, ringed by
+ * Map 01 — Saigon street football.
+ * A neighbourhood mini-pitch in the late afternoon: artificial turf inside a B40 fence, ringed by
  * Vietnamese tube houses, a banner stand, drink shop, motorbike shed, floodlights,
- * power poles, tropical trees and plastic street furniture. Every object is real
- * low-poly 3D geometry built from reusable components and kept outside the pitch.
+ * power poles, tropical trees and plastic street furniture. Every object is built
+ * from reusable components, kept outside the pitch and merged into a few meshes after mount.
  */
 export function Environment({ config }: { config: MapConfig }) {
   const { halfLength, halfWidth } = getFieldBounds(config.pitch)
@@ -107,13 +108,12 @@ export function Environment({ config }: { config: MapConfig }) {
       <fog attach="fog" args={[light.fogColor, light.fogNear, light.fogFar]} />
       <mesh geometry={GEO.sphere} material={skyMaterial} scale={[160, 160, 160]} renderOrder={-10} frustumCulled={false} />
 
-      {/* cool night base + soft moon fill */}
-      <ambientLight intensity={light.ambientIntensity * 0.83} color="#9bb9f5" />
-      <hemisphereLight args={['#7E9AD0', '#3B4438', 0.55]} />
+      {/* late afternoon: a warm sun from the camera side and left, and a violet fill that colours the shade */}
+      <hemisphereLight args={['#A9B4FF', '#B98A9E', light.ambientIntensity]} />
       <directionalLight
-        position={[8, 20, 12]}
-        intensity={0.52}
-        color="#C6D8FF"
+        position={[-14, 17, 14]}
+        intensity={light.sunIntensity}
+        color={light.sunColor}
         castShadow
         shadow-mapSize={[2048, 2048]}
         shadow-bias={-0.0005}
@@ -126,11 +126,12 @@ export function Environment({ config }: { config: MapConfig }) {
         shadow-camera-far={70}
       />
 
-      {/* four floodlight towers around the pitch */}
-      <FloodlightRig position={[-14.2, 0, -11.6]} aim={[-4.5, 0, 2.0]} color={light.floodlightColor} intensity={light.floodlightIntensity} facing={1} height={8.6} />
-      <FloodlightRig position={[14.2, 0, -11.6]} aim={[4.5, 0, 2.0]} color={light.floodlightColor} intensity={light.floodlightIntensity * 0.94} facing={1} height={8.6} />
-      <FloodlightRig position={[-16.6, 0, 11.6]} aim={[-3.5, 0, -2.0]} color={light.floodlightColor} intensity={light.floodlightIntensity * 0.72} facing={-1} height={8.2} />
-      <FloodlightRig position={[16.6, 0, 11.6]} aim={[3.5, 0, -2.0]} color={light.floodlightColor} intensity={light.floodlightIntensity * 0.72} facing={-1} height={8.2} />
+      <Baked>
+      {/* four floodlight towers around the pitch, unlit until evening */}
+      <FloodlightRig position={[-14.2, 0, -11.6]} height={8.6} />
+      <FloodlightRig position={[14.2, 0, -11.6]} height={8.6} />
+      <FloodlightRig position={[-16.6, 0, 11.6]} facing={-1} height={8.2} />
+      <FloodlightRig position={[16.6, 0, 11.6]} facing={-1} height={8.2} />
 
       {/* ── GROUND / YARD ───────────────────────────────────────────── */}
       <mesh geometry={GEO.plane} material={MAT.street} rotation={[-Math.PI / 2, 0, 0]} position={[0, -0.08, 0]} scale={[220, 220, 1]} receiveShadow />
@@ -148,14 +149,12 @@ export function Environment({ config }: { config: MapConfig }) {
 
       {/* ── B40 FENCE ───────────────────────────────────────────────── */}
       <SideCourts edge={fenceHalfL} />
-      <Supporters />
       <group position={[0, -0.03, 0]}>
         <B40Fence halfLength={fenceHalfL} halfWidth={fenceHalfW} farHeight={fenceHeightFar} nearHeight={fenceHeightNear} assets={assets} />
       </group>
 
       {/* ── VENUE STALLS & SIGNAGE ──────────────────────────────────── */}
       <BannerStand position={[0, -12.25]} assets={assets} />
-      <pointLight position={[0, 2.35, -11.85]} color="#FFDCA8" intensity={9} distance={7.5} decay={2} />
 
       <DrinkShop position={[8.85, -13.35]} assets={assets} />
       <Parasol position={[12.15, 0, -12.3]} canopy={assets.parasol} rotation={0.4} />
@@ -230,6 +229,8 @@ export function Environment({ config }: { config: MapConfig }) {
       <PlasticChair position={[-5.52, 0, 11.12]} color="red" rotation={-0.58} />
       <PlasticStool position={[-6.4, 0, 12.1]} color="blue" rotation={0.3} />
       <PlasticChair position={[-4.35, 0, 11.25]} color="red" rotation={-0.18} />
+      </Baked>
+      <Supporters />
     </group>
   )
 }

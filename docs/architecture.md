@@ -15,6 +15,7 @@ sources:
 **Purpose:** settle who owns the match before we add a match ending, a working tackle and sound.
 **Scope:** match rules, shared state and update order. Scenery, player models and the camera stay as they are.
 **Not proposed:** a new framework, an entity-component system or a rewrite.
+**Look:** colours, light and the drawing budget are in [art-direction.md](art-direction.md).
 
 Lines tagged `[ASSUMPTION]` are proposals that the product owner has not confirmed.
 

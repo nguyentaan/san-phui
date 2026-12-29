@@ -144,7 +144,6 @@ export function DrinkShop({
       </group>
 
       {/* warm glow spilling onto the counter and chairs */}
-      <pointLight position={[0, 2.15, frontZ + 0.42]} color="#FFC97F" intensity={12} distance={10} decay={2} />
     </group>
   )
 }
