@@ -10,6 +10,21 @@ Trong trận đấu, giữ **S**, **A** hoặc **W** khi đá biên và phạt g
 
 Dùng phím mũi tên để di chuyển và ngắm. Giữ **S** để tăng lực chuyền hoặc **D** để tăng lực sút, thả phím để đá. **E** chạy nhanh, **W** chọc khe, **Z + D** sút xoáy, nhấn **D** hai lần để sút chìm. **A** chuyền bổng khi có bóng và xoạc khi không có bóng. **Q** đổi người khi phòng thủ. Nhấn **P** để xem hướng dẫn.
 
+### Tay cầm
+
+Trình duyệt hỗ trợ tay cầm chuẩn (USB/Bluetooth, `mapping: "standard"`). Nhấn một nút trên tay cầm để trình duyệt nhận tay cầm; nếu chưa thấy, cắm lại rồi nhấn nút. Bàn phím và cảm ứng vẫn dùng bình thường.
+
+- **Cần trái**: di chuyển analog (vùng chết nhỏ ở giữa); đẩy hết cỡ để chạy nhanh. Cần trái không đổi hướng ngắm. Khi đang dùng cần cảm ứng thì cần cảm ứng được ưu tiên.
+- **D-pad**: trái/phải ngắm góc trái/phải (`-1` / `+1`), lên ngắm giữa (`0`) — dùng cho trận đấu, đá phạt và thử thách 5 cú sút.
+- **A**: sút — giữ để tăng lực, thả để đá; nhấn **A** hai lần liên tiếp để sút chìm. Trong thử thách 5 cú sút, **A** là nút sút.
+- **B**: chuyền (giữ để tăng lực, thả để chuyền).
+- **X**: xoạc khi không có bóng / chuyền bổng khi có bóng; ở đá phạt, giữ **X** để canh lực chuyền bổng.
+- **Y**: đổi người khi phòng thủ.
+- **LB**: chọc khe (giữ để canh lực ở đá phạt).
+- **RB**: giữ để sút xoáy cùng **A** (như giữ **Z** khi sút bằng bàn phím).
+- **RT**: chạy nhanh (giữ).
+- **Start**: tạm dừng / tiếp tục. Khi đang tạm dừng, chỉ **Start** có tác dụng; nhả và nhấn lại nút hành động sau khi tiếp tục để tránh sút nhầm.
+
 ## React + TypeScript + Vite
 
 This template provides a minimal setup to get React working in Vite with HMR and some Oxlint rules.

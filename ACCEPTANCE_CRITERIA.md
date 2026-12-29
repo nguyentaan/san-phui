@@ -207,6 +207,17 @@ Reference frames from the product owner: (1) a close-up of the ball hitting the 
 | F4-05 | Data correctness: title card uses F3 scorer/name/number and current score; handles red/blue goals, cup team names, own-goal fallback and 1v1–5v5; challenge goals show the concise goal feedback; no wrong player/team or stale score. | A + M |
 | F4-06 | Quality gates and docs: build, lint, `check-duel.mjs` (updated celebration-timing assertions), `keeper-arena.mjs` pass; docs updated (`docs/architecture.md` celebration duration, `docs/art-direction.md` goal cinematic style, `CHANGELOG.md`, version); manual visual check at desktop and phone viewport recorded with observations (or explicit NOT VERIFIED/BLOCKED). | A + R + M |
 
+## N2 — Standard gamepad support (post-feedback feature)
+
+| ID | Criterion | Evidence |
+|---|---|---|
+| N2-01 | Standard-mapping gamepads (`Gamepad.mapping === 'standard'`) are polled once per frame from the game loop through `InputManager` (no game rules in components/GameLoop; no per-frame React state; keyboard/touch unchanged when absent; missing/throwing/empty/non-standard/disconnected APIs are safe no-ops). | A + R |
+| N2-02 | Left stick analog movement: radial dead zone 0.18, magnitude preserved/clamped ≤1, >0.9 sets sprint, diagonal normalized, no aim change; precedence touch stick > pad stick > keyboard documented; partial magnitudes scale speed (0.5 → 3.2 m/s, 0.92 → ~8.46 m/s) without snapping. | A + R |
+| N2-03 | Button mapping through existing InputManager: A=KeyD shoot hold/release single commit (double-tap ≤240 ms low shot; challenge shoot), B=KeyS pass, X=KeyA tackle/loft/set-piece charge, Y=KeyQ switch, LB=KeyW through/set-piece charge, RB=KeyZ curl modifier for shots, RT=KeyE sprint, D-pad left/right/up aim −1/+1/0 edge-triggered, Start=Escape pause/resume. | A + R |
+| N2-04 | State safety: paused frames ignore actions and only Start works; button held across pause/blur/disconnect requires fresh press after resume (no ghost shots); disconnect/blur/visibility cancel pending charges without firing and clear stick; simultaneous keyboard/touch + pad holds do not cancel each other and commit once. | A + R |
+| N2-05 | Player-facing gamepad mapping documented in Vietnamese in README and pause help; AD-8/CHANGELOG updated; version synced (0.39.0); zero simulation/balance change (balance digests identical); all existing gates/browser checks pass. | A + R + M |
+| N2-06 | Physical controller hardware check in a real browser (stick/sprint, A charge/release/low, D-pad aim, Start pause/resume, disconnect mid-charge); mocked Gamepad API tests + browser smoke if hardware unavailable, recorded as NOT VERIFIED otherwise. | M |
+
 ## Completion rule
 
 A requirement in `GOAL.md` / `ROADMAP.md` is marked **Done** in `PROGRESS.md` only when:

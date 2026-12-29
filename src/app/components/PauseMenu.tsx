@@ -20,6 +20,9 @@ const CONTROLS = [
   ['P / Esc', 'Tạm dừng hoặc tiếp tục trận đấu'],
   ['R', 'Giao bóng lại hoặc chơi lại sau khi kết thúc'],
   ['F / C', 'Ngã / Ăn mừng'],
+  ['Cần trái', 'Tay cầm: di chuyển, đẩy hết cỡ để chạy; D-pad ngắm góc'],
+  ['A B X Y', 'Tay cầm: Sút (giữ/thả, nhấn đôi sút chìm) · Chuyền · Xoạc/Bổng · Đổi người'],
+  ['LB RB RT · Start', 'Tay cầm: Chọc khe · Giữ xoáy · Chạy nhanh · Tạm dừng'],
 ]
 
 const RULES = [

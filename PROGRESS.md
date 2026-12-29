@@ -12,9 +12,9 @@
 | Repository state at initialization | Pre-existing uncommitted `package.json` / `package-lock.json` change adding `@opencode-ai/sdk@^1.19.6`; preserved untouched and excluded from initialization checkpoint. |
 | OpenCode | 1.19.6 |
 | Runtime | Node v24.21.0, npm 11.19.0, Windows / PowerShell |
-| Active branch | `feature/f4-goal-cinematics` — merge commit `e462ac5` integrates upstream `origin/main` (v0.37.1) + F1–F4 as **v0.38.0**; QA merge PASS; no remote push yet |
-| Current phase | **Feedback sprint integrated with upstream main (v0.38.0)** — F1–F4 all Done (QA PASS) + upstream v0.35–v0.37.1 (QA merge PASS). Next: push/PRs, then new essential features each on own branch/PR per product-owner instruction. |
-| Current task | **Push + PR for integration branch; then new essential feature branches/PRs.** |
+| Active branch | `feature/gamepad-support` (stacked on integrated v0.38.0 `02f77d8`); N2 QA PASS, commit pending. Integration branch `feature/f4-goal-cinematics` pushed as `origin/feature/feedback-sprint-v0.38`, PR #37; N1 movement feature pushed as `feature/movement-framerate-independence`, PR #39. |
+| Current phase | **Post-feedback essential features** — feedback sprint v0.38.0 integrated with upstream & PR #37 open (QA merge PASS); N1 movement precision v0.38.1 Done (QA PASS, PR #39); N2 gamepad support v0.39.0 Done (QA PASS, PR pending). |
+| Current task | **Commit/push N2 + open PR; final report.** |
 | Blockers | None. See "Environment notes and open risks". |
 
 ## Status legend
@@ -203,6 +203,13 @@ No remote push performed or authorized.
 - The full `node check-balance.mjs` baseline launched during initialization completed with exit 0 and is recorded in the baseline evidence table above. It is a statistical baseline, not a PASS/FAIL gate.
 - Tailwind v4 automatically scans non-ignored Markdown files, adding 0.04 kB to the CSS bundle after initialization docs were added. Not a gate issue; if unwanted later, scope Tailwind sources explicitly.
 
+## Post-feedback essential features
+
+| Feature | Branch / PR | Status | QA verdict | Evidence |
+|---|---|---|---|---|
+| N1 — Frame-rate independent player movement (P1) | `feature/movement-framerate-independence`, PR #39 https://github.com/nguyentaan/san-phui/pull/39 | Done, v0.38.1 | PASS cycle 1 (no Blocker/Major/Minor) | `docs/reviews/2026-12-30-n1-movement-precision.md`; drift 0.114→0.0163 m; P1-01…P1-09 suite; balance boundary ±15 pp; browser 26/26; P1-10 human feel residual |
+| N2 — Gamepad support | `feature/gamepad-support` (commit/PR after QA) | Done, v0.39.0 | PASS cycle 1 (no Blocker/Major; Minor RB wording fixed; physical controller NOT VERIFIED) | `docs/reviews/2026-12-30-n2-gamepad.md`; check-duel `Gamepad input checks passed`; balance digests byte-identical v0.38.0; browser 26/26 incl pause gamepad rows; residual real-hardware manual check |
+
 ## Upstream main sync (2026-12-30)
 
 - `git fetch origin --prune`: `origin/main` had advanced 18 commits from our base `32d992b` to `0a97a01` (v0.37.1: notebook/comic HUD and effects, sports-anime players, lower camera/worn sunny pitch, new share picture/end cards).
@@ -216,4 +223,5 @@ No remote push performed or authorized.
 - 2026-12-29 — Created with baseline audit, metrics, agent setup and initialization log.
 - 2026-12-29 — Recorded completed balance matrix, QA PASS report link, real subagent delegation evidence, QA Minor fixes, P1 readiness findings and criteria clarifications.
 - 2026-12-30 — Added feedback sprint F1–F4 criteria; F1 cycle 1 implemented + QA BLOCKED (manual); cycle 2 rework after product-owner playtest; QA PASS; F1 marked Done; Yuka spike evaluated and rejected/removed.
-- 2026-12-30 — F2 implemented (cycle 2 PASS after rebound-lock fix), F3 names/scorer PASS, F4 cinematics PASS (cycle 2 after balance/impact fixes); synced upstream `origin/main` v0.37.1 with QA merge PASS as v0.38.0; merge commit `e462ac5`.
+- 2026-12-30 — F2 implemented (cycle 2 PASS after rebound-lock fix), F3 names/scorer PASS, F4 cinematics PASS (cycle 2 after balance/impact fixes); synced upstream `origin/main` v0.37.1 with QA merge PASS as v0.38.0; merge commit `e462ac5`; pushed `feature/feedback-sprint-v0.38`, PR #37.
+- 2026-12-30 — N1 movement precision (v0.38.1) QA PASS, commit `01319af`, PR #39; N2 gamepad support (v0.39.0) QA PASS with Minor RB docs wording fixed, commit/PR pending.
