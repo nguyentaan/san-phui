@@ -4,8 +4,7 @@ import { buildPlayer } from './PlayerRig'
 import { PLAYER_ASSET_CONFIG } from '../../core/AssetConfig'
 const scale = PLAYER_ASSET_CONFIG.scale
 export function createKeeper() {
-  const asset = buildPlayer('goalkeeper', 1)
-  const { root } = asset
+  const root = buildPlayer('goalkeeper', 1)
   root.scale.setScalar(scale)
   const joint = (name: string) => root.getObjectByName(name)!
   const hips = joint('Hips')
@@ -37,6 +36,6 @@ export function createKeeper() {
     center.set(0, 0.19, 0).applyMatrix4(root.matrixWorld)
     for (const side of sides) side.hand.set(0, -0.205, 0.015).applyMatrix4(side.elbow.matrixWorld)
   }
-  return { ...asset, pose, center, sides }
+  return { root, pose, center, sides }
 }
 

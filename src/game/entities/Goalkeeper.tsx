@@ -1,5 +1,5 @@
 import { Vector3 } from 'three'
-import { useEffect, useMemo, useRef } from 'react'
+import { useMemo, useRef } from 'react'
 import { BallCollider, CapsuleCollider, RigidBody, useBeforePhysicsStep, type RapierRigidBody } from '@react-three/rapier'
 import { gameRuntime } from '../core/GameRuntime'
 import { PLAYER_ASSET_CONFIG } from '../core/AssetConfig'
@@ -17,7 +17,6 @@ export function Goalkeeper({ x, width }: { x: number; width: number }) {
   const motion = useRef(new KeeperMotion())
   const rig = useMemo(() => createKeeper(), [])
   const mirrored = useMemo(() => ({ ...gameRuntime, ballPosition: new Vector3(), ballVelocity: new Vector3() }), [])
-  useEffect(() => () => rig.dispose(), [rig])
   useBeforePhysicsStep(world => {
     if (x < 0) {
       mirrored.ballPosition.copy(gameRuntime.ballPosition).applyAxisAngle(up, Math.PI)
