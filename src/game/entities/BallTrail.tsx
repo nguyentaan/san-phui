@@ -1,3 +1,4 @@
+import { match } from '../systems/Match'
 import { useMemo, useRef } from 'react'
 import { useFrame } from '@react-three/fiber'
 import * as T from 'three'
@@ -32,7 +33,7 @@ export function BallTrail({ radius }: { radius: number }) {
   useFrame(({camera}, delta) => {
     const trail = state.current
     const ribbon = mesh.current
-    if (!ribbon) return
+    if (!ribbon || match.getState().paused) return
     const { samples, times, position, tint, tangent, across, view, color } = trail
     if (trail.id !== game.strikeId) {
       trail.id = game.strikeId
@@ -43,7 +44,8 @@ export function BallTrail({ radius }: { radius: number }) {
     }
     trail.age += delta
     const shot = game.strikeKind === 'kick'
-    const lifetime = shot ? 0.175 : 0.125
+    const power = shot && game.powerShot
+    const lifetime = power ? 0.28 : shot ? 0.175 : 0.125
     const speed = game.ballVelocity.length()
     if (!game.strikeKind || game.controllingBall || trail.age > (shot ? 1.35 : 1) ||
         speed < 2 || delta > 0.2 || game.ballPosition.distanceToSquared(samples[0]) > 36) trail.length = 0
@@ -66,10 +68,10 @@ export function BallTrail({ radius }: { radius: number }) {
       const t = Math.min(1,Math.max(0,(trail.age-times[i])/lifetime))
       tangent.subVectors(samples[Math.max(0,i-1)],samples[Math.min(trail.length-1,i+1)])
       view.subVectors(camera.position,p)
-      across.crossVectors(tangent,view).normalize().multiplyScalar(radius * (shot ? 0.92 : 0.62) * (1-t))
+      across.crossVectors(tangent,view).normalize().multiplyScalar(radius * (power ? 1.48 : shot ? 0.92 : 0.62) * (1-t))
       position.setXYZ(2*i,p.x-across.x,p.y-across.y,p.z-across.z)
       position.setXYZ(2*i+1,p.x+across.x,p.y+across.y,p.z+across.z)
-      color.copy(trail.white).lerp(shot ? trail.hot : trail.cool, Math.min(1,t*3.5))
+      color.copy(trail.white).lerp(shot && game.strikeTeam > 0 ? trail.hot : trail.cool, Math.min(1,t*3.5))
       const alpha = fade * (1-t) * (shot ? 0.88 : 0.72)
       tint.setXYZW(i*2,color.r,color.g,color.b,alpha)
       tint.setXYZW(i*2+1,color.r,color.g,color.b,alpha)

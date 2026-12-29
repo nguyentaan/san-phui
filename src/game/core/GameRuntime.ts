@@ -1,3 +1,4 @@
+import type { KeeperMotion } from '../systems/KeeperMotion'
 import * as THREE from 'three'
 import type { PlayerAnimation } from '../../shared/types/animation'
 
@@ -29,6 +30,13 @@ export const gameRuntime = {
   shotAngle: Math.PI / 2,
   defenderGap: Infinity,
   fieldPlayers: [] as ReadonlyArray<{x: number; z: number; side: number}>,
+  homeMotion: null as KeeperMotion | null,
+  awayMotion: null as KeeperMotion | null,
+  homeHands: new THREE.Vector3(),
+  awayHands: new THREE.Vector3(),
+  strikeTeam: 1,
+  powerShot: false,
+  netImpact: { y: 0, z: 0, speed: 0, delay: 0 },
   homeKeeperPosition: new THREE.Vector3(),
   keeperPosition: new THREE.Vector3(100, 0, 0),
   strikeId: 0,

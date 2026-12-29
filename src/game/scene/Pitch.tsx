@@ -1,3 +1,5 @@
+import { BALL_CONFIG } from '../core/AssetConfig'
+import { gameRuntime } from '../core/GameRuntime'
 import { useStore } from 'zustand'
 import { match, targetFor } from '../systems/Match'
 import { useFrame } from '@react-three/fiber'
@@ -174,26 +176,57 @@ function Goal({ side, halfLength, config }: GoalProps) {
 
   const target = useStore(match, state => state.challenge && side === 1 && state.phase.kind === 'playing'
     ? targetFor(state.challenge.attempt) : null)
-  const net = useRef<THREE.LineSegments>(null)
-  const pulse = useRef(0)
-  useFrame((_, delta) => {
-    const { paused, phase } = match.getState()
-    if (!net.current || paused) return
-    const scored = phase.kind === 'result' && phase.result === (side === 1 ? 'goal' : 'away')
-    if (!scored && pulse.current === 0) return
-    pulse.current = scored ? pulse.current + Math.min(delta, 0.05) : 0
-    const t = Math.max(0, pulse.current - 0.05)
-    net.current.scale.x = side * (1 + Math.sin(t * 21) * Math.exp(-6 * t) * 0.22)
-  })
   const netGeometry = useMemo(
     () => buildNetGeometry(goalWidth, goalHeight, goalDepth),
     [goalWidth, goalHeight, goalDepth],
   )
+  const pulse = useRef(0)
+  const back = useMemo(() => {
+    const points = netGeometry.getAttribute('position')
+    const indices: number[] = []
+    for (let i = 0; i < points.count; i++) {
+      if (Math.abs(points.getX(i) - goalDepth) < 0.001) indices.push(i)
+    }
+    return indices
+  }, [netGeometry, goalDepth])
+  useFrame((_, delta) => {
+    const { paused, phase } = match.getState()
+    if (paused) return
+    const scored = phase.kind === 'result' && phase.result === (side === 1 ? 'goal' : 'away')
+    if (!scored && pulse.current === 0) return
+    pulse.current = scored ? pulse.current + Math.min(delta, 0.05) : 0
+    const hit = gameRuntime.netImpact
+    const t = Math.max(0, pulse.current - hit.delay)
+    const amplitude = Math.min(0.52, hit.speed * 0.03)
+    const ball = gameRuntime.ballPosition
+    const stretch = scored ? Math.max(0, side * ball.x - halfLength - goalDepth + BALL_CONFIG.radius) : 0
+    const points = netGeometry.getAttribute('position')
+    for (const i of back) {
+      const z = points.getZ(i), y = points.getY(i)
+      const distance = Math.hypot(z - hit.z, y - hit.y)
+      const local = Math.max(0, t - distance * 0.045)
+      const wave = Math.sin(local * 19) * Math.exp(-5.6 * local)
+      const pinned = Math.min(1, (halfGoal - Math.abs(z)) * 4, y * 6, (goalHeight * 0.9 - y) * 5)
+      const contact = Math.hypot(z - ball.z, y - ball.y)
+      const pocket = stretch * Math.exp(-3.5 * Math.max(0, contact - 0.22) ** 2)
+      const ripple = amplitude * wave * Math.exp(-distance * 1.35)
+      const offset = stretch > 0 ? Math.max(pocket, ripple) : ripple
+      points.setX(i, goalDepth + offset * Math.max(0,pinned))
+    }
+    points.needsUpdate = true
+  })
 
   return (
     <group name={`goal-${side}`}>
+      <RigidBody type="fixed" colliders={false} name="goal-net">
+        <CuboidCollider args={[0.035, goalHeight / 2, halfGoal]} position={[backX + side * 0.64, goalHeight / 2, 0]} restitution={0} restitutionCombineRule={CoefficientCombineRule.Min} />
+        <CuboidCollider args={[goalDepth / 2, 0.025, halfGoal]} position={[frontX + side * goalDepth / 2, goalHeight + 0.04, 0]} />
+        {[-1,1].map(edge => (
+          <CuboidCollider key={edge} args={[goalDepth / 2, goalHeight / 2, 0.025]}
+            position={[frontX + side * goalDepth / 2, goalHeight / 2, edge * (halfGoal + 0.04)]} />
+        ))}
+      </RigidBody>
       <RigidBody type="fixed" colliders={false} name="goal-frame">
-        <CuboidCollider args={[0.035, goalHeight / 2, halfGoal]} position={[backX, goalHeight / 2, 0]} restitution={0} restitutionCombineRule={CoefficientCombineRule.Min} />
         {[-halfGoal, halfGoal].map(z => (
           <CylinderCollider key={z} args={[goalHeight / 2, postRadius]} position={[frontX, goalHeight / 2, z]} />
         ))}
@@ -216,7 +249,7 @@ function Goal({ side, halfLength, config }: GoalProps) {
       <mesh position={[frontX + side * (goalDepth / 2), 0.04, -halfGoal]} rotation={[0, 0, Math.PI / 2]} material={POST_MATERIAL} scale={[0.5, goalDepth, 0.5]} geometry={GOAL_POST_GEOMETRY} />
       <mesh position={[frontX + side * (goalDepth / 2), 0.04, halfGoal]} rotation={[0, 0, Math.PI / 2]} material={POST_MATERIAL} scale={[0.5, goalDepth, 0.5]} geometry={GOAL_POST_GEOMETRY} />
 
-      <lineSegments ref={net} geometry={netGeometry} material={NET_MATERIAL} position={[frontX, 0, 0]} scale={[side, 1, 1]} />
+      <lineSegments geometry={netGeometry} material={NET_MATERIAL} position={[frontX, 0, 0]} scale={[side, 1, 1]} />
     </group>
   )
 }
@@ -229,18 +262,18 @@ function buildNetGeometry(width: number, height: number, depth: number): THREE.B
   }
   const half = width / 2
   const backTop = height * 0.9
-  const stepsZ = 10
-  const stepsY = 6
-  const stepsX = 4
+  const stepsZ = 24
+  const stepsY = 12
+  const stepsX = 6
 
-  // Back panel
+  // Split strands at every intersection so only the pocket around the ball stretches.
   for (let i = 0; i <= stepsZ; i++) {
-    const z = -half + (width * i) / stepsZ
-    push(depth, 0, z, depth, backTop, z)
-  }
-  for (let j = 0; j <= stepsY; j++) {
-    const y = (backTop * j) / stepsY
-    push(depth, y, -half, depth, y, half)
+    const z = -half + width * i / stepsZ
+    for (let j = 0; j <= stepsY; j++) {
+      const y = backTop * j / stepsY
+      if (i < stepsZ) push(depth,y,z,depth,y,z + width / stepsZ)
+      if (j < stepsY) push(depth,y,z,depth,y + backTop / stepsY,z)
+    }
   }
   // Roof
   for (let i = 0; i <= stepsZ; i++) {

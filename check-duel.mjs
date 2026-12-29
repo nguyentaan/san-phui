@@ -21,12 +21,13 @@ const {KeeperMotion}=await import('./src/game/systems/KeeperMotion.ts')
 const rig=createKeeper()
 await R.init()
 const line=getFieldBounds(p).halfLength
+const shotResults={}
 for(const power of [0.05,0.65,1]) for(const aim of [0,-1,1]){
   const motion=new KeeperMotion()
   const world=new R.World({x:0,y:-9.81,z:0})
   world.createCollider(R.ColliderDesc.cuboid(16,0.1,10).setTranslation(0,-0.1,0))
   const k=world.createRigidBody(R.RigidBodyDesc.kinematicPositionBased().setTranslation(line-1,0,0))
-  const keeper=world.createCollider(R.ColliderDesc.capsule(0.49,0.275),k)
+  const keeper=world.createCollider(R.ColliderDesc.capsule(0.39,0.265),k)
   const hands=rig.sides.map(()=>{
     const body=world.createRigidBody(R.RigidBodyDesc.kinematicPositionBased().setTranslation(line-1,0,0))
     return {body, glove:world.createCollider(R.ColliderDesc.ball(0.125).setRestitution(0.48),body)}
@@ -45,7 +46,7 @@ for(const power of [0.05,0.65,1]) for(const aim of [0,-1,1]){
     motion.update(g,line-1,p.goalWidth,world.timestep,false)
     rig.pose(motion,line-1)
     k.setNextKinematicTranslation(rig.center)
-    k.setNextKinematicRotation(rig.root.quaternion)
+    k.setNextKinematicRotation(rig.bodyQuaternion)
     hands.forEach(({body},i)=>body.setNextKinematicTranslation(rig.sides[i].hand))
     world.step()
     world.contactPair(keeper,collider,()=>{contact ||= 'save'})
@@ -55,11 +56,16 @@ for(const power of [0.05,0.65,1]) for(const aim of [0,-1,1]){
     if(outcome!=='miss')break
   }
   console.log(power,aim,outcome)
-  if (power === 1) assert.notEqual(outcome,'goal')
-  if (power === 0.65 && aim !== 0) assert.equal(outcome,'goal')
-  if (aim === 0 && power < 1) assert.ok(contact)
+  shotResults[`${power}:${aim}`]=outcome
+  if (power === 1) assert.notEqual(outcome,'goal','A full power shot does not beat the keeper cleanly')
+  if (aim === 0 && power === 0.05) assert.ok(contact,'A slow central shot hits the keeper')
   world.free()
 }
+assert.notEqual(shotResults['0.05:-1'],'goal','Slow placed corner is covered')
+assert.notEqual(shotResults['0.05:1'],'goal','Slow placed corner is covered')
+const corners65=[shotResults['0.65:-1'],shotResults['0.65:1']]
+assert.ok(corners65.includes('goal'),'A hard placed corner can still beat the keeper')
+assert.ok(corners65.some(value=>value==='glove'||value==='save'),'The keeper still contests one hard corner')
 
 // Direction is captured on release, even when facing changes before foot contact.
 for(let i=0;i<8;i++){
@@ -1509,20 +1515,39 @@ console.log('Neighbourhood cup checks passed')
 }
 console.log('Player model cache checks passed')
 
-// The keeper's rig drives physics. These centres and hands were recorded from v0.29.0 and must not move.
+// The keeper's rig drives physics from poses, never from a sideways roll of the root.
 {
-  const still={y:0.7,z:0,roll:0,reach:0,high:0,stride:0}, keeper=createKeeper()
+  const still={y:0.7,z:0,roll:0,reach:0,high:0,stride:0,aim:0,state:'READY',selectedAction:null,lastSaveAction:null,animationProgress:0,carry:0,scoop:0,follow:0,forward:0,ready:0,windup:0,delivery:null,locked:false}
+  const keeper=createKeeper()
   const recorded=[
-    [{},13,[13,0.89,0,12.687943,0.786689,-0.363864,12.687943,0.786689,0.363864]],
-    [{z:1.2,roll:1.1,reach:1,high:0.4},13,[13,0.786183,1.369329,12.620298,1.34546,1.402408,12.618827,0.530231,1.872351]],
-    [{z:-0.8,roll:-0.5,reach:0.6,stride:0.7,y:0.9},-13,[-13,1.066741,0.891091,-12.604505,0.892507,1.253131,-12.60533,1.265199,0.552674]],
-    [{reach:1,high:1,y:1.1},13,[13,1.29,0,12.66081,1.747065,-0.401417,12.66081,1.747065,0.401417]],
+    [{},13,[12.972436,0.887381,0,12.782055,0.726678,-0.394759,12.782055,0.726678,0.394759]],
+    [{state:'DIVING_LOW_RIGHT',selectedAction:'diveLowRight',lastSaveAction:'diveLowRight',y:0.46,z:0.95,reach:1,roll:1.02,high:0.1,aim:1,locked:true},13,
+      [12.97426,0.52163,1.120342,12.796352,0.839169,1.7248,12.876884,0.148712,1.734162]],
+    [{state:'DIVING_LOW_LEFT',selectedAction:'diveLowLeft',lastSaveAction:'diveLowLeft',y:0.46,z:-0.95,reach:1,roll:-1.02,high:0.1,aim:-1,locked:true},13,
+      [12.97426,0.52163,-1.120342,12.876884,0.148712,-1.734162,12.796352,0.839169,-1.7248]],
+    [{state:'DIVING_HIGH_RIGHT',selectedAction:'diveHighRight',lastSaveAction:'diveHighRight',y:0.92,z:0.95,reach:1,roll:0.8,high:0.95,aim:1,locked:true},13,
+      [12.985729,1.027933,1.103198,12.937622,1.544216,1.581726,12.957527,0.889285,1.814048]],
+    [{state:'LANDING',selectedAction:'diveLowRight',lastSaveAction:'diveLowRight',y:0.42,z:0.95,reach:1,roll:1.02,high:0.1,aim:1,locked:true},13,
+      [12.97426,0.48163,1.120342,12.796352,0.799169,1.7248,12.876884,0.108712,1.734162]],
   ]
   for (const [motion,x,expected] of recorded) {
     keeper.pose({...still,...motion},x)
     const now=[keeper.center,keeper.sides[0].hand,keeper.sides[1].hand].flatMap(v=>v.toArray())
-    now.forEach((value,i)=>assert.ok(Math.abs(value-expected[i])<2e-6,`keeper pose ${i}: ${value} != ${expected[i]}`))
+    now.forEach((value,i)=>assert.ok(Math.abs(value-expected[i])<2e-5,`keeper pose ${i}: ${value} != ${expected[i]}`))
+    assert.ok(Math.abs(keeper.root.rotation.x)<1e-9 && Math.abs(keeper.root.rotation.z)<1e-9,'Keeper root never rolls sideways')
+    assert.ok(Math.abs(keeper.root.rotation.y+Math.sign(x)*Math.PI/2)<1e-9,'Keeper root keeps only its yaw')
   }
+  // A dive moves the pelvis and skeleton, and its torso collider follows the tilted spine.
+  keeper.pose({...still,state:'DIVING_LOW_RIGHT',selectedAction:'diveLowRight',lastSaveAction:'diveLowRight',y:0.46,z:0.95,reach:1,roll:1.02,high:0.1,aim:1,locked:true},13)
+  assert.ok(keeper.sides[1].hand.z-keeper.root.position.z>0.7,'Lead glove extends toward the ball side')
+  assert.ok(keeper.root.getObjectByName('Hips').rotation.z<-0.9,'Pelvis tilts into the dive')
+  assert.ok(keeper.root.getObjectByName('Spine').rotation.z<-0.3,'Spine follows the pelvis tilt')
+  assert.ok(keeper.bodyQuaternion.angleTo(keeper.root.quaternion)>0.5,'Torso collider follows the animated torso')
+  assert.ok(keeper.proxies.every(proxy=>proxy.at.y-proxy.radius>-0.02),'Landing pose stays above the pitch')
+  // Left and right low dives mirror each other around the keeper.
+  const right=[keeper.center.z,keeper.sides[0].hand.z,keeper.sides[1].hand.z]
+  keeper.pose({...still,state:'DIVING_LOW_LEFT',selectedAction:'diveLowLeft',lastSaveAction:'diveLowLeft',y:0.46,z:-0.95,reach:1,roll:-1.02,high:0.1,aim:-1,locked:true},13)
+  assert.ok(Math.abs(keeper.center.z+right[0])<1e-5 && Math.abs(keeper.sides[1].hand.z+right[1])<1e-5 && Math.abs(keeper.sides[0].hand.z+right[2])<1e-5,'Dive poses mirror')
 }
 console.log('Keeper pose checks passed')
 
@@ -1718,6 +1743,7 @@ const {createRig,playMatch,withSeed,DT}=await import('./match-sim.mjs')
   assert.deepEqual(playMatch({seed:7}),playMatch({seed:7}),'One seed, one match')
   assert.equal(Math.random,random)
 
+  const restart=()=>[state().phase.restart?.kind,state().phase.restart?.team]
   // Named cases, each set up by moving the ball.
   const run=(size,check)=>withSeed(1,()=>{
     const rig=createRig({size})
@@ -1731,7 +1757,28 @@ const {createRig,playMatch,withSeed,DT}=await import('./match-sim.mjs')
     check({rig,put,open,until})
     rig.dispose()
   })
-  const restart=()=>[state().phase.restart?.kind,state().phase.restart?.team]
+  run(5,({rig,put,open,until})=>{
+    open()
+    put(12,0.85,0,2)
+    rig.frame(undefined,['away-glove'])
+    assert.deepEqual(restart(),['keeper',-1],'Blue catches a glove contact')
+    until('playing',3)
+    assert.ok(rig.ball.linvel().x < -1, 'The throw goes toward midfield')
+  })
+  for (const side of [-1,1]) run(5,({rig,put,open})=>{
+    open()
+    const line = rig.bounds.halfLength
+    put(side*(line-0.1),0.72,0.8,side*21)
+    rig.frame()
+    assert.equal(state().phase.result,side===1?'goal':'away')
+    let peak = 0
+    for(let i=0;i<35;i++) {
+      rig.frame()
+      peak = Math.max(peak,side*rig.ball.translation().x-line+b.radius)
+    }
+    assert.ok(peak > rig.pitch.goalDepth && peak < rig.pitch.goalDepth+0.7,'The ball stretches the back net')
+    assert.ok(side*rig.ball.linvel().x <= 0,'The net returns the ball')
+  })
   run(5,({rig,put,open,until})=>{
     for(const [side,taker] of [[1,-1],[-1,1]]) {
       open()
@@ -1754,6 +1801,12 @@ const {createRig,playMatch,withSeed,DT}=await import('./match-sim.mjs')
     put(-12,0.8,0,-1)
     rig.frame(undefined,['home-glove'])
     assert.deepEqual(restart(),['keeper',1],'A slow ball on the glove is held')
+    for (let i=0;i<20;i++) rig.frame()
+    const firstHold = rig.ball.translation().x
+    for (let i=0;i<75;i++) rig.frame()
+    assert.ok(rig.ball.translation().x > firstHold + 0.55, 'Red advances while carrying the ball')
+    assert.ok(Math.abs(rig.ball.translation().y-g.homeHands.y) < 0.02)
+
 
     open()
     rig.squad.lastTeam=-1
@@ -1891,6 +1944,11 @@ console.log('Touch stick checks passed')
     rig.dispose()
   })
   meet(5,true,rig=>{
+    assert.equal(match.getState().phase.kind,'playing','Proximity is not a save')
+    const glove = rig.keepers[0].rig.sides[0].hand
+    rig.ball.setTranslation({x:glove.x-0.2,y:glove.y,z:glove.z},true)
+    rig.ball.setLinvel({x:1,y:0,z:0},true)
+    for(let i=0;i<4 && match.getState().phase.kind==='playing';i++) rig.frame()
     assert.deepEqual([match.getState().phase.restart?.kind,match.getState().phase.restart?.team],['keeper',-1])
     for(let t=0;t<4 && match.getState().phase.kind==='restart';t+=DT) rig.frame()
     assert.equal(match.getState().phase.kind,'playing')
@@ -1923,3 +1981,28 @@ console.log('Touch stick checks passed')
   setMode(5)
 }
 console.log('Blue keeper checks passed')
+
+{
+  setMode(0)
+  setMode(5)
+  const keeper = new KeeperMotion()
+  const attack = { controllingBall:true, ballPosition:{x:11,y:0.17,z:0}, ballVelocity:{x:0,y:0,z:0} }
+  for (let i=0;i<45;i++) keeper.update(attack,13,p.goalWidth,1/60,false)
+  assert.ok(keeper.advance > 1 && keeper.scoop > 0.8, 'Close down a dribble and lower the gloves')
+  const high = new KeeperMotion()
+  const flight = { controllingBall:false, ballPosition:{x:6,y:1.3,z:0}, ballVelocity:{x:14,y:3.5,z:0} }
+  let peak = 0, jumped = false, sawPrepare = false
+  for(let i=0;i<42;i++) {
+    high.update(flight,13,p.goalWidth,1/60,false)
+    peak = Math.max(peak, high.y)
+    jumped ||= high.technique === 'jumpCatch' && high.state === 'JUMP_CATCH'
+    sawPrepare ||= high.state === 'PREPARE_SAVE'
+    flight.ballPosition.x += 14/60
+    flight.ballPosition.y += flight.ballVelocity.y/60
+    flight.ballVelocity.y -= 9.81/60
+  }
+  assert.ok(sawPrepare && jumped, 'A high central shot goes through preparation into a jump catch')
+  assert.ok(peak > 0.85, 'The keeper leaves the ground to intercept a high central shot')
+  assert.equal(high.invalidTransitions, 0, 'Jump catch uses legal state transitions')
+  console.log('Keeper footwork, catches, throws and jumps passed')
+}

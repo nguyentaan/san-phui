@@ -25,7 +25,6 @@ const { BALL_CONFIG: b } = await load('core/AssetConfig.ts')
 const { getFieldBounds } = await load('core/FieldBounds.ts')
 const { getMapConfig } = await load('maps/MapRegistry.ts')
 const { ACTION_DURATION } = await load('entities/player/PlayerAnimations.ts')
-const { Vector3 } = await import('three')
 await R.init()
 
 export const DT = 1 / 60
@@ -43,7 +42,7 @@ export function withSeed(seed, fn) {
 }
 
 /** The colliders and per-frame calls of GameScene. Size 0 is the five-shot challenge. */
-export function createRig({ size = 5, difficulty = 'normal' } = {}) {
+export function createRig({ size = 5, arena = false, difficulty = 'normal' } = {}) {
   for (const [key, value] of fresh) {
     if (value?.isVector3) g[key].copy(value)
     else g[key] = value
@@ -66,7 +65,7 @@ export function createRig({ size = 5, difficulty = 'normal' } = {}) {
   const fixed = () => world.createRigidBody(R.RigidBodyDesc.fixed())
   const kinematic = (x, y, z) => world.createRigidBody(R.RigidBodyDesc.kinematicPositionBased().setTranslation(x, y, z))
 
-  const ground = fixed(), l = halfLength + 1.2, w = halfWidth + 1.2
+  const ground = fixed(), l = halfLength + Math.max(1.2, pitch.goalDepth + 0.85), w = halfWidth + 1.2
   for (const [hx, hy, hz, x, y, z] of [[l + 1, 0.1, w + 1, 0, -0.1, 0], [l, 1.5, 0.12, 0, 1.5, -w],
     [l, 1.5, 0.12, 0, 1.5, w], [0.12, 1.5, w, -l, 1.5, 0], [0.12, 1.5, w, l, 1.5, 0]]) {
     add(ground, R.ColliderDesc.cuboid(hx, hy, hz).setTranslation(x, y, z), 'pitch-bounds')
@@ -74,8 +73,14 @@ export function createRig({ size = 5, difficulty = 'normal' } = {}) {
   const { goalWidth, goalHeight, goalDepth } = pitch
   for (const side of [-1, 1]) {
     const goal = fixed(), x = side * halfLength
-    add(goal, R.ColliderDesc.cuboid(0.035, goalHeight / 2, goalWidth / 2).setTranslation(x + side * goalDepth, goalHeight / 2, 0)
-      .setRestitution(0).setRestitutionCombineRule(R.CoefficientCombineRule.Min), 'goal-frame')
+    add(goal, R.ColliderDesc.cuboid(0.035, goalHeight / 2, goalWidth / 2).setTranslation(x + side * (goalDepth + 0.64), goalHeight / 2, 0)
+      .setRestitution(0).setRestitutionCombineRule(R.CoefficientCombineRule.Min), 'goal-net')
+    const mid = x + side * goalDepth / 2
+    add(goal, R.ColliderDesc.cuboid(goalDepth / 2, 0.025, goalWidth / 2).setTranslation(mid, goalHeight + 0.04, 0), 'goal-net')
+    for (const edge of [-1, 1]) {
+      add(goal, R.ColliderDesc.cuboid(goalDepth / 2, goalHeight / 2, 0.025)
+        .setTranslation(mid, goalHeight / 2, edge * (goalWidth / 2 + 0.04)), 'goal-net')
+    }
     for (const z of [-goalWidth / 2, goalWidth / 2]) {
       add(goal, R.ColliderDesc.cylinder(goalHeight / 2, 0.06).setTranslation(x, goalHeight / 2, z), 'goal-frame')
     }
@@ -95,22 +100,32 @@ export function createRig({ size = 5, difficulty = 'normal' } = {}) {
     add(body, R.ColliderDesc.capsule(0.35, 0.32).setTranslation(0, 0.67, 0), () => String(p.side * p.number))
     return body
   })
+  if (arena) {
+    human.setEnabled(false)
+    bots.forEach(body=>body.setEnabled(false))
+    squad.update = () => {}
+  }
   const keepers = [size !== 1 && halfLength - 1, size >= 2 && 1 - halfLength].filter(Boolean).map(x => {
     // Three.js draws object ids from Math.random: keep the model's size out of the match's seed.
     const seeded = Math.random
     Math.random = random
     const rig = createKeeper(), body = kinematic(x, 0.77, 0)
     Math.random = seeded
-    add(body, R.ColliderDesc.capsule(0.49, 0.275), x < 0 ? 'home-keeper' : 'goalkeeper')
-    const hands = [-0.4, 0.4].map(z => {
-      const hand = kinematic(x, 0.7, z)
-      add(hand, R.ColliderDesc.ball(0.125).setRestitution(0.48), x < 0 ? 'home-glove' : 'goalkeeper')
+    add(body, R.ColliderDesc.capsule(0.39, 0.265).setCollisionGroups(0x00020001), x < 0 ? 'home-keeper' : 'goalkeeper')
+    const hands = rig.proxies.map(proxy => {
+      const hand = kinematic(x,0.7,0)
+      add(hand, R.ColliderDesc.ball(proxy.radius).setCollisionGroups(0x00020001)
+        .setRestitution(proxy.part === 'glove' ? 0.48 : 0.22), (x < 0 ? 'home-' : 'away-')+proxy.part)
       return hand
     })
-    return { x, rig, body, hands, motion: new KeeperMotion() }
+    const motion = new KeeperMotion()
+    motion.line = halfLength
+    motion.halfWidth = halfWidth
+    motion.height = goalHeight
+    if (x < 0) g.homeMotion = motion
+    else g.awayMotion = motion
+    return { x, rig, body, hands, motion }
   })
-  const up = new Vector3(0, 1, 0)
-  const mirrored = { ...g, controllingBall: false, ballPosition: new Vector3(), ballVelocity: new Vector3() }
 
   const rules = new BallStep(pitch, [spawn.x + 0.75, spawn.z], b.radius, squad)
   const state = { position: { ...spawn }, velocity: { x: 0, z: 0 }, facing: Math.PI / 2 }
@@ -195,16 +210,14 @@ export function createRig({ size = 5, difficulty = 'normal' } = {}) {
     // Physics runs first: one step a frame at 60 frames a second.
     rules.beforePhysics(ball, DT)
     for (const { x, rig, body, hands, motion } of keepers) {
-      if (x < 0) {
-        mirrored.ballPosition.copy(g.ballPosition).applyAxisAngle(up, Math.PI)
-        mirrored.ballVelocity.copy(g.ballVelocity).applyAxisAngle(up, Math.PI)
-      }
-      motion.update(x < 0 ? mirrored : g, Math.abs(x), goalWidth, DT, M.playStopped(), x < 0 ? 1 : M.keeperSkill())
+      motion.update(g, Math.abs(x), goalWidth, DT, M.playStopped(), x < 0 ? 1 : M.keeperSkill(), x < 0 ? 1 : -1)
       rig.pose(motion, x)
+      const gloves = x < 0 ? g.homeHands : g.awayHands
+      gloves.lerpVectors(rig.sides[0].hand, rig.sides[1].hand, 0.5)
       ;(x > 0 ? g.keeperPosition : g.homeKeeperPosition).copy(rig.center)
       body.setNextKinematicTranslation(rig.center)
-      body.setNextKinematicRotation(rig.root.quaternion)
-      hands.forEach((hand, i) => hand.setNextKinematicTranslation(rig.sides[i].hand))
+      body.setNextKinematicRotation(rig.bodyQuaternion)
+      hands.forEach((hand, i) => hand.setNextKinematicTranslation(rig.proxies[i].at))
     }
     world.step(events)
     rules.afterPhysics(ball)
@@ -214,7 +227,7 @@ export function createRig({ size = 5, difficulty = 'normal' } = {}) {
       if (started) touched.push(names.get(first === ballCollider.handle ? second : first))
     })
     for (const name of [...touched, ...contacts]) rules.touched(ball, typeof name === 'function' ? name() : name)
-    playerStep(control)
+    if (!arena || initial) playerStep(control)
     rules.step(ball, DT, time)
     // FieldBot moves its body after the game steps.
     squad?.players.forEach((p, i) => {
@@ -228,7 +241,7 @@ export function createRig({ size = 5, difficulty = 'normal' } = {}) {
     events.free()
     world.free()
   }
-  const rig = { ball, squad, pitch, bounds, state, frame, dispose }
+  const rig = { ball, keepers, squad, pitch, bounds, state, frame, dispose }
   return rig
 }
 
