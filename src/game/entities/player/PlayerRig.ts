@@ -51,11 +51,11 @@ export function disposeSkeletons(root: THREE.Object3D) {
 }
 
 /** A head surface, from a point on the unit sphere: a round skull that narrows towards a soft chin. */
-function headShape(v: THREE.Vector3, size = 1) {
+export function headShape(v: THREE.Vector3, size = 1) {
   const chin = v.y < 0 ? v.y * v.y : 0
   return v.set(v.x * (1 - 0.2 * chin), v.y, v.z * (1 - 0.08 * chin)).multiply(HEAD).multiplyScalar(size).add(HEAD_CENTER)
 }
-const HEAD = new THREE.Vector3(0.305, 0.295, 0.28), HEAD_CENTER = new THREE.Vector3(0, 0.06, 0.005)
+export const HEAD = new THREE.Vector3(0.305, 0.295, 0.28), HEAD_CENTER = new THREE.Vector3(0, 0.06, 0.005)
 
 /** Rewrites every vertex of a unit-sphere geometry and recomputes its normals. */
 function shape(geometry: THREE.BufferGeometry, edit: (v: THREE.Vector3, i: number) => void) {
@@ -72,7 +72,7 @@ const ball = (w = 8, h = 6) => new THREE.SphereGeometry(1, w, h)
 const tube = (top: number, bottom: number, height: number, sides = 8) => new THREE.CylinderGeometry(top, bottom, height, sides)
 
 /** Normals averaged over shared positions, so the ink line does not split at hard edges and seams. */
-function smoothNormals(geometry: THREE.BufferGeometry) {
+export function smoothNormals(geometry: THREE.BufferGeometry) {
   const position = geometry.getAttribute('position'), normal = geometry.getAttribute('normal')
   const sums = new Map<string, THREE.Vector3>(), v = new THREE.Vector3()
   const keys = Array.from({ length: position.count }, (_, i) => {

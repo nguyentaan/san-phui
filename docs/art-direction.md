@@ -36,9 +36,18 @@ Painted on a canvas at load: broad soft patches, short brush strokes, hard-edged
 - Outline: dark warm ink, the same width on screen at any distance and thinner on phone-sized views ([outline.ts](../src/game/scene/outline.ts)). It casts no shadow.
 - Exaggerate: wind up, snap, follow through, squash and stretch. The keeper's arm and spine joints drive physics, so restyle the meshes and leave the joints.
 
+## Neighbourhood
+
+- Old Vietnamese tube houses: yellow plaster leads, with cream, peach, mint, blue and lavender. The back row is paler and simpler.
+- Three painted atlases, made in code when the scene mounts ([paint.ts](../src/game/scene/environment/paint.ts)): façades, lit ([facades.ts](../src/game/scene/environment/facades.ts), which also holds the list of houses); cut-outs for leaves, iron, washing and awnings ([cutouts.ts](../src/game/scene/environment/cutouts.ts)); and signs ([signs.ts](../src/game/scene/environment/signs.ts)).
+- Geometry only where the outline or a shadow needs it. Cut-outs are flat cards facing the camera, which never turns.
+- A shop board holds one short line: a second, smaller line loses its Vietnamese marks at 1280x800.
+- Signs are hand lettered, with full diacritics and invented shop names: no brands, no phone numbers. New sign text also goes into `TEXT` in `signs.ts`, so the web font loads its letters.
+- Neighbours share the players' proportions and faces, wear pastels and are one skinned mesh with an ink line ([Supporters.tsx](../src/game/scene/environment/Supporters.tsx)).
+
 ## Budget
 
-- At a 5v5 kickoff, outlines and shadows included: at most 200 draw calls and 200,000 triangles. Today about 104 and 196,000, so there is little room for more triangles.
+- At a 5v5 kickoff, outlines and shadows included: at most 200 draw calls and 200,000 triangles. Today about 93 and 180,000.
 - A player is about 4,000 triangles and three draws: body, outline and shadow.
 - One shadowed light. No post-processing.
 - Static scenery goes inside `<Baked>` ([Baked.tsx](../src/game/scene/environment/Baked.tsx)). Anything that moves stays outside it.

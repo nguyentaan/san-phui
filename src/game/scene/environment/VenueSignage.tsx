@@ -1,8 +1,10 @@
 import type * as THREE from 'three'
 import { GEO, MAT } from './materials'
-import type { EnvAssets } from './assets'
 import type { PlasticColor } from './materials'
-import { PlasticChair } from './PlasticFurniture'
+import { Card } from './Card'
+import { SIGN } from './paint'
+import { PlasticStool } from './PlasticFurniture'
+import { signPlane, type SignName } from './signs'
 import { PottedPlant } from './TropicalTree'
 
 type V3 = [number, number, number]
@@ -12,7 +14,7 @@ export function SignBoard({
   position,
   width,
   height,
-  material,
+  sign,
   rotation = 0,
   backing = MAT.steelDark,
   backingDepth = 0.08,
@@ -20,7 +22,7 @@ export function SignBoard({
   position: V3
   width: number
   height: number
-  material: THREE.Material
+  sign: SignName
   rotation?: number
   backing?: THREE.Material
   backingDepth?: number
@@ -28,7 +30,7 @@ export function SignBoard({
   return (
     <group position={position} rotation={[0, rotation, 0]} name="sign-board">
       <mesh geometry={GEO.box} material={backing} position={[0, 0, -backingDepth / 2]} scale={[width + 0.1, height + 0.1, backingDepth]} castShadow />
-      <mesh geometry={GEO.plane} material={material} position={[0, 0, 0.008]} scale={[width, height, 1]} />
+      <mesh geometry={signPlane(sign)} material={SIGN} position={[0, 0, 0.008]} scale={[width, height, 1]} />
     </group>
   )
 }
@@ -36,21 +38,20 @@ export function SignBoard({
 /** Large blue venue-name banner on its own steel frame. */
 export function VenueBanner({
   position,
-  assets,
   bannerY = 5.45,
   width = 7.4,
   height = 1.85,
 }: {
   /** Ground-level centre point of the frame. */
   position: [number, number]
-  assets: EnvAssets
   bannerY?: number
   width?: number
   height?: number
 }) {
   const [x, z] = position
   const poleTop = bannerY + height / 2 + 0.25
-  const poleHalf = width / 2 + 0.32
+  // Behind the panel, so no post crosses the shop boards beyond it.
+  const poleHalf = width / 2 - 0.3
   return (
     <group name="venue-banner">
       {/* steel support frame */}
@@ -74,7 +75,7 @@ export function VenueBanner({
 
       {/* banner panel, facing the camera (+Z) */}
       <mesh geometry={GEO.box} material={MAT.bannerBack} position={[x, bannerY, z - 0.07]} scale={[width + 0.12, height + 0.12, 0.1]} castShadow />
-      <mesh geometry={GEO.plane} material={assets.banner} position={[x, bannerY, z - 0.012]} scale={[width, height, 1]} />
+      <mesh geometry={signPlane('banner')} material={SIGN} position={[x, bannerY, z - 0.012]} scale={[width, height, 1]} />
       {/* thin top-mounted banner lamps */}
       {([-width * 0.28, width * 0.28] as const).map((lx) => (
         <mesh key={lx} geometry={GEO.box} material={MAT.lampFrame} position={[x + lx, bannerY + height / 2 + 0.14, z + 0.1]} rotation={[0.5, 0, 0]} scale={[0.7, 0.08, 0.14]} />
@@ -83,26 +84,22 @@ export function VenueBanner({
   )
 }
 
-const SEAT_COLORS: PlasticColor[] = ['red', 'red', 'blue', 'red', 'blue', 'red', 'red', 'blue']
+const SEAT_COLORS: PlasticColor[] = ['blue', 'yellow', 'green', 'blue']
 
 /**
  * Green-and-white striped spectator stand directly under the main banner:
- * concrete step, sheltered awning, row of red/blue plastic chairs and potted plants.
+ * concrete step, sheltered awning, a few plastic stools and potted plants.
  */
 export function BannerStand({
   position,
-  assets,
 }: {
   /** Ground-level centre of the stand. */
   position: [number, number]
-  assets: EnvAssets
 }) {
   const [x, z] = position
   const platformTop = 0.2
   const awningW = 9.8
-  const awningD = 2.5
   const awningY = 3.0
-  const tilt = 0.14
   const postX = 4.55
 
   return (
@@ -124,24 +121,27 @@ export function BannerStand({
         )),
       )}
 
-      {/* striped fabric roof, sloping gently toward the pitch */}
-      <mesh geometry={GEO.box} material={assets.awningGreen} position={[x, awningY, z]} rotation={[tilt, 0, 0]} scale={[awningW, 0.07, awningD]} castShadow />
-      {/* front valance */}
-      <mesh geometry={GEO.box} material={assets.awningGreen} position={[x, awningY - 0.27, z + awningD / 2 + 0.02]} scale={[awningW, 0.24, 0.05]} />
+      {/* striped cloth roof sloping to the pitch, in two widths so the stripes stay narrow, and its scalloped edge */}
+      {[-1, 1].map((s) => (
+        <group key={s}>
+          <Card cell="awnGreen" position={[x + s * awningW / 4, awningY, z]} rotation={[-1.43, 0, 0]} width={awningW / 2} height={2.5} shadow />
+          <Card cell="awnGreen" position={[x + s * awningW / 4, awningY - 0.36, z + 1.27]} width={awningW / 2} height={0.34} />
+        </group>
+      ))}
       {/* front and back rails */}
       <mesh geometry={GEO.box} material={MAT.steelDark} position={[x, 2.68, z + 0.95]} scale={[postX * 2 + 0.2, 0.06, 0.06]} />
       <mesh geometry={GEO.box} material={MAT.steelDark} position={[x, 2.94, z - 1.0]} scale={[postX * 2 + 0.2, 0.06, 0.06]} />
 
-      {/* row of plastic chairs under the awning */}
+      {/* plastic stools under the awning */}
       {SEAT_COLORS.map((color, i) => (
-        <PlasticChair key={i} position={[x - 3.35 + i * 0.96, platformTop, z + 0.24]} color={color} rotation={(i % 2 === 0 ? 1 : -1) * 0.04} />
+        <PlasticStool key={i} position={[x - 2.6 + i * 1.7, platformTop, z + 0.3]} color={color} scale={1.3} />
       ))}
 
       {/* potted plants framing the stand */}
       <PottedPlant position={[x - 4.3, platformTop, z + 0.62]} scale={0.78} rotation={0.4} />
       <PottedPlant position={[x + 4.3, platformTop, z + 0.62]} scale={0.78} pot="concrete" rotation={-0.5} />
 
-      <VenueBanner position={[x, z - 0.62]} assets={assets} bannerY={5.45} />
+      <VenueBanner position={[x, z - 0.62]} bannerY={5.35} />
     </group>
   )
 }

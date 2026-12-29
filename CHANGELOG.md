@@ -1,5 +1,16 @@
 # SÂN PHỦI · Version history
 
+## v0.31.0 · A painted neighbourhood
+
+Third step of the visual redesign ([art direction](docs/art-direction.md)). Rules, physics, AI and input are unchanged.
+
+- The houses are painted in code: yellow and pastel plaster with stains and worn patches, green louvred shutters, folding iron gates, flower grilles, breeze-block vents, house numbers and meters. Balconies, washing, bougainvillea, awnings, old tiled and tin roofs keep their shape.
+- A bánh mì cart and a pavement café with low stools, and hand-lettered signs with invented shop names, one big line each.
+- Rounded, outlined stools, tables and benches around the pitch, and a near pavement with painted joints, stains and fallen leaves.
+- Trees, potted plants, banana plants and areca palms are painted leaf cut-outs.
+- Eighteen neighbours in the players' style stand and sit behind the fence. They idle, and hop with raised arms after either side scores.
+- A 5v5 kickoff went from about 104 draw calls and 196,000 triangles to about 93 and 180,000.
+
 ## v0.30.0 · Players with faces
 
 Second step of the visual redesign ([art direction](docs/art-direction.md)). Rules, physics, AI and input are unchanged.

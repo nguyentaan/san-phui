@@ -21,10 +21,10 @@ export function mapTo(uv: THREE.BufferAttribute, [x, y, w, h]: number[]) {
 }
 
 /** The face patch is wider than tall in metres, so faces are drawn on a 256 × 165 sheet and stretched into a square cell. */
-const FACE_HEIGHT = 165
+export const FACE_HEIGHT = 165
 const INK = '#2A1512'
 
-function face(c: CanvasRenderingContext2D, expression: Expression, skin: string, eye: string) {
+export function face(c: CanvasRenderingContext2D, expression: Expression, skin: string, eye: string) {
   c.fillStyle = skin
   c.fillRect(0, 0, 256, FACE_HEIGHT)
   c.lineCap = c.lineJoin = 'round'

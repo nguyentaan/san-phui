@@ -1,24 +1,19 @@
 import { useMemo } from 'react'
 import * as T from 'three'
-import { mergeVertices } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
 import { toon } from '../toon'
+import { Card } from './Card'
+import { Bench, Glass, PlasticStool, PlasticTable } from './PlasticFurniture'
 
 const paintMaterial = toon({ vertexColors: true })
+/** Raised beds with a tree each: distance from the fence, z. */
+const PLANTERS = [[2.25, -8.6], [5.45, -1.5], [3.25, 5.6]]
+const BENCHES = [-5.3, 2.15]
+const TEA = { x: 4.72, z: (side: number) => side < 0 ? -4.75 : -5.85 }
 
 // Bake static props into one indexed mesh. No extra lights, textures or shadow passes.
 function buildCourts(edge: number) {
   const positions: number[] = [], colors: number[] = [], indices: number[] = []
   const cube = new T.BoxGeometry()
-  // Welded corners give smooth normals, so bushes and crowns read as round clumps.
-  const welded = (detail: number) => {
-    const ball = new T.IcosahedronGeometry(1, detail)
-    ball.deleteAttribute('normal')
-    ball.deleteAttribute('uv')
-    const geometry = mergeVertices(ball)
-    ball.dispose()
-    return geometry
-  }
-  const foliage = welded(1), crown = welded(3)
   const round = new T.CylinderGeometry(1, 1, 1, 10)
   const canopy = new T.CylinderGeometry(0.09, 1, 1, 8, 1, false, 0, Math.PI / 4)
   const vector = new T.Vector3()
@@ -41,8 +36,8 @@ function buildCourts(edge: number) {
       if (side < 0) order.reverse()
       for (const index of order) indices.push(offset + index)
     }
-    const metal = '#303f4c', ivory = '#fff2ca', wood = '#c58653'
-    const accent = side < 0 ? '#ec5540' : '#2099bf'
+    const metal = '#303f4c', ivory = '#fff2ca'
+    const accent = side < 0 ? '#d98a74' : '#6fa9b4'
     const shade = (x: number, z: number, w: number, d: number) =>
       part(round, '#455060', x, 0.058, z, w, 0.008, d)
     // Paved promenade with a narrow drainage channel along the fence.
@@ -52,48 +47,23 @@ function buildCourts(edge: number) {
       part(cube, '#827f79', 3.8, 0.056, i * 1.6, 5.3, 0.003, 0.026)
       part(cube, i % 2 ? ivory : accent, 6.4, 0.088, i * 1.6, 0.22, 0.19, 1.59)
     }
-    for (const z of [-8.6, -1.5, 5.6]) {
-      const x = z === -8.6 ? 2.25 : z < 0 ? 5.45 : 3.25
+    for (const [x, z] of PLANTERS) {
       shade(x, z, 1.18, 1.38)
       part(cube, '#dfd5bb', x, 0.27, z, 1.36, 0.42, 2.75)
       part(cube, '#493f36', x, 0.49, z, 1.2, 0.05, 2.6)
-      for (let i = -2; i <= 2; i++) {
-        part(foliage, i % 2 ? '#388150' : '#629744', x, 0.65, z+i*0.49, 0.61, 0.39, 0.47, i)
-      }
       part(round, '#764f38', x, 1.55, z, 0.14, 2.2, 0.14)
-      for (const i of [-1, 0, 1]) {
-        part(crown, ['#267149','#469444','#35863e'][i+1], x+i*0.52, 2.72+Number(!i)*0.65, z+i*0.48, 1, 1.07, 0.94, i)
-      }
     }
-    // Slatted benches facing each goal.
-    for (const z of [-5.3, 2.15]) {
-      shade(2, z, 0.58, 1.54)
-      for (const i of [-1,1]) part(cube, metal, 2, 0.31, z+i*1.04, 0.54, 0.5, 0.11)
-      for (const i of [-1,0,1]) part(cube, wood, 2+i*0.21, 0.59, z, 0.19, 0.1, 2.74)
-      for (const i of [-1,1]) part(cube, metal, 2.29, 0.83, z+i*1.04, 0.08, 0.6, 0.09)
-      for (const y of [0.82,1.05]) part(cube, wood, 2.26, y, z, 0.085, 0.19, 2.74)
-    }
+    // The shade of the benches.
+    for (const z of BENCHES) shade(2, z, 0.58, 1.54)
     // Tea tables with two-tone parasols, squat stools and drinks.
-    const z = side < 0 ? -4.75 : -5.85
-    const x = 4.72
+    const x = TEA.x, z = TEA.z(side)
     shade(x, z, 1.52, 1.64)
     part(round, metal, x, 1.26, z, 0.046, 2.4, 0.046)
-    part(round, ivory, x, 0.77, z, 0.65, 0.095, 0.65)
-    part(round, metal, x, 0.38, z, 0.13, 0.7, 0.13)
     part(canopy, accent, x, 2.48, z, 1.58, 0.62, 1.58)
     part(canopy, ivory, x, 2.58, z, 1.16, 0.46, 1.16)
     part(canopy, accent, x, 2.69, z, 0.65, 0.28, 0.65)
-    for (const i of [-1,1]) {
-      part(round, '#ffb63d', x+0.24, 0.94, z+i*0.29, 0.08, 0.25, 0.08)
-      part(round, ivory, x+0.24, 1.07, z+i*0.29, 0.085, 0.02, 0.085)
-      for (const j of [-1,1]) {
-        const sx = x+i*0.68, sz = z+j*0.79
-        part(cube, accent, sx, 0.47, sz, 0.43, 0.09, 0.43)
-        for (const k of [-1,1]) part(cube, accent, sx+k*0.16, 0.24, sz, 0.062, 0.37, 0.36)
-      }
-    }
   }
-  for (const geo of [cube, foliage, crown, round, canopy]) geo.dispose()
+  for (const geo of [cube, round, canopy]) geo.dispose()
   const geometry = new T.BufferGeometry()
   geometry.setAttribute('position', new T.Float32BufferAttribute(positions, 3))
   geometry.setAttribute('color', new T.Float32BufferAttribute(colors, 3))
@@ -104,5 +74,28 @@ function buildCourts(edge: number) {
 
 export function SideCourts({ edge }: { edge: number }) {
   const geometry = useMemo(() => buildCourts(edge), [edge])
-  return <mesh name="side-courts" geometry={geometry} material={paintMaterial} />
+  return (
+    <group name="side-courts">
+      <mesh geometry={geometry} material={paintMaterial} />
+      {/* Benches facing each goal, and a tea table with stools under each parasol. */}
+      {[-1, 1].map(side => (
+        <group key={side}>
+          {BENCHES.map(z => <Bench key={z} position={[side * (edge + 2), 0, z]} rotation={side < 0 ? Math.PI : 0} />)}
+          <group position={[side * (edge + TEA.x), 0.05, TEA.z(side)]}>
+            <PlasticTable position={[0, 0, 0]} color="yellow" radius={0.55} height={0.68} />
+            {[[-1, -1], [-1, 1], [1, -1], [1, 1]].map(([i, j]) => <PlasticStool key={`${i} ${j}`} position={[i * 0.68, 0, j * 0.79]} color={side < 0 ? 'red' : 'blue'} scale={1.3} />)}
+            {[-1, 1].map(i => <Glass key={i} position={[0.24, 0.71, i * 0.24]} />)}
+          </group>
+        </group>
+      ))}
+      {[-1, 1].map(side => PLANTERS.map(([x, z]) => (
+        <group key={`${side} ${z}`} position={[side * (edge + x), 0, z]}>
+          {[-0.75, 0.1, 0.85].map((dz, i) => <Card key={dz} cell="bush" position={[(i % 2) * 0.2 - 0.1, 0.78, dz]} width={1.2} height={0.82} flip={i === 1} />)}
+          <Card cell="crownDark" position={[-0.55, 2.75, -0.45]} width={2.3} height={2.2} />
+          <Card cell="crown" position={[0, 3.45, 0]} width={2.6} height={2.4} flip={side < 0} />
+          <Card cell="crownLight" position={[0.55, 2.8, 0.45]} width={2.1} height={1.9} />
+        </group>
+      )))}
+    </group>
+  )
 }

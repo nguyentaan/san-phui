@@ -1,14 +1,9 @@
 import * as THREE from 'three'
 import { toon } from '../toon'
-import {
-  createBannerTexture,
-  createChainLinkTexture,
-  createCorrugatedTexture,
-  createFlagTexture,
-  createMenuBoardTexture,
-  createSignTexture,
-  createStripedTexture,
-} from './textures'
+import { paintCutouts } from './cutouts'
+import { paintFacades } from './facades'
+import { paintSigns } from './signs'
+import { createChainLinkTexture, createCorrugatedTexture, createFlagTexture, createPavingTexture } from './textures'
 
 /** Textured materials created once per mount and shared by all reused props. */
 export interface EnvAssets {
@@ -18,24 +13,15 @@ export interface EnvAssets {
   fenceNearEnd: THREE.Material
   corrugatedGreen: THREE.Material
   corrugatedGray: THREE.Material
-  awningGreen: THREE.Material
-  awningCoral: THREE.Material
-  awningOrange: THREE.Material
-  awningBlue: THREE.Material
-  parasol: THREE.Material
-  banner: THREE.Material
-  cafeSign: THREE.Material
-  parkingSign: THREE.Material
-  shopSign: THREE.Material
-  shopSign2: THREE.Material
-  phoSign: THREE.Material
-  hairSign: THREE.Material
-  teaSign: THREE.Material
   flag: THREE.Material
-  menuBoard: THREE.Material
+  paving: THREE.Material
 }
 
 export function createEnvAssets(): EnvAssets {
+  paintFacades()
+  paintCutouts()
+  paintSigns()
+
   const chainLink = (rx: number, ry: number, opacity: number) =>
     new THREE.MeshBasicMaterial({
       map: createChainLinkTexture(rx, ry),
@@ -44,10 +30,6 @@ export function createEnvAssets(): EnvAssets {
       side: THREE.DoubleSide,
       depthWrite: false,
     })
-
-  const bannerTexture = createBannerTexture()
-
-  const flagTexture = createFlagTexture()
 
   return {
     fenceFarLong: chainLink(62, 4, 0.6),
@@ -61,94 +43,10 @@ export function createEnvAssets(): EnvAssets {
     corrugatedGray: toon({
       map: createCorrugatedTexture('#6A7178', '#50565D'),
     }),
-    awningGreen: toon({
-      map: createStripedTexture('#3D8E6A', '#EFE6D2', 10, 1),
-      side: THREE.DoubleSide,
-    }),
-    awningCoral: toon({
-      map: createStripedTexture('#E36D52', '#F2E8D5', 7, 1),
-      side: THREE.DoubleSide,
-    }),
-    awningOrange: toon({
-      map: createStripedTexture('#E99B4D', '#F2E8D5', 6, 1),
-      side: THREE.DoubleSide,
-    }),
-    awningBlue: toon({
-      map: createStripedTexture('#3C79CC', '#F2E8D5', 6, 1),
-      side: THREE.DoubleSide,
-    }),
-    parasol: toon({
-      map: createStripedTexture('#3F7BD6', '#F4ECDB', 4, 1),
-      side: THREE.DoubleSide,
-    }),
-    banner: new THREE.MeshBasicMaterial({ map: bannerTexture }),
-    cafeSign: new THREE.MeshBasicMaterial({
-      map: createSignTexture(['CÀ PHÊ – GIẢI KHÁT'], '#F5E7C9', ['#1D2A46'], {
-        width: 512,
-        height: 112,
-        fontSizes: [46],
-        border: '#1D2A46',
-        borderWidth: 4,
-      }),
-    }),
-    parkingSign: new THREE.MeshBasicMaterial({
-      map: createSignTexture(['GIỮ XE'], '#F4EFE2', ['#C7322A'], {
-        width: 384,
-        height: 144,
-        fontSizes: [82],
-        border: '#C7322A',
-        borderWidth: 9,
-      }),
-    }),
-    shopSign: new THREE.MeshBasicMaterial({
-      map: createSignTexture(['TẠP HÓA'], '#2F6FB2', ['#F5EAD2'], {
-        width: 384,
-        height: 104,
-        fontSizes: [56],
-        border: '#F2E8D5',
-        borderWidth: 4,
-      }),
-    }),
-    shopSign2: new THREE.MeshBasicMaterial({
-      map: createSignTexture(['SỬA XE'], '#E3B448', ['#1D2A46'], {
-        width: 384,
-        height: 104,
-        fontSizes: [56],
-        border: '#1D2A46',
-        borderWidth: 4,
-      }),
-    }),
-    phoSign: new THREE.MeshBasicMaterial({
-      map: createSignTexture(['PHỞ BÒ – BÚN'], '#7A2E2A', ['#F7E7C6'], {
-        width: 512,
-        height: 104,
-        fontSizes: [50],
-        border: '#F2C14E',
-        borderWidth: 4,
-      }),
-    }),
-    hairSign: new THREE.MeshBasicMaterial({
-      map: createSignTexture(['HỚT TÓC'], '#F2E8D5', ['#1E3A5F'], {
-        width: 384,
-        height: 104,
-        fontSizes: [56],
-        border: '#C7322A',
-        borderWidth: 5,
-      }),
-    }),
-    teaSign: new THREE.MeshBasicMaterial({
-      map: createSignTexture(['TRÀ SỮA'], '#2F7F6E', ['#F7E7C6'], {
-        width: 384,
-        height: 104,
-        fontSizes: [56],
-        border: '#F2E8D5',
-        borderWidth: 4,
-      }),
-    }),
+    paving: toon({ map: createPavingTexture() }),
     flag: toon({
-      map: flagTexture,
+      map: createFlagTexture(),
       side: THREE.DoubleSide,
     }),
-    menuBoard: new THREE.MeshBasicMaterial({ map: createMenuBoardTexture(), side: THREE.DoubleSide }),
   }
 }

@@ -55,12 +55,12 @@ export function Motorbike({
 
       {/* headlight + handlebar + mirrors */}
       <mesh geometry={GEO.box} material={MAT.steelDark} position={[0, 0.97, 0.45]} scale={[0.3, 0.18, 0.16]} />
-      <mesh geometry={GEO.sphere} material={MAT.headlight} position={[0, 0.97, 0.53]} scale={[0.11, 0.09, 0.05]} />
+      <mesh geometry={GEO.ico} material={MAT.headlight} position={[0, 0.97, 0.53]} scale={[0.11, 0.09, 0.05]} />
       <mesh geometry={GEO.box} material={MAT.steelDark} position={[0, 1.04, 0.32]} scale={[0.64, 0.05, 0.05]} />
       {([-0.27, 0.27] as const).map((x) => (
         <group key={x} position={[x, 1.14, 0.33]}>
           <mesh geometry={GEO.cylLow} material={MAT.steelDark} scale={[0.017, 0.2, 0.017]} rotation={[0, 0, x > 0 ? -0.25 : 0.25]} />
-          <mesh geometry={GEO.sphere} material={MAT.steelDark} position={[x > 0 ? 0.03 : -0.03, 0.1, 0]} scale={[0.075, 0.055, 0.03]} />
+          <mesh geometry={GEO.ico} material={MAT.steelDark} position={[x > 0 ? 0.03 : -0.03, 0.1, 0]} scale={[0.075, 0.055, 0.03]} />
         </group>
       ))}
 
