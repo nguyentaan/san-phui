@@ -6,9 +6,22 @@ Build a **stable, enjoyable 3D anime-style 5v5 football game** in the browser, i
 
 The project already has a playable v0.34.0 prototype behind this vision. The goal is not to rewrite it; it is to raise each priority area from "works in the prototype" to "proven by measurable acceptance criteria and independent QA".
 
-## Prioritized requirements
+## Product-owner feedback sprint (current, 2026-12-29)
 
-Work proceeds in this order. A lower priority is not started until the highest-priority incomplete requirement has either passed QA or is formally blocked and reported by the Lead.
+The product owner played v0.34.0 and gave four concrete improvements. This sprint runs before the original P1–P10 queue, in this order (the goalkeeper reflex item is marked **critical**):
+
+| ID | Feedback item | Mapped priority | Acceptance contract | Status |
+|---|---|---|---|---|
+| **F1** | **Critical:** goalkeeper reflexes are too slow and the save/movement motion is not smooth; make the keeper visibly faster, more agile and fluid. | P5 Goalkeeper intelligence + P8 animation | `ACCEPTANCE_CRITERIA.md` § F1 | Next |
+| **F2** | Let the human control the goalkeeper while the keeper is holding the ball (move and distribute, not just charge a throw). | P5 + P4/P7 | § F2 | Not started |
+| **F3** | Add names for the players (on pitch, HUD and goal card). | P8/P9/P10 + P7 scorer state | § F3 | Not started |
+| **F4** | Add anime cinematic goal celebrations inspired by the product-owner reference frames: net-impact close-up with speed lines, then a cel-shaded “VÀO!!!” title with scorer name/number and score. | P9 visual effects + P8 animation + camera | § F4 | Not started |
+
+All global gates G-01…G-12 apply to every feedback item. Original P1–P10 work resumes after F4 unless the product owner changes order again.
+
+## Prioritized requirements (product backlog)
+
+Work proceeds in this order once the feedback sprint is complete. A lower priority is not started until the highest-priority incomplete requirement has either passed QA or is formally blocked and reported by the Lead.
 
 | Priority | Requirement | Desired outcome | Acceptance contract |
 |---|---|---|---|

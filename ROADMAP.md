@@ -53,6 +53,19 @@ Baseline: v0.34.0 is a playable prototype with all areas represented, but no req
 - Proposed milestone **3 · Web experience** (frame time via `?fps`, median ≤ 34 ms on phones) maps to the performance gates in P1, P2, P8 and P10.
 - Proposed milestone **4 · Extended rules** (fouls, indirect free kicks, penalties, cards) remains future product work; when selected, add new criteria to `ACCEPTANCE_CRITERIA.md` before implementation.
 
+### Product-owner feedback sprint (2026-12-29)
+
+Play-test feedback on the v0.34.0 prototype adds a short sprint ahead of P1–P10. Criteria are in [ACCEPTANCE_CRITERIA.md](ACCEPTANCE_CRITERIA.md) § F1–F4; live status is in [PROGRESS.md](PROGRESS.md).
+
+| Order | ID | Feedback | Target |
+|---|---|---|---|
+| 1 | **F1 (critical)** | Goalkeeper reflexes too slow and motion not smooth. | Faster reaction windows, quicker commit/recovery, more agile footwork, continuous smooth save/landing/recovery poses; arena + balance preserved. |
+| 2 | F2 | Control goalkeeper while they hold the ball. | Arrows/stick move the red keeper inside their own half while carrying; S/A/W/D distribution and 4 s rule still work; touch supported. |
+| 3 | F3 | Add player names. | Stable Vietnamese roster per team/shirt number; nameplates on every player and keeper; HUD and scorer card use the same names; goal scorer attribution in Match. |
+| 4 | F4 | Cinematic goal celebrations. | Animated net-impact close-up with speed lines, then cel-shaded “VÀO!!!” title with scorer name/number and score; dedicated goal camera; pause/reduced-motion safe; references from product owner. |
+
+After F4, the original P1–P10 delivery backlog (table above) resumes.
+
 ### Release verification expectation
 
 Every gameplay-affecting release continues to require `node check-duel.mjs`, `npm run lint`, `npm run build`, plus `node keeper-arena.mjs` when keepers/ball physics are touched and `node check-balance.mjs` for AI/balance changes. Manual play-through of Tập sút, 5 cú sút, 1v1 and 5v5, records persistence, friend-link flow, kickoff after goals, pause on window blur, full time and rematch remains part of QA sign-off where tooling allows.

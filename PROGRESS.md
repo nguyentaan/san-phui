@@ -12,8 +12,9 @@
 | Repository state at initialization | Pre-existing uncommitted `package.json` / `package-lock.json` change adding `@opencode-ai/sdk@^1.19.6`; preserved untouched and excluded from initialization checkpoint. |
 | OpenCode | 1.19.6 |
 | Runtime | Node v24.21.0, npm 11.19.0, Windows / PowerShell |
-| Current phase | **Initialization complete** — QA verdict PASS on INIT-0; no gameplay feature changed. |
-| Current task | None in implementation. Next queued: **P1 — Player movement** (cycle 0/5). |
+| Active branch | `feature/feedback-gk-cinematics` (created from the initialization checkpoint on `chore/multi-agent-workflow`; no remote push) |
+| Current phase | **Product-owner feedback sprint** — F1 critical goalkeeper reflex/smoothness first, then F2 keeper control, F3 player names, F4 goal cinematics. Initialization complete (QA PASS); P1–P10 backlog remains. |
+| Current task | **F1 — Goalkeeper reflex speed and smoothness (critical)** — ready to delegate, cycle 0/5. |
 | Blockers | None blocking initialization. See "Environment notes and open risks". |
 
 ## Status legend
@@ -30,9 +31,22 @@
 
 Baseline means "present in the v0.34.0 prototype and covered to some degree by existing checks"; it does **not** mean verified against the new acceptance contract.
 
+### Product-owner feedback sprint (runs first)
+
+| Order | ID | Feedback | Acceptance criteria | Status | Cycles used | QA verdict |
+|---|---|---|---|---|---|---|
+| 1 | **F1 (critical)** | Goalkeeper reflexes too slow and save/movement motion not smooth. | `ACCEPTANCE_CRITERIA.md` § F1 | **Ready / next** | 0 / 5 | — |
+| 2 | F2 | Control the red goalkeeper while they hold the ball (move + distribute). | § F2 | Not started | 0 / 5 | — |
+| 3 | F3 | Player names on pitch, HUD and goal card; scorer attribution. | § F3 | Not started | 0 / 5 | — |
+| 4 | F4 | Anime cinematic goal celebrations (net impact + “VÀO!!!” title, scorer name/number, score). | § F4 | Not started | 0 / 5 | — |
+
+Planned patch/version per feedback task under G-06: F1 `0.34.0 → 0.34.1` (critical fix), F2 `0.35.0`, F3 `0.36.0`, F4 `0.37.0`, each syncing `package.json`, `package-lock.json`, `index.html` and `CHANGELOG.md` while preserving the pre-existing uncommitted `@opencode-ai/sdk` change.
+
+### Original backlog (resumes after F4)
+
 | Priority | Requirement | Acceptance criteria | Baseline in v0.34.0 | Status | Cycles used | QA verdict |
 |---|---|---|---|---|---|---|
-| 1 | Player movement | `ACCEPTANCE_CRITERIA.md` § P1 | Arcade movement, sprint, plant-foot cut, separation, slide tackle, restart defence; partly covered by `check-duel.mjs`. Readiness scan found P1-08 frame-rate integration gap (see below). | **Ready / next** | 0 / 5 | — |
+| 1 | Player movement | `ACCEPTANCE_CRITERIA.md` § P1 | Arcade movement, sprint, plant-foot cut, separation, slide tackle, restart defence; partly covered by `check-duel.mjs`. Readiness scan found P1-08 frame-rate integration gap (see below). | Not started (queued after feedback sprint) | 0 / 5 | — |
 | 2 | Ball physics | § P2 | Rapier ball, CCD, config, discrete dribble touches, curl, net, wedge clear; covered by `check-duel.mjs` and match sim. | Not started | 0 / 5 | — |
 | 3 | Passing and shooting | § P3 | Charge kick/pass, lob, through, curl, low shot, set pieces, corners, challenge restrictions. | Not started | 0 / 5 | — |
 | 4 | Player switching | § P4 | Q switch, nearest teammate, handoff, ring, restart takers. | Not started | 0 / 5 | — |
@@ -121,6 +135,42 @@ Both custom agents are reusable by the Lead for every future task via the `subag
   - **Missing automated coverage:** arrows/diagonal/opposite keys, exact speed/responsiveness thresholds, bounds/NaN, separation at 30/60/120 FPS, tackle boundary values (reach 1.1, cone 0.35, winUntil 0.35, height ≤ 3.5 × radius, ball speed 6, slide speed/decay/no-steer), restart movement conflict branch. Readiness plan includes a deterministic 9-scenario test set for `check-duel.mjs` (fixed dt, controlled `Math.random`, `world.free()`, starting positions inside bounds).
 - **First cycle expectation:** `game-developer` implements the smallest safe change set — P1-08 integration fix + deterministic P1 checks in `check-duel.mjs`; bumps version 0.34.0 → 0.34.1 (patch) in `package.json`, `package-lock.json` root entries and `index.html`, adds `CHANGELOG.md` section; preserves pre-existing `@opencode-ai/sdk` change and excludes it from task diff; runs build, lint, `node check-duel.mjs`, `node keeper-arena.mjs`, targeted before/after `node check-balance.mjs --size 5 --level normal --matches 12 --seed 1`, and reports evidence. QA then independently runs gates and the P1 matrix, including manual browser checks or explicit `NOT VERIFIED / BLOCKED` for M criteria.
 - **Cycle limit:** 5 implementation-review cycles. If still failing, mark Blocked and report.
+
+## Feedback sprint cycle log
+
+| Cycle | Task | Implementer | Reviewer | Verdict | Evidence | Date |
+|---|---|---|---|---|---|---|
+| F1-1 | Goalkeeper reflex speed and smoothness (critical) | `game-developer` (pending) | `qa-reviewer` | PENDING | `docs/reviews/` (to be recorded) | — |
+| F2-1 | Control goalkeeper while holding ball | pending | `qa-reviewer` | NOT STARTED | — | — |
+| F3-1 | Player names + scorer attribution | pending | `qa-reviewer` | NOT STARTED | — | — |
+| F4-1 | Cinematic goal celebrations | pending | `qa-reviewer` | NOT STARTED | — | — |
+
+## Feedback task packets
+
+### F1 — Critical goalkeeper reflex speed and smoothness (cycle 1/5, delegate first)
+
+- **Why first:** product owner explicitly marked goalkeeper reflex/smoothness as critical; it is the top item in `GOAL.md` feedback sprint.
+- **Criteria:** `ACCEPTANCE_CRITERIA.md` F1-01 … F1-06 plus G-01 … G-12.
+- **Relevant files:** `src/game/systems/KeeperConfig.ts`, `KeeperMotion.ts`, `KeeperPrediction.ts`, `KeeperVision.ts`, `KeeperHandling.ts`, `src/game/entities/Goalkeeper.tsx`, `src/game/entities/player/KeeperRig.ts`, `check-duel.mjs`, `keeper-arena.mjs`, `docs/goalkeeper.md`, `docs/architecture.md`.
+- **Baseline metrics (seed 1729):** meanReactionMs normal 265.6 / easy 367 / hard 183; meanPositionError normal 0.36 / easy 0.333 / hard 0.356; save config prep 0.09, landing 0.27, recovery 0.52; footwork shuffle 2.75, sprint 5.1, acceleration 16.
+- **Implementation guidance:** tune reaction profiles/readiness, preparation/commit/landing/recovery timings and footwork speed in `KeeperConfig.ts`; improve pose/motion smoothing in `KeeperMotion.ts`/`KeeperRig.ts` if needed; keep physical honesty (real Rapier contacts only, no artificial saves), keep fixture categories valid, add deterministic continuity checks, update `keeper-arena.mjs` JSON output/tests only to add metrics (do not weaken existing assertions), record targeted balance before/after. Bump **0.34.1** + `CHANGELOG.md` per G-06. Do not change other feedback features in this task; preserve pre-existing `@opencode-ai/sdk` entries in `package.json`/`package-lock.json`.
+- **QA note:** Browser/manual check F1-06; if browser tooling is unavailable QA must mark M criteria NOT VERIFIED/BLOCKED and not claim PASS on them. We may add a browser-test capability in a separate tooling step if needed.
+
+### F2 — Control goalkeeper while holding the ball (queued after F1)
+
+- **Criteria:** § F2 plus G-01…G-12.
+- **Relevant files:** `src/game/entities/ChibiPlayer.tsx`, `src/game/entities/Goalkeeper.tsx`, `src/game/systems/KeeperMotion.ts`, `src/game/systems/BallStep.ts`, `src/game/systems/SquadRestarts.ts`, `src/game/core/GameConfig.ts`, `src/game/core/GameRuntime.ts`, `src/game/controls/InputManager.ts`, `src/app/components/HUD.tsx`, `TouchMatch.tsx`, `match-sim.mjs`, `check-duel.mjs`.
+- **Guidance:** keep keeper movement logic plain TS/testable; do not let outfield avatar move while keeper holds; preserve 4 s rule, controller release behavior, blue keeper AI and headless scripted `redPlayer` release; update old red-keeper auto-advance assertion to new controlled behavior; bump **0.35.0** + changelog.
+
+### F3 — Player names (queued after F2)
+
+- **Criteria:** § F3 plus G-01…G-12.
+- **Guidance:** roster module + procedural 3D nameplates for all players/keepers + HUD controlled card + Match scorer state; use names in F4; keep draw/triangle budget; bump **0.36.0** + changelog.
+
+### F4 — Cinematic goal celebrations (queued after F3)
+
+- **Criteria:** § F4 plus G-01…G-12.
+- **Guidance:** extend `CELEBRATION` to 2.6–3.0 s in Match.ts only for matches (document challenge behavior), add pure TS goal-camera controller + R3F wiring in `SidelineCamera.tsx`, add procedural/CSS manga overlay in `GoalMoment.tsx`/`index.css` using reference direction (net impact speed lines, “VÀO!!!” title, scorer card with number/name/score), pause/reduced-motion safe; update timing assertions/tests/docs; bump **0.37.0** + changelog.
 
 ## Operating the loop (quick reference)
 

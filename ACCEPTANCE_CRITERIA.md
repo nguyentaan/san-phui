@@ -156,6 +156,53 @@ This file is the verification contract for every requirement in `GOAL.md`. QA mu
 | P10-06 | No authored-asset claims: docs/UI/changelog describe the environment honestly as procedural/code-painted unless actual licensed assets are added in a future task. | R |
 | P10-07 | Manual environment check at 1280×800 and a phone-sized viewport: the pitch and players remain the visual focus, no scenery occludes the ball or lines at the match camera, no obvious z-fighting, missing textures, or frame-rate collapse during a 3-minute 5v5. | M |
 
+## F1 — Critical feedback: goalkeeper reflex speed and smoothness
+
+Baseline from v0.34.0 `keeper-arena.mjs --seed 1729`: `meanReactionMs` normal 265.6, easy 367.0, hard 183.0; `meanPositionError` 0.36 normal / 0.333 easy / 0.356 hard. Save config baseline: `preparationDuration` 0.09 s, `landingDuration` 0.27 s, `recoveryDuration` 0.52 s; footwork `shuffle` 2.75, `sprint` 5.1, `acceleration` 16.
+
+| ID | Criterion | Evidence |
+|---|---|---|
+| F1-01 | Reflex speed improves measurably without breaking save rules: at seed 1729, `keeper-arena.mjs` `meanReactionMs` is easy ≤ 260 ms, normal ≤ 185 ms, hard ≤ 130 ms (≥ ~30% faster than baseline); ordering easy > normal > hard holds; reaction is never zero; all 14 fixtures still meet their existing expected categories (save/catch/parry/rebound/wide/unreachable/late/outside), with `falseSaves = 0`, `invalidTransitions = 0`, `sequenceErrors = 0`. | A |
+| F1-02 | Faster commitment and recovery: `preparationDuration` ≤ 0.07 s and base `landingDuration + recoveryDuration` ≤ 0.62 s (baseline 0.79 s, ≥ 20% less dead time), or equivalent measured post-contact lock reduced ≥ 20%; the full save phase sequence remains legal and keeper-arena still passes. | A + R |
+| F1-03 | More agile footwork: lateral shuffle ≥ 3.2 m/s, sprint ≥ 5.6 m/s and acceleration ≥ 19 m/s² (or measured equivalent), with arena `meanPositionError` ≤ 0.38 on all difficulties at seed 1729; per-frame lateral step respects the speed cap (no teleport). | A + R |
+| F1-04 | Smooth pose/motion continuity: add a deterministic 60 FPS continuity check over idle/dribble → PREPARE_SAVE → catch/dive → landing → recovery → hold; no per-frame glove/pelvis world jump > 0.70 m, no per-frame major-joint rotation jump > 0.90 rad, and no visible pose pop at a state boundary (report measured maxima before/after); keeper root never rolls sideways. | A + R |
+| F1-05 | Balance preserved: `check-duel.mjs` passes all suites; `keeper-arena.mjs` passes normal/easy/hard seed 1729; challenge/bonus-keeper checks pass; targeted `check-balance.mjs --size 5 --level normal --matches 20 --seed 1` before/after recorded; 5v5 normal scripted player wins > 0% and < 100%; run-in-only player stays below 50% wins; any intended win-rate shift is explained. | A |
+| F1-06 | Manual play check: goalkeeper visibly reacts faster and dives/catches/recovers fluidly without teleporting, robotic snapping or impossible saves; desktop 5v5 and touch 3v3 remain stable. If browser tooling is unavailable, record NOT VERIFIED / BLOCKED. | M |
+
+## F2 — Control the goalkeeper while holding the ball
+
+| ID | Criterion | Evidence |
+|---|---|---|
+| F2-01 | Trigger and ownership: in matches with keepers (size ≥ 2), when the red keeper holds the ball (`restart.kind` `keeper`/`clearance`, team 1), human movement input (arrows or touch stick) moves the red goalkeeper directly. The outfield human avatar stays parked and is not moved by the same input. Blue keeper AI, 1v1 and challenge are unchanged. | A + M |
+| F2-02 | Movement limits and feel: the carrying keeper stays inside the pitch and own half (never crosses the centre line; behind own goal line impossible), keeps the ball attached to the hands (position error ≤ 0.05 m), and the rig/colliders follow. Carry speed is 3.0–4.0 m/s with acceleration ≥ 14 m/s², defined in `GameConfig.ts` / keeper config (not inline), with normalized diagonals, quick stop, movement-facing yaw and visible walking gait. | A + R + M |
+| F2-03 | Distribution preserved: S/A/W short/pass and D long throw/punt keep their charge/release semantics from any legal keeper position; releasing commits once, goes through `strikeBall`, emits the kick event and resumes `playing`; ringed teammate/delivery range selection and wind-up still work; after release the human regains outfield control. | A + M |
+| F2-04 | Rules and inputs: the 4 s restart limit still applies and times out into an indirect restart for the opponent; the keeper cannot be tackled while holding; pause/blur clears held keys and charge; touch stick + S/D controls the keeper in 3v3; HUD shows keeper #1/name and a clear hint (move + S pass / D long throw) on desktop and touch; headless scripted matches still complete. | A + R + M |
+| F2-05 | Automated coverage: deterministic headless checks cover keeper carry movement in all directions, own-half/bounds clamps, ball staying in hands, charge/release, timeout turnover and headless scripted red-player release; build, lint, `check-duel.mjs`, `keeper-arena.mjs` pass; balance unaffected beyond noise (record targeted before/after). | A |
+| F2-06 | Manual check: hold the ball as red keeper, move around the own half for the full restart window, throw short/long with S/D, let the 4 s timer expire; controls feel responsive, ball never detaches, no stuck state. | M |
+
+## F3 — Player names
+
+| ID | Criterion | Evidence |
+|---|---|---|
+| F3-01 | One roster source of truth (e.g. `src/game/core/Roster.ts`) maps every team (home/away including keepers) and shirt numbers `{1, 4, 7, 9, 10}` to unique, invented Vietnamese names with diacritics; lookup has a safe fallback for unknown numbers; deterministic tests cover all entries and uniqueness. | A + R |
+| F3-02 | On-pitch labels: every outfield player and both keepers displays a readable nameplate (name + shirt number, team-coloured, high contrast) above the head; labels follow movement, possession handoff and Q switching; procedural canvas textures/sprites only (no new images, fonts, or dependencies); readable at the default match camera and phone landscape; does not hide the ball or lines. 5v5 kickoff stays within the art-direction budget (≤ 200 draw calls, ≤ 200,000 triangles) and draw-call delta is reported. | A + R + M |
+| F3-03 | UI integration: HUD controlled-player card shows `#number NAME` and updates on Q switching and keeper holds; pause/help/radar remain intact; goal card/title uses the same roster and names; Vietnamese diacritics render correctly. | R + M |
+| F3-04 | Scorer attribution in Match: scoring a goal records the scorer `{ team, number, ownGoal, name? }` (derived from the last player touch by `BallStep`/`Squad`, or a defined fallback for own goals/no touch) in the match store via `Match.ts` commands only; it is cleared on reset/new play; deterministic tests cover human goal, AI goal, own-goal/fallback and reset. | A + R |
+| F3-05 | Quality gates: build, lint, `check-duel.mjs`, `keeper-arena.mjs` pass; existing modes and flows unchanged; manual check on desktop and phone-sized viewport confirms names are readable and do not clutter the pitch. | A + M |
+
+## F4 — Cinematic goal celebrations
+
+Reference frames from the product owner: (1) a close-up of the ball hitting the net with anime speed lines and a rippling net; (2) a cel-shaded comic “VÀO!!!” title over a celebrating player with a name/number/score card.
+
+| ID | Criterion | Evidence |
+|---|---|---|
+| F4-01 | Trigger and timing: in match modes (size ≥ 1, including cup), a goal enters the goal cinematic; `Match.ts` celebration duration is extended from 1.65 s to 2.6–3.0 s and documented; the match clock stays frozen, players are locked/celebrating, pause freezes the whole cinematic, and after the celebration kickoff / cup golden-goal / full-time flow is unchanged; R/reset still behaves; challenge/practice may keep a shorter celebration but must be explicitly documented. | A + R |
+| F4-02 | Goal camera: a dedicated goal-camera sequence (pure TS controller where possible) first frames a dramatic close-up of the goal net/ball impact (~0–0.8 s) with push-in/shake, then cuts/travels to a hero angle on the celebrating scorer (~0.8 s–end), stays inside scene/pitch bounds, reads runtime/match only, and blends back to the normal broadcast camera by the next kickoff without a gameplay-camera snap. Deterministic tests cover keyframes, finiteness, bounds and return blend. | A + R + M |
+| F4-03 | Anime overlay: during the goal cinematic show a manga impact layer (radial speed lines / flash / net-hit emphasis, team-coloured) and a cel-shaded “VÀO!!!” title with ink outline, halftone/skewed panel, plus a scorer card with shirt number, player name (from F3), “ghi bàn” and live score; matches the reference direction and art direction; CSS/SVG/canvas/procedural only (no new image assets); no clipping at 1280×800 and phone landscape; role=status / accessible text. | R + M |
+| F4-04 | Reduced motion and pause: `prefers-reduced-motion: reduce` removes rapid flashes/shake/camera cut and shows a calm title/scorer card; pause freezes camera, CSS animations and timeline and resumes exactly; overlay/camera never call match commands or `setState`. | A + R + M |
+| F4-05 | Data correctness: title card uses F3 scorer/name/number and current score; handles red/blue goals, cup team names, own-goal fallback and 1v1–5v5; challenge goals show the concise goal feedback; no wrong player/team or stale score. | A + M |
+| F4-06 | Quality gates and docs: build, lint, `check-duel.mjs` (updated celebration-timing assertions), `keeper-arena.mjs` pass; docs updated (`docs/architecture.md` celebration duration, `docs/art-direction.md` goal cinematic style, `CHANGELOG.md`, version); manual visual check at desktop and phone viewport recorded with observations (or explicit NOT VERIFIED/BLOCKED). | A + R + M |
+
 ## Completion rule
 
 A requirement in `GOAL.md` / `ROADMAP.md` is marked **Done** in `PROGRESS.md` only when:
