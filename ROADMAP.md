@@ -1,6 +1,6 @@
 # SÂN PHỦI · Lộ trình phát triển
 
-Bản v0.27.1 có chế độ tập sút, thử thách 5 cú sút chơi được bằng cảm ứng và gửi được kèo cho bạn bè, thi đấu 1v1 gôn tôm và 2v2 đến 5v5, giải khu phố ba trận (chỉ trên máy tính), ba mức khó và bảng thống kê cuối trận. Vòng tròn giữa sân dùng bán kính 3 m. Vạch khu phạt đền và luật dùng chung cung 6 m tính từ hai cột dọc.
+Bản v0.27.2 có chế độ tập sút, thử thách 5 cú sút chơi được bằng cảm ứng và gửi được kèo cho bạn bè, thi đấu 1v1 gôn tôm và 2v2 đến 5v5, giải khu phố ba trận (chỉ trên máy tính), ba mức khó và bảng thống kê cuối trận. Vòng tròn giữa sân dùng bán kính 3 m. Vạch khu phạt đền và luật dùng chung cung 6 m tính từ hai cột dọc.
 
 ## Việc cần sửa
 
@@ -13,7 +13,7 @@ Bản v0.27.1 có chế độ tập sút, thử thách 5 cú sút chơi được
 | Mốc | Công việc | Tiêu chí hoàn thành |
 | --- | --- | --- |
 | 1 · Luật và vạch sân | Kiểm tra quyền đá biên, đá phạt và ném phát bóng sau va chạm. | Bóng còn chạm vạch vẫn trong cuộc. Bóng ra ngoài sau khi chạm găng được xử lý theo đúng đội chạm cuối. Đá biên quá 4 giây đổi đội. |
-| 2 · Điều khiển và AI | Rà lại đường chuyền S, đổi người Q và xoạc A ở ba mức khó. | Vòng chỉ dẫn khớp người nhận hoặc người được chọn. Khi đối thủ cắt bóng, quyền điều khiển và thống kê phản ánh đúng pha bóng. |
+| 2 · Điều khiển và AI | Vòng chỉ dẫn đã khớp người nhận ở đường chuyền bổng, đá biên và phạt góc (v0.27.2). Còn lại: rà đường chuyền S trong cuộc, đổi người Q và xoạc A ở ba mức khó. | Vòng chỉ dẫn khớp người nhận hoặc người được chọn. Khi đối thủ cắt bóng, quyền điều khiển và thống kê phản ánh đúng pha bóng. |
 | 3 · Trải nghiệm trên web | Chỉnh HUD và đo thời gian dựng khung hình trong thử thách 5 cú sút trên điện thoại và trong trận 5v5. Thêm `?fps` vào địa chỉ để xem số đo. | Ghi lại thiết bị, trình duyệt, độ phân giải và thời gian dựng khung hình trước và sau tối ưu. Trung vị trên điện thoại không quá 34 ms. Kiểm tra riêng lúc tranh bóng và khi camera zoom. |
 | 4 · Luật mở rộng | Thiết kế phạm lỗi, phạt gián tiếp và phạt đền. Chốt quy tắc cho trận ngắn trước khi thêm thẻ và lỗi tổng hợp. | Mỗi quyết định có lý do trên HUD, đúng đội thực hiện và đúng vị trí đặt bóng. |
 

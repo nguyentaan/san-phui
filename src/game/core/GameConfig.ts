@@ -11,6 +11,9 @@ export const PLAYER_CONFIG = {
   rotationLerp: 16,
 } as const
 
+/** Seconds a high pass takes to come down on the teammate it is meant for. */
+export const LOB_FLIGHT = 1.06
+
 /** Times are seconds from the key press. A miss costs the whole tackle animation. */
 export const TACKLE_CONFIG = {
   slideSpeed: 10,

@@ -89,10 +89,7 @@ export function ChibiPlayer({ spawn, pitch, squad }: { squad?: Squad; spawn: Vec
       if (match.getState().aim !== inputManager.shotDirection()) setShot({ aim: inputManager.shotDirection() })
       const red = restart.team === 1
       const facing = restartAngle(restart, direction)
-      const target = setPiece && red ? squad.findPass(restart, facing) : undefined
-      const passAngle = target && (!direction.x && !direction.z || gameRuntime.throughPass)
-        ? Math.atan2(target.x - restart.x + (gameRuntime.throughPass ? 2.6 : 0), target.z - restart.z)
-        : facing
+      const passAngle = squad.aimRestart(restart, direction, gameRuntime.throughPass, key === 'KeyD' || strike === 'kick')
       // The goal is empty in 1v1, so its kickoff is always a tap.
       const direct = (restart.kind === 'kickoff' && squad.hasKeepers) || restart.kind === 'corner'
       if (strike === 'kick' && restart.kind === 'kickoff' && !direct) strike = 'pass'

@@ -32,6 +32,8 @@ export class SquadRestarts {
   handoff: (Vec2 & { facing: number }) | null = null
   protected taker?: Outfielder
   protected kickoffSupport?: Outfielder
+  /** The teammate ringed for a red kick-in or corner, and passed to by S, A and W. */
+  restartMate?: Outfielder
   untouched: Restart | null = null
   violation: Restart | null = null
   protected kicker = 0
@@ -95,7 +97,7 @@ export class SquadRestarts {
     game.lofted = game.throughPass = false
     this.untouched = this.violation = null
     this.receiver = undefined
-    this.taker = undefined
+    this.taker = this.restartMate = undefined
     this.locked = 0.32
     this.lastTeam = r.team
     game.controllingBall = false
@@ -248,6 +250,10 @@ export class SquadRestarts {
     if (this.alone && !thrown) speed = human ? speed * 0.5 : 5
     if (lofted) speed = 7 + 6 * game.passPower
     if (shoot) speed = 15
+    if (human && !shoot && this.restartMate) {
+      this.receiver = this.restartMate
+      this.receiveTime = 1.7
+    }
     // Keepers throw over nearby players, because a throw touched inside the area is retaken.
     const lift = shoot ? 1.8 : thrown ? 4 : lofted ? 3.2 + 4.8 * game.passPower : 0.2
     if (shoot && human && (r.kind === 'corner' || r.kind === 'kickoff')) shootBall(body)
@@ -289,7 +295,7 @@ export class SquadRestarts {
     this.releaseDelay = 0
     this.handoff = null
     this.untouched = this.violation = null
-    this.taker = undefined
+    this.taker = this.restartMate = undefined
     this.lastTeam = 1
     this.locked = this.receiveTime = 0
     this.receiver = undefined

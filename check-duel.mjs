@@ -1496,3 +1496,115 @@ console.log('Neighbourhood cup checks passed')
   assert.equal(thigh(second).angleTo(rest),0)
 }
 console.log('Player model cache checks passed')
+
+// The ring keeps its promise: high passes and red set pieces reach the ringed teammate.
+{
+const {LOB_FLIGHT}=await import('./src/game/core/GameConfig.ts')
+const {restartAngle}=await import('./src/game/systems/Restarts.ts')
+assert.equal(LOB_FLIGHT,1.06)
+const pitch=()=>{
+  const world=new R.World({x:0,y:-9.81,z:0})
+  world.createCollider(R.ColliderDesc.cuboid(30,0.1,20).setTranslation(0,-0.1,0))
+  const ball=world.createRigidBody(R.RigidBodyDesc.dynamic().setTranslation(-7,b.radius,0).setLinearDamping(b.linearDamping).setAngularDamping(b.angularDamping).setCcdEnabled(true))
+  world.createCollider(R.ColliderDesc.ball(b.radius).setMass(b.mass).setFriction(b.friction).setRestitution(b.restitution),ball)
+  return {world,ball}
+}
+const lob=(squad,ball)=>{
+  Object.assign(g,{controllingBall:true,action:'pass',actionTime:0.2,ballActionConsumed:false,lofted:true,throughPass:false,passPower:0.5,playerFacing:Math.PI/2,strikeKind:null})
+  g.playerPosition.set(-7.7,0.66,0)
+  g.playerVelocity.set(0,0,0)
+  touchBall(ball,0,-1,b.radius,0,squad)
+  g.action=null
+}
+for(const d of [3,5,8,12,14]) for(const still of [true,false]) {
+  setMode(0); setMode(5)
+  const squad=new Squad(5), {world,ball}=pitch()
+  const mate=squad.players.find(q=>q.side>0&&q.number===7)
+  for(const q of squad.players) Object.assign(q,q===mate?{x:-7+d,z:0}:{x:q.side*13,z:q.side*8,cooldown:q.side<0?99:0})
+  squad.active=true
+  lob(squad,ball)
+  let caught
+  // A still teammate: the ball alone must first come down beside them.
+  if(still) {
+    let up=false
+    for(let i=0;i<120;i++) {
+      world.step()
+      const q=ball.translation()
+      up ||= q.y>0.6
+      if(up && q.y<b.radius+0.03) break
+    }
+    const q=ball.translation()
+    assert.ok(Math.hypot(q.x-(-7+d),q.z)<1,`A lob must land within 1 m at ${d} m`)
+  } else for(let i=0;i<90;i++) {
+    squad.update(ball,bounds,1/60)
+    if(g.controllingBall) { caught=match.getState().number; break }
+    world.step()
+  }
+  if(!still) assert.equal(caught,7,`A lob to a teammate ${d} m away must be collected within 1.5 s`)
+  world.free()
+}
+// Without a teammate to aim at, the high pass keeps its old weight.
+for(const squad of [new Squad(1),new Squad(2),undefined]) {
+  const {world,ball}=pitch()
+  lob(squad,ball)
+  assert.ok(Math.abs(Math.hypot(ball.linvel().x,ball.linvel().z)-passSpeed(0.5))<0.001)
+  world.free()
+}
+const arrows=[{x:0,z:0},{x:1,z:0},{x:-1,z:0},{x:0,z:1},{x:0,z:-1}]
+const spots=[...[-8,-2,4,9].flatMap(x=>[-1,1].map(s=>({kind:'line',team:1,x,z:s*bounds.halfWidth}))),...[-1,1].map(s=>({kind:'corner',team:1,x:line,z:s*bounds.halfWidth}))]
+let ringed=0
+for(const size of [1,2,3,4,5]) for(const spot of spots) for(const arrow of arrows) for(const lofted of [false,true]) {
+  setMode(0); setMode(size)
+  const squad=new Squad(size), {world,ball}=pitch()
+  squad.startRestart(spot)
+  for(let i=0;i<60;i++) squad.moveForRestart(spot,bounds,1/60)
+  const facing=restartAngle(spot,arrow)
+  // D follows the arrows, and W leads the runner.
+  const dAngle=squad.aimRestart(spot,arrow,false,true)
+  const wAngle=squad.aimRestart(spot,arrow,true,false)
+  const angle=squad.aimRestart(spot,arrow,false,false), mate=squad.restartMate
+  if(!mate) {
+    assert.deepEqual([dAngle,wAngle,angle],[facing,facing,facing])
+  } else {
+    ringed++
+    const toMate=Math.atan2(mate.x-spot.x,mate.z-spot.z)
+    assert.equal(dAngle,arrow.x||arrow.z?facing:toMate)
+    assert.equal(wAngle,Math.atan2(mate.x-spot.x+2.6,mate.z-spot.z))
+    g.lofted=lofted; g.passPower=0.5
+    ball.setTranslation({x:spot.x,y:b.radius,z:spot.z},true)
+    squad.resume(ball,spot,angle,false)
+    const v=ball.linvel()
+    assert.ok(Math.abs((mate.x-spot.x)*v.z-(mate.z-spot.z)*v.x)/Math.hypot(v.x,v.z)<0.5)
+    assert.equal(squad.receiver,mate,'The ringed teammate comes for the ball')
+    assert.equal(squad.restartMate,mate,'The ring does not jump when the ball is struck')
+  }
+  if(size<3) assert.equal(mate,undefined)
+  world.free()
+}
+console.log("Ringed set pieces",ringed,"of 300 possible")
+assert.ok(ringed>200)
+// A kickoff and blue's restarts have no ring of this kind.
+{
+  const squad=new Squad(5)
+  for(const r of [{kind:'kickoff',team:1,x:0,z:0},{kind:'line',team:-1,x:0,z:bounds.halfWidth}]) {
+    assert.equal(squad.aimRestart(r,{x:0,z:0},false,false),restartAngle(r,{x:0,z:0}))
+    assert.equal(squad.restartMate,undefined)
+  }
+}
+// Blue's passes are untouched.
+{
+  setMode(0); setMode(5)
+  const squad=new Squad(5), {world,ball}=pitch(), random=Math.random
+  Math.random=()=>0.5
+  squad.active=true
+  Object.assign(squad.players.find(q=>q.side<0),{x:3,z:0,cooldown:0})
+  g.playerPosition.set(2,0.66,0.8); g.playerVelocity.set(0,0,0); g.controllingBall=false
+  ball.setTranslation({x:2.4,y:b.radius,z:0},true)
+  squad.update(ball,bounds,1/60)
+  Math.random=random
+  const v=ball.linvel()
+  assert.ok(Math.hypot(v.x+13.9046,v.y-3.5,v.z+1.6315)<0.001)
+  world.free()
+}
+}
+console.log('Passes reach the ringed teammate')

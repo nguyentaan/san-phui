@@ -1,5 +1,12 @@
 # SÂN PHỦI · Version history
 
+## v0.27.2 · Passes reach the ringed teammate
+
+- A high pass (A) in open play is weighted to the ringed teammate, who runs to where it comes down. Before, it always flew about 12 m.
+- On a red kick-in or corner, the arrows choose who is ringed, and S, A and W pass to that teammate. D still follows the arrows.
+- A short high pass is slower than before, so blue can cut it out more easily.
+- 1v1, 2v2, the challenge and blue's passes are unchanged.
+
 ## v0.27.1 · No model rebuilds during play
 
 - A player model is built once per team and shirt number. Switching to a teammate no longer rebuilds two models in the middle of play.
