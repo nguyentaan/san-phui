@@ -1,5 +1,14 @@
 # SÂN PHỦI · Version history
 
+## v0.36.0 · Player names and scorer attribution
+
+- Added `src/game/core/Roster.ts` as the single source of truth for both teams and shirt numbers `{1, 4, 7, 9, 10}` (keepers are `#1`): invented Vietnamese names with full diacritics, unique across the ten players, plus `playerName(team, number)` with a safe `Cầu thủ #n` fallback and `playerTag` (`#10 · TUẤN`).
+- Added procedural canvas-sprite nameplates above every outfield player and both keepers (`NameTag.tsx`), drawn in code as dark inked pills with a team-coloured rim and warm cream uppercase `#number · NAME` text. Plates follow movement, shirt swaps/handoffs, keeper rig root position and dives, scale to a readable screen height on desktop and phone landscape, render above geometry (`depthTest: false`, renderOrder 12), and dispose their CanvasTexture/SpriteMaterial on unmount. No new images, fonts, or dependencies.
+- HUD controlled-player card now shows `#number · NAME` (updating on Q switching and red keeper holds `#1 · BẢO`); TouchMatch shows the controlled name in the score bar and keeper `#1 · BẢO` during keeper restarts; desktop result banner and `GoalMoment` show the scorer (`#number NAME`, with `Phản lưới ·` for own goals). Vietnamese diacritics are preserved through uppercase labels.
+- Match now stores `scorer: { team, number, ownGoal, name } | null` in `MatchState`. `BallStep`/`Squad` track the signed last touch id (`team * shirt number`; human uses the controlled number, keepers are `#1`, non-player bodies do not overwrite it); `score(result, goalZ, touchId?)` and `judgeBall` use it to attribute goals and own goals, with a deterministic scoring-team `#10` fallback when no touch is known. Scorer is kept during the result phase and cleared on reset/new play/startMatch/save/miss. Only `Match.ts` writes the store.
+- `check-duel.mjs` adds deterministic roster/scorer tests (all ten entries, uniqueness, diacritics, fallback, human/AI/blue/own/keeper goals, direct-score fallback, save/miss/reset clears, `BallStep` touch-name mapping); `browser-check.mjs` adds HUD/nameplate/scorer-name checks and nameplate screenshots. No F4 goal camera or cinematic overlay was changed.
+- Version 0.36.0 syncs `package.json`, root `package-lock.json` entries and `index.html`.
+
 ## v0.35.0 · Control the goalkeeper while he holds the ball
 
 - In matches with keepers (2v2–5v5), when the red keeper holds the ball (`keeper` / `clearance` restart) arrow keys or the touch stick now move the keeper directly over the pitch and own half, while the outfield human avatar stays parked. Blue keeper AI, 1v1, the challenge and shooting practice are unchanged.

@@ -36,6 +36,12 @@ Painted on a canvas at load: broad soft patches, short brush strokes, hard-edged
 - Outline: dark warm ink, the same width on screen at any distance and thinner on phone-sized views ([outline.ts](../src/game/scene/outline.ts)). It casts no shadow.
 - Exaggerate: wind up, snap, follow through, squash and stretch. The keeper's arm and spine joints drive physics, so restyle the meshes and leave the joints.
 
+## Names and labels
+
+- Every player and keeper has a procedural nameplate sprite above the head: `#number · NAME` uppercase, dark ink pill with a thick team-coloured rim (`#DF2428` red, `#1266CD` blue) and warm cream text, matching the cel-shaded ink outline. The sprite is drawn into a canvas texture at mount with the `Be Vietnam Pro` stack and fallback, never an image or font asset.
+- The plate keeps a readable screen height (about 27 CSS px desktop, 19 px phone landscape) regardless of camera distance, sits above the hair/head, renders above geometry (`depthTest: false`, high renderOrder) without covering the ball more than a small pill can, and disposes its texture/material on unmount. Budget delta at 5v5: 10 sprites, about +10 draw calls and +20 triangles (well under 200 draws / 200k triangles).
+- HUD/controlled card and goal banners reuse the same roster and diacritics; own goals read `Phản lưới · #number NAME`.
+
 ## Neighbourhood
 
 - Old Vietnamese tube houses: yellow plaster leads, with cream, peach, mint, blue and lavender. The back row is paler and simpler.

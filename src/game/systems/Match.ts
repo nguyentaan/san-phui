@@ -4,9 +4,18 @@ import { CUP } from '../core/CupConfig'
 import { getFieldBounds } from '../core/FieldBounds'
 import { CHALLENGE_CONFIG, DIFFICULTY_CONFIG, SIZE_CONFIG, type BlueSkill, type Difficulty } from '../core/GameConfig'
 import { emit } from '../core/GameEvents'
+import { playerName, type TeamSide } from '../core/Roster'
 import { boundaryRestart, canScoreDirect, kickoffAfter, type Restart } from './Restarts'
 
 export type MatchResult = 'goal' | 'save' | 'away' | 'miss'
+
+/** The scorer of the latest goal, kept through the result phase for banners and celebrations. */
+export interface MatchScorer {
+  team: TeamSide
+  number: number
+  ownGoal: boolean
+  name: string
+}
 export type Phase =
   | { kind: 'playing' }
   | { kind: 'restart'; restart: Restart }
@@ -44,6 +53,8 @@ export interface MatchState {
   /** Power of the challenge shot just taken, kept until the next one is ready. */
   struck: number | null
   aim: number
+  /** Latest goal scorer, kept during the result phase and cleared on reset/new play/save/miss. */
+  scorer: MatchScorer | null
   /** Set at full time. */
   summary: MatchSummary | null
 }
@@ -55,7 +66,7 @@ const CELEBRATION = 1.65
 
 const store = createStore<MatchState>(() => ({
   phase: { kind: 'playing' }, size: 5, difficulty: 'normal', paused: false, number: 10,
-  goals: 0, away: 0, saves: 0, clock: MATCH_LENGTH, seconds: RESTART_LIMIT, challenge: null, cup: null, chargingPass: false, power: 0, struck: null, aim: 0, summary: null,
+  goals: 0, away: 0, saves: 0, clock: MATCH_LENGTH, seconds: RESTART_LIMIT, challenge: null, cup: null, chargingPass: false, power: 0, struck: null, aim: 0, scorer: null, summary: null,
 }))
 
 /** Read-only outside this file. Change the match through the commands below. */
@@ -198,12 +209,22 @@ export function resetPlay(): Restart {
   const forfeit = matchUnderway() && phase.kind !== 'result'
   const taker = phase.kind === 'restart' && phase.restart.kind === 'kickoff' ? phase.restart.team : forfeit ? -1 : 0
   if (phase.kind === 'fullTime') startMatch(size)
-  else enter({ kind: 'playing' }, { number: 10, power: 0, struck: null, aim: 0 })
+  else enter({ kind: 'playing' }, { number: 10, power: 0, struck: null, aim: 0, scorer: null })
   const next = kickoffAfter(phase.kind === 'result' ? phase.result : '')
   return taker ? { ...next, team: taker } : next
 }
 
-export function score(result: MatchResult, goalZ = 0) {
+/** Signed touch id (`team * shirtNumber`) to scorer; unknown touches fall back to the scoring team's #10. */
+function scorerFor(result: 'goal' | 'away', touchId?: number | null): MatchScorer {
+  const scoring: TeamSide = result === 'goal' ? 1 : -1
+  const id = typeof touchId === 'number' && Number.isFinite(touchId) ? Math.trunc(touchId) : 0
+  if (!id) return { team: scoring, number: 10, ownGoal: false, name: playerName(scoring, 10) }
+  const team: TeamSide = id > 0 ? 1 : -1
+  const number = Math.abs(id)
+  return { team, number, ownGoal: team !== scoring, name: playerName(team, number) }
+}
+
+export function score(result: MatchResult, goalZ = 0, touchId?: number | null) {
   const state = store.getState()
   if (state.phase.kind !== 'playing') return
   let challenge = state.challenge
@@ -219,8 +240,9 @@ export function score(result: MatchResult, goalZ = 0) {
     }
     challenge = { attempt, points, best, hit, record }
   }
+  const scorer = result === 'goal' || result === 'away' ? scorerFor(result, touchId) : null
   enter({ kind: 'result', result }, {
-    challenge,
+    challenge, scorer,
     away: state.away + Number(result === 'away'), goals: state.goals + Number(result === 'goal'),
     saves: state.saves + Number(result === 'save'), power: 0, aim: 0,
   })
@@ -232,7 +254,7 @@ export function score(result: MatchResult, goalZ = 0) {
 export function beginRestart(restart: Restart) {
   if (playStopped()) return
   enter({ kind: 'restart', restart }, {
-    power: 0, seconds: RESTART_LIMIT, ...(restart.kind === 'kickoff' && { number: 10 }),
+    power: 0, seconds: RESTART_LIMIT, scorer: null, ...(restart.kind === 'kickoff' && { number: 10 }),
   })
   // A keeper picking the ball up is normal play, so the referee stays quiet.
   if (restart.kind !== 'keeper') emit({ kind: 'whistle' })
@@ -301,14 +323,14 @@ export function celebrationOver() {
 
 /** Judge one physics step: award a goal, or return the restart if the ball went out. */
 export function judgeBall(prev: Point, next: Point, pitch: PitchConfig, radius: number,
-  squad?: { untouched: Restart | null; lastTeam: number }): Restart | null {
+  squad?: { untouched: Restart | null; lastTeam: number; lastTouchId?: number }): Restart | null {
   if (store.getState().phase.kind !== 'playing') return null
   const goal = crossesGoal(prev, next, pitch, radius) ? 1 :
     squad && crossesGoal(prev, next, pitch, radius, -1) ? -1 : 0
   if (goal && canScoreDirect(squad?.untouched, goal)) {
     const edge = getFieldBounds(pitch).halfLength + radius + pitch.lineWidth / 2
     const fraction = (goal * edge - prev.x) / (next.x - prev.x)
-    score(goal === 1 ? 'goal' : 'away', prev.z + fraction * (next.z - prev.z))
+    score(goal === 1 ? 'goal' : 'away', prev.z + fraction * (next.z - prev.z), squad?.lastTouchId)
     return null
   }
   if (store.getState().challenge && next.x > getFieldBounds(pitch).halfLength + radius + pitch.lineWidth / 2) {

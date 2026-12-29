@@ -34,6 +34,8 @@ export const gameRuntime = {
   awayMotion: null as KeeperMotion | null,
   /** Scripted/test movement override for the human-controlled red keeper while holding the ball. */
   keeperMove: null as { x: number; z: number } | null,
+  /** Mounted procedural nameplate sprites (browser render telemetry/check). */
+  nameTags: 0,
   homeHands: new THREE.Vector3(),
   awayHands: new THREE.Vector3(),
   strikeTeam: 1,

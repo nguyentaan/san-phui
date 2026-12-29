@@ -176,6 +176,25 @@ async function main() {
     return false
   }
 
+  // F3: HUD controlled card and on-pitch nameplates are present at kickoff.
+  await waitFor(() => evaluate(`(window.__sanPhuiRuntime?.nameTags ?? 0) >= 10`), 4000)
+  summary.hud = await evaluate(`(() => {
+    const text = document.body.innerText
+    const runtime = window.__sanPhuiRuntime
+    return { controlled: text.includes('#10 · TUẤN'), keeper: text.includes('#1 · BẢO'), nameTags: runtime?.nameTags ?? 0 }
+  })()`)
+  summary.checks.hudName = !!summary.hud?.controlled
+  summary.checks.nameplates = (summary.hud?.nameTags ?? 0) >= 10
+  await shot('06-nameplates.png')
+  // Phone landscape viewport: the same nameplate sprites scale for the smaller screen.
+  await send('Emulation.setDeviceMetricsOverride', { width: 844, height: 390, deviceScaleFactor: 1, mobile: false })
+  await sleep(450)
+  summary.phone = await evaluate(`({ nameTags: window.__sanPhuiRuntime?.nameTags ?? 0, size: [window.innerWidth, window.innerHeight] })`)
+  summary.checks.phoneNameplates = (summary.phone?.nameTags ?? 0) >= 10 && summary.phone?.size?.[0] === 844
+  await shot('06-nameplates-phone.png')
+  await send('Emulation.setDeviceMetricsOverride', { width: 1280, height: 800, deviceScaleFactor: 1, mobile: false })
+  await sleep(300)
+
   // Dev-only module bridge: import the same Match module the app loaded so we can stage a keeper hold.
   summary.devBridge = await evaluate(`(async () => {
     const url = performance.getEntriesByType('resource').map(entry => entry.name).find(name => name.includes('/systems/Match.ts'))
@@ -246,6 +265,8 @@ async function main() {
     })()`)
     await evaluate(`(() => { const M = window.__sanPhuiCheckMatch; M.resetPlay(); M.resumePlay(); M.beginRestart({ kind: 'keeper', team: 1, x: -12, z: 0 }) })()`)
     await waitFor(async () => (await readHold())?.state === 'HOLDING_BALL', 4000)
+    const keeperHud = await waitFor(() => evaluate(`document.body.innerText.includes('#1 · BẢO')`), 2500)
+    await shot('06-keeper-hold-name.png')
     const holdBefore = await readHold()
     await key('keydown', 'ArrowRight', 'ArrowRight')
     await waitFor(async () => {
@@ -261,10 +282,11 @@ async function main() {
     const releasedOk = await waitFor(() => evaluate(`window.__sanPhuiCheckMatch.match.getState().phase.kind === 'playing'`), 8000)
     const released = await evaluate(`(() => { const M = window.__sanPhuiCheckMatch; return { phase: M.match.getState().phase.kind,
       keeper: window.__sanPhuiRuntime.homeMotion?.state } })()`)
-    summary.keeperHold = { before: holdBefore, after: holdAfter, released, releasedOk }
+    summary.keeperHold = { before: holdBefore, after: holdAfter, released, releasedOk, keeperHud }
     summary.checks.keeperHoldMoved = !!holdAfter && !!holdBefore && Math.abs(holdAfter.advance - holdBefore.advance) > 0.5
     summary.checks.keeperHoldBallInHand = !!holdAfter && holdAfter.handDistance <= 0.15
     summary.checks.keeperHoldReleased = released.phase === 'playing'
+    summary.checks.keeperHudName = !!keeperHud
   }
 
   // Pause / resume through the real keyboard path.
@@ -276,6 +298,38 @@ async function main() {
   await key('keydown', 'Escape', 'Escape')
   await key('keyup', 'Escape', 'Escape')
   summary.checks.pauseResumed = await waitFor(() => evaluate(`!document.querySelector('[role="dialog"]')`), 4000)
+
+  // F3: a scored goal puts the roster scorer name on the goal banner/card.
+  if (summary.devBridge) {
+    summary.scorer = await evaluate(`(() => {
+      const M = window.__sanPhuiCheckMatch
+      M.resumePlay()
+      M.score('goal', 0, 10)
+      const state = M.match.getState()
+      return { result: state.phase.kind === 'result' ? state.phase.result : null, scorer: state.scorer }
+    })()`)
+    await sleep(320)
+    // Freeze the result phase so the overlay stays visible while the screenshot is captured.
+    await evaluate(`window.__sanPhuiCheckMatch.togglePause()`)
+    await evaluate(`(() => {
+      const dialog = document.querySelector('[role="dialog"]')
+      if (dialog) dialog.style.display = 'none'
+      // F4 owns the goal animation; keep the existing banner steady for this F3 screenshot.
+      const moment = document.querySelector('.goal-moment')
+      if (moment) moment.style.animation = 'none'
+    })()`)
+    await sleep(80)
+    summary.scorer.banner = await evaluate(`document.querySelector('.goal-moment')?.textContent?.includes('#10 TUẤN') ?? false`)
+    summary.scorer.moment = await evaluate(`(() => {
+      const el = document.querySelector('.goal-moment')
+      if (!el) return null
+      const cs = getComputedStyle(el), rect = el.getBoundingClientRect()
+      return { text: el.textContent, opacity: cs.opacity, display: cs.display, visibility: cs.visibility, animation: cs.animationName, playState: cs.animationPlayState, rect: [rect.x, rect.y, rect.width, rect.height], zIndex: cs.zIndex }
+    })()`)
+    await shot('07-goal-scorer.png')
+    await evaluate(`window.__sanPhuiCheckMatch.togglePause()`)
+    summary.checks.scorerName = summary.scorer.result === 'goal' && summary.scorer.scorer?.name === 'Tuấn' && summary.scorer.scorer?.ownGoal === false && summary.scorer.banner === true
+  }
 
   summary.checks.webgl = summary.page.webgl && summary.page.contextLost === false
   summary.checks.noErrors = summary.errors.length === 0

@@ -14,8 +14,8 @@ The product owner played v0.34.0 and gave four concrete improvements. This sprin
 |---|---|---|---|---|
 | **F1** | **Critical:** goalkeeper reflexes are too slow and the save/movement motion is not smooth; make the keeper visibly faster, more agile and fluid. | P5 Goalkeeper intelligence + P8 animation | `ACCEPTANCE_CRITERIA.md` § F1 | **Done** (cycle 2 QA PASS, 2026-12-30; `docs/reviews/2026-12-30-f1-goalkeeper.md`) |
 | **F2** | Let the human control the goalkeeper while the keeper is holding the ball (move and distribute, not just charge a throw). | P5 + P4/P7 | § F2 | **Done** (cycle 2 QA PASS, 2026-12-30; `docs/reviews/2026-12-30-f2-keeper-control.md`) |
-| **F3** | Add names for the players (on pitch, HUD and goal card). | P8/P9/P10 + P7 scorer state | § F3 | **Ready / next** |
-| **F4** | Add anime cinematic goal celebrations inspired by the product-owner reference frames: net-impact close-up with speed lines, then a cel-shaded “VÀO!!!” title with scorer name/number and score. | P9 visual effects + P8 animation + camera | § F4 | Not started |
+| **F3** | Add names for the players (on pitch, HUD and goal card). | P8/P9/P10 + P7 scorer state | § F3 | **Done** (cycle 1 QA PASS, 2026-12-30; `docs/reviews/2026-12-30-f3-player-names.md`) |
+| **F4** | Add anime cinematic goal celebrations inspired by the product-owner reference frames: net-impact close-up with speed lines, then a cel-shaded “VÀO!!!” title with scorer name/number and score. | P9 visual effects + P8 animation + camera | § F4 | **Ready / next** |
 
 All global gates G-01…G-12 apply to every feedback item. Original P1–P10 work resumes after F4 unless the product owner changes order again.
 

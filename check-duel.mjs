@@ -2481,6 +2481,123 @@ console.log('Blue keeper checks passed')
   setMode(0); setMode(5)
 }
 
+// F3: roster source of truth and scorer attribution.
+{
+  const {ROSTER,SHIRT_NUMBERS,playerName,playerTag}=await import('./src/game/core/Roster.ts')
+  const seenNames=new Set()
+  for(const team of [1,-1]) for(const number of SHIRT_NUMBERS){
+    const name=playerName(team,number)
+    assert.equal(name,ROSTER[team][number],`roster entry ${team}/${number}`)
+    assert.ok(name.length>0,`roster name ${team}/${number} is empty`)
+    assert.ok(/[\u00C0-\u1EF9]/.test(name),`roster name ${team}/${number} keeps Vietnamese diacritics`)
+    seenNames.add(name)
+    const tag=playerTag(team,number)
+    assert.equal(tag,`#${number} · ${name.toUpperCase()}`,`tag ${team}/${number}`)
+    assert.ok(tag.includes(name.toUpperCase()),`uppercase tag keeps diacritics ${tag}`)
+  }
+  assert.equal(seenNames.size,10,'all roster names are unique')
+  assert.equal(playerName(1,1),'Bảo')
+  assert.equal(playerName(1,10),'Tuấn')
+  assert.equal(playerName(-1,1),'Sơn')
+  assert.equal(playerName(-1,10),'Dũng')
+  assert.equal(playerName(1,99),'Cầu thủ #99','unknown number falls back safely')
+  assert.equal(playerName(-1,2),'Cầu thủ #2')
+  assert.equal(playerTag(1,99),'#99 · CẦU THỦ #99')
+  assert.equal(playerName(0,10),playerName(1,10),'non-negative team resolves to home roster')
+
+  const at=(x,z)=>({x,y:b.radius,z})
+  const over=[at(line-0.2,0),at(line+0.4,0)]
+  const out=[at(0.2-line,0),at(-line-0.4,0)]
+  const scorer=()=>match.getState().scorer
+  setMode(0); setMode(5)
+  // Direct score fallback uses the scoring team's #10; reset/new match clear it.
+  score('goal')
+  assert.deepEqual(scorer(),{team:1,number:10,ownGoal:false,name:playerName(1,10)},'direct goal fallback scorer')
+  resetPlay()
+  assert.equal(scorer(),null,'resetPlay clears scorer')
+  score('away')
+  assert.deepEqual(scorer(),{team:-1,number:10,ownGoal:false,name:playerName(-1,10)},'direct away fallback scorer')
+  resetPlay()
+  const squad=new Squad(5)
+  // Human goal through the signed last-touch id.
+  squad.recordTouch(10,{x:0,z:0},bounds)
+  assert.equal(judgeBall(...over,p,b.radius,squad),null)
+  assert.equal(match.getState().phase.result,'goal')
+  assert.deepEqual(scorer(),{team:1,number:10,ownGoal:false,name:playerName(1,10)},'human goal scorer')
+  resetPlay()
+  assert.equal(scorer(),null)
+  // AI red goal.
+  squad.recordTouch(7,{x:0,z:0},bounds)
+  judgeBall(...over,p,b.radius,squad)
+  assert.deepEqual(scorer(),{team:1,number:7,ownGoal:false,name:playerName(1,7)},'AI red scorer')
+  resetPlay()
+  // Blue goal.
+  squad.recordTouch(-9,{x:0,z:0},bounds)
+  judgeBall(...out,p,b.radius,squad)
+  assert.equal(match.getState().phase.result,'away')
+  assert.deepEqual(scorer(),{team:-1,number:9,ownGoal:false,name:playerName(-1,9)},'blue scorer')
+  resetPlay()
+  // Own goals from either side.
+  squad.recordTouch(-4,{x:0,z:0},bounds)
+  judgeBall(...over,p,b.radius,squad)
+  assert.deepEqual(scorer(),{team:-1,number:4,ownGoal:true,name:playerName(-1,4)},'blue own goal')
+  resetPlay()
+  squad.recordTouch(4,{x:0,z:0},bounds)
+  judgeBall(...out,p,b.radius,squad)
+  assert.deepEqual(scorer(),{team:1,number:4,ownGoal:true,name:playerName(1,4)},'red own goal')
+  resetPlay()
+  // No known touch falls back deterministically; keepers are #1.
+  squad.reset()
+  assert.equal(squad.lastTouchId,0,'squad reset clears last touch')
+  judgeBall(...over,p,b.radius,squad)
+  assert.deepEqual(scorer(),{team:1,number:10,ownGoal:false,name:playerName(1,10)},'unknown touch fallback')
+  resetPlay()
+  squad.recordTouch(1,{x:0,z:0},bounds)
+  judgeBall(...over,p,b.radius,squad)
+  assert.deepEqual(scorer(),{team:1,number:1,ownGoal:false,name:playerName(1,1)},'home keeper scorer is #1')
+  resetPlay()
+  squad.recordTouch(-1,{x:0,z:0},bounds)
+  judgeBall(...over,p,b.radius,squad)
+  assert.deepEqual(scorer(),{team:-1,number:1,ownGoal:true,name:playerName(-1,1)},'away keeper own goal is #1')
+  resetPlay()
+  // Save/miss and a new mode clear scorer; result keeps it until reset.
+  setMode(0); setMode(5)
+  score('goal')
+  assert.ok(scorer(),'scorer kept during result')
+  assert.equal(match.getState().phase.kind,'result','result phase holds the scorer')
+  setMode(4)
+  assert.equal(scorer(),null,'new match clears scorer')
+  setMode(5)
+  score('save')
+  assert.equal(scorer(),null,'save result clears scorer')
+  resetPlay()
+  score('miss')
+  assert.equal(scorer(),null,'miss result clears scorer')
+  resetPlay()
+  // BallStep touched-name mapping: human uses match number, bots keep sign, keepers are #1, other bodies do not overwrite.
+  withSeed(1,()=>{
+    const rig=createRig({arena:true,size:5})
+    const {frame,squad:matchSquad}=rig
+    try {
+      frame(); resumePlay(); frame()
+      frame(undefined,['human-player'])
+      assert.equal(matchSquad.lastTouchId,match.getState().number,'human touch uses match number')
+      frame(undefined,['7'])
+      assert.equal(matchSquad.lastTouchId,7,'red bot touch keeps signed id')
+      frame(undefined,['-9'])
+      assert.equal(matchSquad.lastTouchId,-9,'blue bot touch keeps signed id')
+      frame(undefined,['home-keeper'])
+      assert.equal(matchSquad.lastTouchId,1,'home keeper touch is #1')
+      frame(undefined,['away-glove'])
+      assert.equal(matchSquad.lastTouchId,-1,'away keeper touch is #1 with sign')
+      frame(undefined,['goal-frame'])
+      assert.equal(matchSquad.lastTouchId,-1,'non-player body does not overwrite the last toucher')
+    } finally { rig.dispose() }
+  })
+  console.log('Roster and scorer attribution passed',JSON.stringify({names:[...seenNames],tags:[playerTag(1,10),playerTag(-1,9)]}))
+  setMode(0); setMode(5)
+}
+
 // 60 FPS pose continuity through idle/dribble → save → landing → recovery → hold.
 {
   const {Quaternion,Vector3}=await import('three')

@@ -5,6 +5,7 @@ import { inputManager } from '../../game/controls/InputManager'
 import { MatchOptions } from './MatchOptions'
 import { MODES, REASONS } from './modes'
 import { match, matchUnderway, targetFor } from '../../game/systems/Match'
+import { playerTag } from '../../game/core/Roster'
 import { CUP } from '../../game/core/CupConfig'
 import { canScoreDirect } from '../../game/systems/Restarts'
 import { ChallengeEnd } from './ChallengeEnd'
@@ -17,7 +18,7 @@ import { PauseMenu } from './PauseMenu'
 import type { MapConfig } from '../../shared/types/game'
 
 export function HUD({ mapConfig }: { mapConfig: MapConfig }) {
-  const { phase, clock, seconds, number, size, paused, away, goals, saves, power, aim, chargingPass, summary, challenge, cup } = useStore(match)
+  const { phase, clock, seconds, number, size, paused, away, goals, saves, power, aim, chargingPass, scorer, summary, challenge, cup } = useStore(match)
   const { muted } = useStore(sound)
   const pitch = useMemo(() => pitchFor(mapConfig.pitch, size), [mapConfig.pitch, size])
   const restart = phase.kind === 'restart' ? phase.restart : null
@@ -29,6 +30,8 @@ export function HUD({ mapConfig }: { mapConfig: MapConfig }) {
   const champion = cup?.round === CUP.length - 1 && goals > away
   const distributing = size >= 2 && (restart?.kind === 'keeper' || restart?.kind === 'clearance')
   const keeperControl = distributing && restart?.team === 1
+  const controlledTag = playerTag(1, keeperControl ? 1 : number)
+  const scorerLabel = scorer ? `${scorer.ownGoal ? 'Phản lưới · ' : ''}#${scorer.number} ${scorer.name.toUpperCase()}` : ''
   const teamGoal = size > 0 && (result === 'goal' || result === 'away')
   const message = fullTime ? !challenge : !teamGoal && !!(result || restart)
   return (<>
@@ -106,7 +109,7 @@ export function HUD({ mapConfig }: { mapConfig: MapConfig }) {
           {restart.reason && <span className="mb-1 block text-white">{REASONS[restart.reason]}</span>}
           {restart.team === 1 ? 'ĐỎ' : opponent || 'XANH'} · {{kickoff:'Giao bóng',line:'Đá biên',corner:'Phạt góc',indirect:'Phạt gián tiếp',clearance:size >= 2 ? 'Ném phát bóng' : 'Phát bóng',keeper:'Thủ môn giữ bóng'}[restart.kind]}
         </span> : result && <span className="goal-banner block text-xl font-black italic text-warm-yellow">
-          {result === 'away' ? `${blueTeam} GHI BÀN!` : result === 'goal' ? challenge ? challenge.hit ? 'TRÚNG ĐÍCH +2' : 'VÀO LƯỚI +1' : 'VÀOOO!' : result === 'miss' ? 'SÚT TRƯỢT' : 'THỦ MÔN CẢN PHÁ!'}
+          {result === 'away' ? `${blueTeam} GHI BÀN!${scorerLabel ? ` · ${scorerLabel}` : ''}` : result === 'goal' ? challenge ? challenge.hit ? 'TRÚNG ĐÍCH +2' : 'VÀO LƯỚI +1' : `VÀOOO!${scorerLabel ? ` · ${scorerLabel}` : ''}` : result === 'miss' ? 'SÚT TRƯỢT' : 'THỦ MÔN CẢN PHÁ!'}
         </span>)}
         </div>
         {restart && <span className="text-warm-yellow">
@@ -123,7 +126,7 @@ export function HUD({ mapConfig }: { mapConfig: MapConfig }) {
       </div>
       <footer className="flex items-end justify-between gap-2">
         <div className="rounded-xl border-l-4 border-[#ff574c] bg-[#0a1726]/90 px-3 py-2 shadow-lg">
-          <div className="text-sm font-black text-white">#{restart?.team === 1 && size >= 2 && (restart.kind === 'keeper' || restart.kind === 'clearance') ? 1 : number}
+          <div className="text-sm font-black text-white">{controlledTag}
             <span className="ml-2 text-xs font-bold text-warm-yellow">{challenge ? '5 cú sút' : cup ? `Trận ${cup.round + 1}/${CUP.length}` : MODES[size]}</span>
           </div>
           <div className="mt-1 text-[11px] text-white/80">{keeperControl ? 'Thủ môn · ↑↓←→ di chuyển' : size === 1 ? 'Sút theo hướng mặt' : <>Góc sút · {aim < 0 ? 'Trái' : aim > 0 ? 'Phải' : 'Giữa'}</>}</div>

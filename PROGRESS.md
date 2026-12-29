@@ -12,9 +12,9 @@
 | Repository state at initialization | Pre-existing uncommitted `package.json` / `package-lock.json` change adding `@opencode-ai/sdk@^1.19.6`; preserved untouched and excluded from initialization checkpoint. |
 | OpenCode | 1.19.6 |
 | Runtime | Node v24.21.0, npm 11.19.0, Windows / PowerShell |
-| Active branch | `feature/f2-keeper-hold-control` (stacked on F1 `13a7c27` → feedback docs `0b4743a`; no remote push yet) |
-| Current phase | **Product-owner feedback sprint** — F1 Done, F2 Done (cycle 2 QA PASS), next F3 player names → F4 goal cinematics. Initialization complete (QA PASS); P1–P10 backlog remains. |
-| Current task | **F3 — Player names + scorer attribution** — ready to delegate, cycle 0/5. |
+| Active branch | `feature/f3-player-names` (stacked on F2 `bc0ba50`; no remote push yet) |
+| Current phase | **Product-owner feedback sprint** — F1 Done, F2 Done, F3 Done (cycle 1 QA PASS), next **F4 goal cinematics**. Initialization complete (QA PASS); P1–P10 backlog remains. |
+| Current task | **F4 — Cinematic goal celebrations** — ready to delegate, cycle 0/5. |
 | Blockers | None. See "Environment notes and open risks". |
 
 ## Status legend
@@ -37,8 +37,8 @@ Baseline means "present in the v0.34.0 prototype and covered to some degree by e
 |---|---|---|---|---|---|---|
 | 1 | **F1 (critical)** | Goalkeeper reflexes too slow and save/movement motion not smooth. Cycle 2 added exhaustive shot-scene coverage, faster reaction/commit, natural footwork/pose/dive/landing, full-reach late response, `keeper-scenes.mjs` + `browser-check.mjs`. | `ACCEPTANCE_CRITERIA.md` § F1 | **Done** (2026-12-30) | 2 / 5 | **PASS** cycle 2 (F1-01…F1-10 + G-01…G-12); report `docs/reviews/2026-12-30-f1-goalkeeper.md`; residual non-blocking minors: vacuous static-slide metric, first-response telemetry wording, foot proxy dips −0.157 m, 3v3 run-in 55→35% |
 | 2 | F2 | Control the red goalkeeper while they hold the ball (move + distribute). | § F2 | **Done** (2026-12-30) | 2 / 5 | **PASS** cycle 2 (after cycle-1 FAIL on post-distribution rebound lock; fixed, regression-covered). Report `docs/reviews/2026-12-30-f2-keeper-control.md`; balance 5v5 normal 65% vs 70% baseline, run-in 40% <50%; residual non-blocking: browser F2 checks dev-only/no HUD screenshot, touch 3v3 not browser-tested, overlap limitation, shallow clearance ≤0.1 m frame residual |
-| 3 | F3 | Player names on pitch, HUD and goal card; scorer attribution. | § F3 | **Ready / next** | 0 / 5 | — |
-| 4 | F4 | Anime cinematic goal celebrations (net impact + “VÀO!!!” title, scorer name/number, score). | § F4 | Not started | 0 / 5 | — |
+| 3 | F3 | Player names on pitch, HUD and goal card; scorer attribution. | § F3 | **Done** (2026-12-30) | 1 / 5 | **PASS** cycle 1 (F3-01…F3-05 + G-01…G-12); report `docs/reviews/2026-12-30-f3-player-names.md`; names readable desktop/phone, scorer attribution tested; residual non-blocking: art-direction phone px doc mismatch (21 vs 19), goalkeeper doc heading v0.35.0, analytic budget, touch layout not browser-tested, minor NameTag StrictMode dev double-effect leak, rare 0.24 s deflection misattribution edge |
+| 4 | F4 | Anime cinematic goal celebrations (net impact + “VÀO!!!” title, scorer name/number, score). | § F4 | **Ready / next** | 0 / 5 | — |
 
 Planned patch/version per feedback task under G-06: F1 `0.34.0 → 0.34.1` (critical fix), F2 `0.35.0`, F3 `0.36.0`, F4 `0.37.0`, each syncing `package.json`, `package-lock.json`, `index.html` and `CHANGELOG.md` while preserving the pre-existing uncommitted `@opencode-ai/sdk` change.
 
@@ -144,7 +144,7 @@ Both custom agents are reusable by the Lead for every future task via the `subag
 | F1-2 | Goalkeeper cycle-2 rework: no-reaction angles, much quicker response, natural/flexible motion, QA Minor 1 fix, exhaustive scene matrix | `game-developer` + `explore` root-cause analysis | `qa-reviewer` (cycle-2 full re-review) | **PASS** (F1-01…F1-10 + G-01…G-12; no Blocker/Major; Minors non-blocking) | `docs/reviews/2026-12-30-f1-goalkeeper.md`; arena reaction easy 148.7 / normal 101.2 / hard 50 ms; `keeper-scenes.mjs`: 260 scenes, 212/212 on-target in-reach attempts, 0 statues, 0 falseSaves/invalidTransitions; mean commit 99.6 ms; check-duel continuity max joint .496 rad/boundary .438; balance 5v5 normal 70% (no shift), run-in 3v3 normal 35%/5v5 20%/3v3 hard 25%; browser-check pass (WebGL, shot→PARRY delay 124 ms, mode switch, pause, 0 errors); build/lint exit 0 | 2026-12-30 |
 | F2-1 | Control goalkeeper while holding ball — cycle 1 | `game-developer` | `qa-reviewer` (cycle-1 review) | **FAIL** (1 Major: post-distribution close rebound could commit from DISTRIBUTION → invalid transition + permanent lock; all F2 criteria/gates otherwise passed) | QA cycle-1 report; fixes delegated | 2026-12-30 |
 | F2-2 | F2 cycle-2 rework: release exits HOLDING_BALL/DISTRIBUTION → READY; commit transition guard; shallow hold-entry clamp; deflection/guard/shallow regression tests | `game-developer` | `qa-reviewer` (cycle-2 re-review) | **PASS** (F2-01…F2-06 + G-01…G-12; no Blocker/Major) | `docs/reviews/2026-12-30-f2-keeper-control.md`; check-duel deflections S/D: first state TRACKING, invalid 0, attempts 0→1, locked false; shallow firstJump 0; build/lint/check-duel/keeper-arena/scenes exit 0; balance 5v5 normal 65% (baseline 70%), 3v3 run-in 40%, run-in spots ≤50%; browser-check pass incl keeperHoldMoved/BallInHand/Released (hand distance 0.010 m) | 2026-12-30 |
-| F3-1 | Player names + scorer attribution | pending | `qa-reviewer` | NOT STARTED | — | — |
+| F3-1 | Player names + scorer attribution | `game-developer` | `qa-reviewer` (cycle-1 review) | **PASS** (F3-01…F3-05 + G-01…G-12; no Blocker/Major) | `docs/reviews/2026-12-30-f3-player-names.md`; roster 10 unique diacritic names; nameplates 10 at 5v5 desktop/phone landscape readable; HUD `#10 · TUẤN`; goal moment `VÀO!! · #10 TUẤN`; scorer tests incl. own goal/fallback/clears; build 0 (666 modules), lint 0, check-duel/keeper-arena/scenes 0, balance 65% digest unchanged; browser-check pass 16 checks, 9 screenshots inspected | 2026-12-30 |
 | F4-1 | Cinematic goal celebrations | pending | `qa-reviewer` | NOT STARTED | — | — |
 
 ## Feedback task packets
@@ -188,7 +188,8 @@ Prompting checklist for each delegation:
 |---|---|---|---|
 | Initialization | Branch `chore/multi-agent-workflow` (created from `32d992b`); checkpoint commit `a8603ed` (`chore: initialize multi-agent workflow and project docs`) | `.opencode/agents/*`, `AGENTS.md`, `GOAL.md`, `ROADMAP.md`, `PROGRESS.md`, `ACCEPTANCE_CRITERIA.md`, `docs/repository-audit.md`, `docs/reviews/2026-12-29-initialization.md` | Pre-existing `package.json` / `package-lock.json` `@opencode-ai/sdk` change; `dist/` (ignored); `legacy-echo-courier/` (ignored) |
 | F1 goalkeeper reflex & smoothness (Done) | Branch `feature/f1-goalkeeper-reflex`; commit `13a7c27` (`feat(gk): make goalkeeper reflex faster and motion natural (F1)`) | `KeeperConfig/Motion/Prediction/Vision`, `KeeperRig`, `keeper-arena.mjs`, `keeper-scenes.mjs`, `check-duel.mjs`, `match-sim.mjs`, `browser-check.mjs`, docs/reviews, version 0.34.1 files incl. pre-existing SDK diff | Unrelated feedback F2–F4 code; `dist/` |
-| F2 keeper hold control (Done) | Branch `feature/f2-keeper-hold-control` (stacked on F1); commit pending | `GameConfig`, `GameRuntime`, `KeeperMotion`, `BallStep`, `Squad`, `ChibiPlayer`, `match-sim`, `InputManager`, `GameLoop`, `HUD`, `TouchMatch`, `check-duel`, `keeper-scenes`, docs/reviews F2, version 0.35.0 files, browser-check/ACCEPTANCE Lead edits | F3/F4 code; `dist/` |
+| F2 keeper hold control (Done) | Branch `feature/f2-keeper-hold-control`; commit `bc0ba50` (`feat(gk): control red goalkeeper while holding the ball (F2)`) | `GameConfig`, `GameRuntime`, `KeeperMotion`, `BallStep`, `Squad`, `ChibiPlayer`, `match-sim`, `InputManager`, `GameLoop`, `HUD`, `TouchMatch`, `check-duel`, `keeper-scenes`, docs/reviews F2, version 0.35.0 files, browser-check/ACCEPTANCE Lead edits | F3/F4 code; `dist/` |
+| F3 player names & scorer (Done) | Branch `feature/f3-player-names` (stacked on F2); commit pending | `Roster.ts`, `NameTag.tsx`, `Match.ts`, `SquadRestarts`, `ChibiPlayer`, `FieldBot`, `Goalkeeper`, `HUD`, `TouchMatch`, `GoalMoment`, `GameRuntime`, `check-duel`, `browser-check` F3 checks, docs/reviews F3, version 0.36.0 files | F4 cinematics; `dist/` |
 
 No remote push performed or authorized.
 

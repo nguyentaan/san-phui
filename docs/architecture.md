@@ -169,6 +169,12 @@ type Phase =
 - **Prevents:** components choosing a level or changing the player's own choice.
 - **Rule:** `Match.ts` exports `level`, the opponent's difficulty (set by the cup, otherwise the player's choice), and `keeperSkill`, the skill of the blue keeper. `blueSkill(size)` adds the changes in `SIZE_CONFIG` for that team size to the level; red teammates stay on the normal level. `Squad` and `Goalkeeper` only read them. The challenge ignores the difficulty, so that shared scores can be compared. The `difficulty` in the store changes only through `setDifficulty`.
 
+### AD-11: Goals record the scorer
+
+- **Binds:** HUD banners, goal moments, future F4 celebrations
+- **Prevents:** UI guessing a scorer or duplicating roster names.
+- **Rule:** `src/game/core/Roster.ts` is the single roster (team + shirt number → invented Vietnamese name, with fallback). `Squad` tracks the signed last touch id (`team * shirt number`; human uses the controlled number, keepers are `#1`; non-player bodies keep the previous toucher). `Match.score(result, goalZ, touchId?)` and `judgeBall` derive `MatchState.scorer = { team, number, ownGoal, name } | null`: same-team touch → that player, other-team touch → own goal on that player, no touch → scoring team `#10`. Scorer stays during the `result` phase and clears on reset/new play/startMatch/save/miss. Only `Match.ts` writes the store.
+
 ## Conventions
 
 | Concern | Convention |

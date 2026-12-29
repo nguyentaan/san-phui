@@ -33,6 +33,8 @@ export class SquadRestarts {
   get alone() { return this.players.length === 1 }
   active = false
   lastTeam = 1
+  /** Signed shirt number of the last player to touch the ball (`team * number`), 0 when unknown. */
+  lastTouchId = 0
   handoff: (Vec2 & { facing: number }) | null = null
   protected taker?: Outfielder
   protected kickoffSupport?: Outfielder
@@ -58,6 +60,7 @@ export class SquadRestarts {
       this.untouched=null
     }
     this.lastTeam=Math.sign(id)
+    this.lastTouchId=id
   }
 
   protected swap(p: Outfielder, at: Vec2, facing: number) {
@@ -104,6 +107,7 @@ export class SquadRestarts {
     this.taker = this.restartMate = undefined
     this.locked = 0.32
     this.lastTeam = r.team
+    this.lastTouchId = 0
     game.controllingBall = false
     game.strikeKind = null
     const facing = restartAngle(r,{x:0,z:0})
@@ -254,6 +258,7 @@ export class SquadRestarts {
     this.untouched=r
     this.throwing=this.hasKeepers && r.kind==='clearance'
     this.kicker = r.team * (this.hasKeepers && keeperRestart(r) ? 1 : this.taker?.number ?? match.getState().number)
+    this.lastTouchId = this.kicker
     if (r.kind === 'kickoff' && !shoot && Math.abs(angle-restartAngle(r,{x:0,z:0})) < 0.001) {
       const support = this.kickoffSupport
       if (support) {
@@ -321,6 +326,7 @@ export class SquadRestarts {
     this.untouched = this.violation = null
     this.taker = this.restartMate = undefined
     this.lastTeam = 1
+    this.lastTouchId = 0
     this.locked = this.receiveTime = 0
     this.receiver = undefined
   }

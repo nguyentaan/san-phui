@@ -17,6 +17,7 @@ import { getFieldBounds } from '../core/FieldBounds'
 import { defendRestart, separatePlayers, updateMovement, updateTackle, type MovementState } from '../systems/MovementSystem'
 import type { PlayerAnimation, PlayerAnimationState } from '../../shared/types/animation'
 import { PlayerModel } from './player/PlayerModel'
+import { NameTag } from './NameTag'
 import { ACTION_DURATION } from './player/PlayerAnimations'
 
 const BODY_CENTER_Y = PLAYER_CONFIG.height / 2
@@ -228,5 +229,6 @@ export function ChibiPlayer({ spawn, pitch, squad }: { squad?: Squad; spawn: Vec
         <meshBasicMaterial color="#F5CB68" />
       </mesh>
     </group>
+    <NameTag team={1} number={number} headTop={1.90 - BODY_CENTER_Y} />
   </RigidBody>
 }

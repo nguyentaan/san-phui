@@ -3,6 +3,7 @@ import type { PointerEvent } from 'react'
 import { useStore } from 'zustand'
 import { inputManager } from '../../game/controls/InputManager'
 import { match } from '../../game/systems/Match'
+import { playerTag } from '../../game/core/Roster'
 import { REASONS } from './modes'
 import { FOCUS, holdButton } from './touch'
 
@@ -77,10 +78,11 @@ function Pad({ canSwitch, keeperControl }: { canSwitch: boolean; keeperControl: 
 
 /** Score, messages and controls for a match on a touch device. */
 export function TouchMatch() {
-  const { phase, paused, clock, seconds, goals, away, power, summary, size } = useStore(match)
+  const { phase, paused, clock, seconds, goals, away, power, summary, size, number } = useStore(match)
   const restart = phase.kind === 'restart' ? phase.restart : null
   const fullTime = phase.kind === 'fullTime'
   const keeperControl = size >= 2 && restart?.team === 1 && (restart.kind === 'keeper' || restart.kind === 'clearance')
+  const controlledTag = playerTag(1, keeperControl ? 1 : number)
   // Stays mounted through rematches, so the portrait hint is not repeated after the first match.
   const [played, setPlayed] = useState(false)
   if (fullTime && !played) setPlayed(true)
@@ -90,6 +92,7 @@ export function TouchMatch() {
         <span className="text-[#ff8176]">ĐỎ</span><span className="text-lg">{goals}</span>
         <span role="timer" aria-label="Thời gian còn lại" className="text-warm-yellow">{Math.floor(clock / 60)}:{String(clock % 60).padStart(2, '0')}</span>
         <span className="text-lg">{away}</span><span className="text-sky-300">XANH</span>
+        <span className="rounded-md bg-white/10 px-2 py-1 text-[11px] font-semibold text-warm-yellow">{controlledTag}</span>
       </div>
       {/* Always in the page, or a screen reader misses the first message. */}
       <div aria-live="polite" className="absolute inset-x-4 top-19 mx-auto w-fit text-center text-sm font-bold">
@@ -100,7 +103,7 @@ export function TouchMatch() {
           </div>
         </div> : restart && <span className="block rounded-xl bg-night/90 px-4 py-2">
           {restart.reason && <span className="block">{REASONS[restart.reason]}</span>}
-          {restart.team === 1 ? (keeperControl ? 'ĐỎ #1' : 'ĐỎ') : 'XANH'} · {RESTARTS[restart.kind]}{restart.kind !== 'kickoff' && ` · ${seconds}s`}
+          {restart.team === 1 ? (keeperControl ? `ĐỎ ${playerTag(1, 1)}` : 'ĐỎ') : 'XANH'} · {RESTARTS[restart.kind]}{restart.kind !== 'kickoff' && ` · ${seconds}s`}
           <span className="block text-xs text-warm-yellow">{restart.team === 1
             ? keeperControl ? 'Cần di chuyển thủ môn · S chuyền · D ném xa' : 'Đẩy cần chọn hướng, giữ nút rồi thả'
             : 'Đẩy cần để chọn vị trí'}</span>
