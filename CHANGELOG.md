@@ -1,5 +1,13 @@
 # SÂN PHỦI · Version history
 
+## v0.27.4 · Pause and messages with a keyboard or a screen reader
+
+- On a computer, opening the pause screen focuses `Tiếp tục`, so Enter resumes. The buttons behind the dialog cannot be reached.
+- Choosing a level in the pause screen keeps the focus on it.
+- The message area is for goals, restarts and results. The restart seconds, key hints and power bar are no longer part of it.
+- Desktop buttons show an outline when focused from the keyboard.
+- Touch screens are unchanged.
+
 ## v0.27.3 · Whole matches in the tests
 
 Apart from the fix below, the game plays as it did.
