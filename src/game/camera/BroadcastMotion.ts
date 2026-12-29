@@ -2,6 +2,13 @@ import { Vector3, MathUtils } from 'three'
 import { CAMERA_CONFIG as cfg } from '../core/GameConfig'
 import type { GameRuntime } from '../core/GameRuntime'
 
+const DISTANCE = Math.hypot(cfg.position.y - cfg.target.y, cfg.position.z - cfg.target.z)
+
+/** The largest zoom that shows `halfWidth` metres each side of the target. */
+export function fitZoom(aspect: number, halfWidth: number) {
+  return DISTANCE * Math.tan(MathUtils.degToRad(cfg.fov / 2)) * aspect / halfWidth
+}
+
 /** Two cascaded filters ease into changes as well as easing out of them. */
 export class BroadcastMotion {
   readonly target = new Vector3(cfg.target.x, cfg.target.y, cfg.target.z)

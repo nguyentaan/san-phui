@@ -1,12 +1,12 @@
 # SÂN PHỦI · Lộ trình phát triển
 
-Bản v0.23.0 có chế độ tập sút, thử thách 5 cú sút, thi đấu 1v1 đến 5v5, ba mức khó và bảng thống kê cuối trận. Vòng tròn giữa sân dùng bán kính 3 m. Vạch khu phạt đền và luật dùng chung cung 6 m tính từ hai cột dọc.
+Bản v0.24.0 có chế độ tập sút, thử thách 5 cú sút chơi được bằng cảm ứng, thi đấu 1v1 đến 5v5, ba mức khó và bảng thống kê cuối trận. Vòng tròn giữa sân dùng bán kính 3 m. Vạch khu phạt đền và luật dùng chung cung 6 m tính từ hai cột dọc.
 
 ## Việc cần sửa
 
 | Ưu tiên | Hiện trạng | Cách kiểm tra sau khi sửa |
 | --- | --- | --- |
-| P2 · HUD trên màn hình hẹp | Bảng tỷ số và hướng dẫn đã được thu gọn. Cần kiểm tra các kích thước nhỏ hơn 774 × 632. | Kiểm tra khi giao bóng, canh lực và hết giờ. Giữ tỷ số, đồng hồ và thao tác chính dễ đọc, tránh che bóng. |
+| P2 · HUD trên màn hình hẹp | Thử thách 5 cú sút đã có giao diện cảm ứng riêng, cần kiểm tra trên một iPhone và một máy Android tầm trung. HUD của trận đấu vẫn cần kiểm tra ở các kích thước nhỏ hơn 774 × 632. | Kiểm tra khi giao bóng, canh lực và hết giờ. Giữ tỷ số, đồng hồ và thao tác chính dễ đọc, tránh che bóng. |
 
 ## Lộ trình đề xuất
 
@@ -14,7 +14,7 @@ Bản v0.23.0 có chế độ tập sút, thử thách 5 cú sút, thi đấu 1v
 | --- | --- | --- |
 | 1 · Luật và vạch sân | Kiểm tra quyền đá biên, đá phạt và ném phát bóng sau va chạm. | Bóng còn chạm vạch vẫn trong cuộc. Bóng ra ngoài sau khi chạm găng được xử lý theo đúng đội chạm cuối. Đá biên quá 4 giây đổi đội. |
 | 2 · Điều khiển và AI | Rà lại đường chuyền S, đổi người Q và xoạc A ở ba mức khó. | Vòng chỉ dẫn khớp người nhận hoặc người được chọn. Khi đối thủ cắt bóng, quyền điều khiển và thống kê phản ánh đúng pha bóng. |
-| 3 · Trải nghiệm trên web | Chỉnh HUD và đo thời gian dựng khung hình trong trận 5v5. | Ghi lại thiết bị, trình duyệt, độ phân giải và thời gian dựng khung hình trước và sau tối ưu. Kiểm tra riêng lúc tranh bóng và khi camera zoom. |
+| 3 · Trải nghiệm trên web | Chỉnh HUD và đo thời gian dựng khung hình trong thử thách 5 cú sút trên điện thoại và trong trận 5v5. Thêm `?fps` vào địa chỉ để xem số đo. | Ghi lại thiết bị, trình duyệt, độ phân giải và thời gian dựng khung hình trước và sau tối ưu. Trung vị trên điện thoại không quá 34 ms. Kiểm tra riêng lúc tranh bóng và khi camera zoom. |
 | 4 · Luật mở rộng | Thiết kế phạm lỗi, phạt gián tiếp và phạt đền. Chốt quy tắc cho trận ngắn trước khi thêm thẻ và lỗi tổng hợp. | Mỗi quyết định có lý do trên HUD, đúng đội thực hiện và đúng vị trí đặt bóng. |
 
 ## Kiểm tra trước khi phát hành

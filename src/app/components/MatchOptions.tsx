@@ -1,9 +1,6 @@
 import { useStore } from 'zustand'
-import type { Difficulty } from '../../game/core/GameConfig'
 import { match, matchUnderway, setDifficulty, setMode, startChallenge } from '../../game/systems/Match'
-import { MODES } from './modes'
-
-const LEVELS: [Difficulty, string][] = [['easy', 'Dễ'], ['normal', 'Vừa'], ['hard', 'Khó']]
+import { LEVELS, MODES } from './modes'
 
 export function MatchOptions() {
   const { size, difficulty, challenge, phase } = useStore(match)

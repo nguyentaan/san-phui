@@ -4,10 +4,14 @@ import { inputManager } from '../../game/controls/InputManager'
 import { getMapConfig } from '../../game/maps/MapRegistry'
 import { pauseMatch } from '../../game/systems/Match'
 import { GameCanvas } from '../components/GameCanvas'
+import { FrameMeter } from '../components/FrameMeter'
 import { HUD } from '../components/HUD'
+import { TouchHUD } from '../components/TouchHUD'
+import { isTouch } from '../components/touch'
 import { GameLayout } from '../layouts/GameLayout'
 
 const mapConfig = getMapConfig()
+const showFps = new URLSearchParams(location.search).has('fps')
 
 export function MatchPage() {
   useEffect(() => inputManager.attach(), [])
@@ -20,7 +24,8 @@ export function MatchPage() {
   return (
     <GameLayout>
       <GameCanvas mapConfig={mapConfig} />
-      <HUD mapConfig={mapConfig} />
+      {isTouch ? <TouchHUD /> : <HUD mapConfig={mapConfig} />}
+      {showFps && <FrameMeter />}
     </GameLayout>
   )
 }

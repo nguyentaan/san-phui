@@ -70,6 +70,8 @@ export const CAMERA_CONFIG = {
   shotZoom: 0.83,
   passZoom: 0.88,
   longPassDistance: 3.5,
+  /** Metres that must fit each side of the target in the challenge, from the player to the near post. */
+  challengeHalfWidth: 7,
   zoomRate: 0.39,
   maxPanSpeed: 29,
 } as const

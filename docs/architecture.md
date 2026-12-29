@@ -79,6 +79,7 @@ stateDiagram-v2
   playing --> result: goal, or save in shooting practice
   result --> restart: after 1.65 s (kickoff)
   result --> playing: after 1.65 s (shooting practice)
+  result --> fullTime: last shot of the challenge
   playing --> fullTime: clock reaches 0
   fullTime --> restart: rematch
 ```
@@ -98,7 +99,7 @@ stateDiagram-v2
 
 - **Binds:** all
 - **Prevents:** direct writes that skip a rule, such as scoring twice for one goal.
-- **Rule:** only `Match.ts` calls `setState` on the store. Other files call named commands: `setMode`, `setDifficulty`, `resetPlay`, `score`, `beginRestart`, `resumePlay`, `setShot` and `setControlled`. `resetPlay` starts a rematch after full time. `togglePause` does nothing after full time. The exported store has no `setState`, so a direct write fails the build. Any file may read. A command that is illegal in the current phase does nothing.
+- **Rule:** only `Match.ts` calls `setState` on the store. Other files call named commands: `setMode`, `setDifficulty`, `resetPlay`, `score`, `beginRestart`, `resumePlay`, `setShot`, `setControlled`, `startChallenge`, `pauseMatch`, `recordStrike` and `tick`. A start from the address or the device type is one command in `main.tsx`, before React renders. `resetPlay` starts a rematch after full time. `togglePause` does nothing after full time. The exported store has no `setState`, so a direct write fails the build. Any file may read. A command that is illegal in the current phase does nothing.
 - **Trade-off:** a few more function names, in exchange for one place to look when the score is wrong.
 
 ### AD-3: The phase is one value
@@ -111,7 +112,7 @@ stateDiagram-v2
 type Phase =
   | { kind: 'playing' }
   | { kind: 'restart'; restart: Restart }
-  | { kind: 'result'; result: 'goal' | 'away' | 'save' }
+  | { kind: 'result'; result: 'goal' | 'away' | 'save' | 'miss' }
   | { kind: 'fullTime' }
 ```
 
@@ -141,7 +142,21 @@ type Phase =
 
 - **Binds:** sound
 - **Prevents:** sound or effects code changing the match.
-- **Rule:** the core emits `kick`, `goal`, `save`, `whistle` and `fullTime` from `src/game/core/GameEvents.ts`. Listeners play sound or effects and never call match commands. This needs a list of callbacks, not a library.
+- **Rule:** the core emits `kick`, `post`, `goal`, `save`, `whistle` and `fullTime` from `src/game/core/GameEvents.ts`. Listeners play sound or effects and never call match commands. This needs a list of callbacks, not a library.
+
+### AD-8: Every input source goes through InputManager
+
+- **Binds:** keyboard, touch and any later device
+- **Prevents:** on-screen buttons with their own charge, aim or shooting rules.
+- **Rule:** devices call `hold`, `release`, `cancel`, `setAim` and `press`. The game loop polls the result and does not know which device was used. `release` commits a charge once. `cancel`, blur and a hidden page drop it. `clearQueue` drops held charges, and a later `release` then does nothing.
+- **Where:** key listeners stay in `InputManager.attach`. Pointer handlers live in `app/components/TouchControls.tsx` and hold no rules. Only `app/` and `main.tsx` ask whether the device is a touch device.
+- **Trade-off:** buttons use key codes such as `KeyD` as names. That is less pretty than action names, but adds no second vocabulary.
+
+### AD-9: The camera fits the shape of the screen, not the device
+
+- **Binds:** challenge camera, matches on phones
+- **Prevents:** separate phone and desktop cameras.
+- **Rule:** `CAMERA_CONFIG` states how many metres must fit each side of the target. `fitZoom` turns that into the largest allowed zoom. `SidelineCamera` applies it after smoothing. It only ever widens the view.
 
 ## Conventions
 
@@ -196,7 +211,8 @@ Each step ships alone and leaves the game playable. Step 1 is implemented in v0.
 |---|---|
 | Fouls and AI tackles | Playtests show the tackle needs them |
 | Recorded sound files, crowd ambience and a volume slider | Playtests show the synthesised sounds are not enough |
-| Input for touch or a second player | Either feature is chosen; `InputManager` serves one keyboard player today |
+| Match controls by touch | The challenge runs well enough on phones |
+| Second player on one device | The feature is chosen; `InputManager` still serves one player |
 | Online multiplayer | Not planned; it would need a different design |
 
 ## Open questions

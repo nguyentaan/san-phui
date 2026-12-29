@@ -18,3 +18,9 @@ export function normalize2D(x: number, z: number): Vec2 {
 export function distance(a: Vec2, b: Vec2): number {
   return Math.hypot(a.x - b.x, a.z - b.z)
 }
+
+/** The value that `share` of the list does not exceed. A share of 0.5 is the median. */
+export function percentile(values: number[], share: number): number {
+  const sorted = values.toSorted((a, b) => a - b)
+  return sorted[Math.ceil(share * sorted.length) - 1]
+}

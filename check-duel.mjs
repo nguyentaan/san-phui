@@ -1048,3 +1048,139 @@ resetPlay()
 assert.equal(phase(),'playing')
 assert.equal(match.getState().challenge.attempt,0)
 console.log('Defensive movement, charged releases and five-shot challenge passed')
+
+// Touch buttons and keys share one path.
+{
+  const stop=inputManager.attach()
+  const read=()=>inputManager.readCharge()
+  startChallenge()
+  inputManager.hold('KeyD')
+  assert.deepEqual(read(),{key:'KeyD',released:false,style:'normal'})
+  inputManager.hold('KeyD')
+  inputManager.release('KeyD')
+  assert.deepEqual(read(),{key:'KeyD',released:true,style:'normal'})
+  assert.equal(read().key,null,'One release is one shot')
+  inputManager.release('KeyD')
+  assert.equal(read().key,null,'A second finger lifting adds no shot')
+  inputManager.hold('KeyD')
+  inputManager.release('KeyD')
+  assert.deepEqual(read(),{key:'KeyD',released:true,style:'normal'},'A double tap on glass is not a low shot')
+  keyEvent('keydown','KeyD')
+  keyEvent('keyup','KeyD')
+  read()
+  inputManager.hold('KeyD')
+  assert.equal(read().style,'normal','A tap after a key press is not a low shot')
+  inputManager.cancel('KeyD')
+  chargeKick(read(),true,false,1/60)
+  for (const drop of [()=>inputManager.cancel('KeyD'),()=>inputManager.clearQueue(),()=>inputManager.setRestartControls(false),
+      ()=>window.dispatchEvent(new Event('blur')),()=>window.dispatchEvent(new Event('visibilitychange'))]) {
+    inputManager.hold('KeyD')
+    assert.equal(chargeKick(read(),true,false,0.3),null)
+    assert.equal(match.getState().power,35)
+    drop()
+    assert.equal(chargeKick(read(),true,false,0.3),null)
+    assert.equal(match.getState().power,0)
+    inputManager.release('KeyD')
+    assert.equal(chargeKick(read(),true,false,0.3),null,'A dropped charge must not shoot later')
+    assert.equal(match.getState().struck,null)
+    assert.equal(match.getState().challenge.attempt,0)
+    inputManager.hold('KeyD')
+    chargeKick(read(),true,false,0.1)
+    assert.equal(match.getState().power,15,'The next hold starts from zero')
+    inputManager.cancel('KeyD')
+    chargeKick(read(),true,false,0.1)
+  }
+  // The second thumb can aim during a charge.
+  inputManager.hold('KeyD')
+  for (const aim of [-1,0,1]) {
+    inputManager.setAim(aim)
+    assert.equal(inputManager.shotDirection(),aim)
+    inputManager.hold('Digit'+(aim+2))
+    inputManager.release('Digit'+(aim+2))
+    assert.equal(inputManager.shotDirection(),aim)
+  }
+  assert.equal(chargeKick(read(),true,false,0.5),null)
+  inputManager.release('KeyD')
+  assert.equal(chargeKick(read(),true,false,0.1),'kick')
+  assert.equal(match.getState().power,0)
+  assert.equal(match.getState().struck,65)
+  score('goal',0)
+  assert.equal(match.getState().struck,65,'The result can still explain the shot')
+  resetPlay()
+  assert.equal(match.getState().struck,null)
+  setMode(5)
+  inputManager.hold('KeyD')
+  inputManager.release('KeyD')
+  assert.equal(chargeKick(read(),true,false,0.5),'kick')
+  assert.equal(match.getState().struck,null,'Only the challenge reports the power used')
+  inputManager.setAim(0)
+  stop()
+  inputManager.hold('KeyD')
+  assert.equal(read().key,'KeyD')
+  window.dispatchEvent(new Event('visibilitychange'))
+  assert.equal(read().key,'KeyD','A detached manager leaves no listener behind')
+  inputManager.cancel('KeyD')
+}
+
+// A record is a higher score than before, not an equal one.
+{
+  const saved=Object.getOwnPropertyDescriptor(globalThis,'localStorage')
+  const items=new Map()
+  Object.defineProperty(globalThis,'localStorage',{configurable:true,value:{getItem:key=>items.get(key)??null,setItem:(key,value)=>items.set(key,value)}})
+  for (const [goals,record,best] of [[0,false,0],[3,true,6],[3,false,6],[2,false,6],[4,true,8]]) {
+    startChallenge()
+    assert.equal(match.getState().challenge.record,false)
+    for(let i=0;i<targets.length;i++) {
+      score(i<goals?'goal':'miss',targets[i]*1.4)
+      if(i<targets.length-1) assert.equal(match.getState().challenge.record,false)
+      resetPlay()
+    }
+    assert.equal(phase(),'fullTime')
+    assert.equal(match.getState().challenge.record,record)
+    assert.equal(match.getState().challenge.best,best)
+  }
+  if(saved) Object.defineProperty(globalThis,'localStorage',saved)
+  else delete globalThis.localStorage
+}
+
+// The challenge fits the player, the ball and the goal mouth on every screen within 1.5 seconds.
+{
+  const {fitZoom}=await import('./src/game/camera/BroadcastMotion.ts')
+  const {PerspectiveCamera,Vector3}=await import('three')
+  const spawn=line-10.5
+  g.strikeKind=null
+  g.controllingBall=true
+  g.ballVelocity.set(0,0,0)
+  g.ballPosition.set(spawn+0.75,b.radius,0)
+  g.playerPosition.set(spawn,0,0)
+  g.keeperPosition.set(line-1,0,0)
+  const motion=new BroadcastMotion()
+  for(let i=0;i<90;i++) motion.update(g,1/60,true)
+  assert.ok(Math.abs(motion.zoom-0.8)<0.005)
+  for (const [w,h] of [[390,844],[375,667],[360,640],[375,553],[768,1024],[844,390],[667,375],[1440,900],[1920,1080]]) {
+    const fit=fitZoom(w/h,camera.challengeHalfWidth)
+    assert.equal(fit<0.8,w/h<0.7,`Only narrow screens change their framing, not ${w}x${h}`)
+    const view=new PerspectiveCamera(camera.fov,w/h,camera.near,camera.far)
+    view.zoom=Math.min(motion.zoom,fit)
+    view.position.set(motion.target.x,camera.position.y+motion.target.y-camera.target.y,camera.position.z+motion.target.z)
+    view.lookAt(motion.target)
+    view.updateProjectionMatrix()
+    view.updateMatrixWorld()
+    const points=[[spawn-0.56,0,0],[spawn+0.75-b.radius,b.radius,0]]
+    for (const z of [-1,1]) for (const y of [0,p.goalHeight]) points.push([line,y,z*p.goalWidth/2])
+    for (const point of points) {
+      const at=new Vector3(...point).project(view)
+      const margin=Math.min((1-Math.abs(at.x))*w/2,(1-Math.abs(at.y))*h/2)
+      assert.ok(margin>=16,`${point} is ${margin.toFixed(1)} px from the edge at ${w}x${h}`)
+    }
+  }
+}
+
+const {percentile}=await import('./src/shared/utils/math.ts')
+const frames=[50,16,17,100,16]
+assert.equal(percentile(frames,0.5),17)
+assert.equal(percentile(frames,0.95),100)
+assert.equal(percentile([30,10],0.5),10)
+assert.equal(percentile([33],0.95),33)
+assert.deepEqual(frames,[50,16,17,100,16],'Measuring must not reorder the frames')
+console.log('Touch input, record, framing and frame time checks passed')

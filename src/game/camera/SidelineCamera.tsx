@@ -6,7 +6,7 @@ import { CAMERA_CONFIG } from '../core/GameConfig'
 import { gameRuntime } from '../core/GameRuntime'
 
 import { match } from '../systems/Match'
-import { BroadcastMotion } from './BroadcastMotion'
+import { BroadcastMotion, fitZoom } from './BroadcastMotion'
 
 export function SidelineCamera() {
   const cameraRef = useRef<THREE.PerspectiveCamera>(null)
@@ -16,8 +16,11 @@ export function SidelineCamera() {
     const camera = cameraRef.current
     if (!camera || match.getState().paused) return
 
-    motion.current.update(gameRuntime, delta, !!match.getState().challenge)
-    const { target, zoom } = motion.current
+    const challenge = !!match.getState().challenge
+    motion.current.update(gameRuntime, delta, challenge)
+    const { target } = motion.current
+    // Applied after smoothing, so a rotated phone is right on the next frame.
+    const zoom = challenge ? Math.min(motion.current.zoom, fitZoom(camera.aspect, CAMERA_CONFIG.challengeHalfWidth)) : motion.current.zoom
     if (Math.abs(camera.zoom - zoom) > 0.0001) {
       camera.zoom = zoom
       camera.updateProjectionMatrix()

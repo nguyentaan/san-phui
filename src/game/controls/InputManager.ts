@@ -8,8 +8,10 @@ const MOVE_KEYS: Record<string, Vec2> = {
   ArrowRight: { x: 1, z: 0 },
 }
 
+const KEYS = new Set([...Object.keys(MOVE_KEYS), 'Digit1', 'Digit2', 'Digit3', 'KeyZ', 'KeyE', 'KeyW', 'KeyA', 'KeyS', 'KeyD', 'KeyQ', 'KeyF', 'KeyC', 'KeyR', 'KeyP', 'Escape'])
+
 /**
- * Keyboard input state, read directly from the game loop (no React re-renders).
+ * Keyboard and touch input state, read directly from the game loop (no React re-renders).
  */
 type ChargeKey = 'KeyS' | 'KeyD' | 'KeyA' | 'KeyW'
 
@@ -26,37 +28,11 @@ class InputManager {
 
   attach(): () => void {
     const onKeyDown = (event: KeyboardEvent) => {
-      if (event.code in MOVE_KEYS || ['Digit1', 'Digit2', 'Digit3', 'KeyZ', 'KeyE', 'KeyW', 'KeyA', 'KeyS', 'KeyD', 'KeyQ', 'KeyF', 'KeyC', 'KeyR', 'KeyP', 'Escape'].includes(event.code)) {
-        if (event.code.startsWith('Arrow')) event.preventDefault()
-        if (event.repeat || this.pressed.has(event.code)) return
-        if (event.code === 'KeyS' || event.code === 'KeyD' || (this.setPiece && (event.code === 'KeyA' || event.code === 'KeyW'))) {
-          if (event.code === 'KeyD' && !this.charge && (this.released === null || this.released === 'KeyD') && event.timeStamp - this.lastShotRelease <= 240) {
-            this.low = true
-            this.curl = false
-            this.released = 'KeyD'
-            this.lastShotRelease = -Infinity
-          } else if (!this.charge && !this.released) {
-            this.charge = event.code
-            this.low = false
-            this.curl = event.code === 'KeyD' && this.pressed.has('KeyZ')
-          }
-        } else if (!(event.code in MOVE_KEYS) && event.code !== 'KeyE' && event.code !== 'KeyZ') this.queued.add(event.code)
-        if (event.code === 'KeyA' || event.code === 'KeyW' || event.code === 'KeyS') this.lastShotRelease = -Infinity
-        this.pressed.add(event.code)
-        if (event.code.startsWith('Digit')) this.aim = Number(event.code.slice(-1)) - 2
-      }
+      if (!KEYS.has(event.code)) return
+      if (event.code.startsWith('Arrow')) event.preventDefault()
+      if (!event.repeat) this.hold(event.code, event.timeStamp)
     }
-    const onKeyUp = (event: KeyboardEvent) => {
-      if (event.code === this.charge) {
-        if (this.charge === 'KeyD') {
-          this.curl ||= this.pressed.has('KeyZ')
-          this.lastShotRelease = this.curl ? -Infinity : event.timeStamp
-        }
-        this.released = this.charge
-        this.charge = null
-      }
-      this.pressed.delete(event.code)
-    }
+    const onKeyUp = (event: KeyboardEvent) => this.release(event.code, event.timeStamp)
     const onBlur = () => {
       this.pressed.clear()
       this.clearQueue()
@@ -65,14 +41,56 @@ class InputManager {
     window.addEventListener('keydown', onKeyDown)
     window.addEventListener('keyup', onKeyUp)
     window.addEventListener('blur', onBlur)
+    // Phones may hide the page without a blur.
+    window.addEventListener('visibilitychange', onBlur)
 
     return () => {
       window.removeEventListener('keydown', onKeyDown)
       window.removeEventListener('keyup', onKeyUp)
       window.removeEventListener('blur', onBlur)
+      window.removeEventListener('visibilitychange', onBlur)
       this.pressed.clear()
       this.clearQueue()
     }
+  }
+
+  /** Press a key, or the on-screen button that stands for it. Without `time`, a double tap is two normal shots. */
+  hold(code: string, time = Infinity) {
+    if (this.pressed.has(code)) return
+    if (code === 'KeyS' || code === 'KeyD' || (this.setPiece && (code === 'KeyA' || code === 'KeyW'))) {
+      if (code === 'KeyD' && !this.charge && (this.released === null || this.released === 'KeyD') && time - this.lastShotRelease <= 240) {
+        this.low = true
+        this.curl = false
+        this.released = 'KeyD'
+        this.lastShotRelease = -Infinity
+      } else if (!this.charge && !this.released) {
+        this.charge = code
+        this.low = false
+        this.curl = code === 'KeyD' && this.pressed.has('KeyZ')
+      }
+    } else if (!(code in MOVE_KEYS) && code !== 'KeyE' && code !== 'KeyZ') this.queued.add(code)
+    if (code === 'KeyA' || code === 'KeyW' || code === 'KeyS') this.lastShotRelease = -Infinity
+    this.pressed.add(code)
+    if (code.startsWith('Digit')) this.setAim(Number(code.slice(-1)) - 2)
+  }
+
+  /** Let go. A charge commits once; after a reset or a cancel there is nothing left to commit. */
+  release(code: string, time = -Infinity) {
+    if (code === this.charge) {
+      if (this.charge === 'KeyD') {
+        this.curl ||= this.pressed.has('KeyZ')
+        this.lastShotRelease = this.curl ? -Infinity : time
+      }
+      this.released = this.charge
+      this.charge = null
+    }
+    this.pressed.delete(code)
+  }
+
+  /** The system took the touch away: drop the charge without shooting. */
+  cancel(code: string) {
+    if (code === this.charge) this.charge = null
+    this.pressed.delete(code)
   }
 
   getMoveDirection(): Vec2 {
@@ -109,8 +127,8 @@ class InputManager {
     this.pressed.delete('KeyS')
   }
 
-  resetAim() {
-    this.aim = 0
+  setAim(aim: number) {
+    this.aim = aim
   }
 
   shotDirection() {

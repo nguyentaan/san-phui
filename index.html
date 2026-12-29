@@ -9,10 +9,67 @@
     <link
       href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700;800&display=swap"
       rel="stylesheet"
+      media="print"
+      onload="this.media='all'"
     />
-    <title>SÂN PHỦI — Saigon Night Match (Prototype 0.23.0)</title>
+    <title>SÂN PHỦI — Saigon Night Match (Prototype 0.24.0)</title>
+    <style>
+      .notice {
+        position: fixed;
+        inset: 0;
+        z-index: 20;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        gap: 16px;
+        padding: 24px;
+        background: #141d24;
+        color: #f2e8d5;
+        font: 700 16px/1.5 "Be Vietnam Pro", "Segoe UI", Tahoma, sans-serif;
+        text-align: center;
+      }
+      .notice p { margin: 0; }
+      .notice small { font-size: 14px; font-weight: 500; animation: slow 0s 8s backwards; }
+      .notice button {
+        min-width: 160px;
+        min-height: 56px;
+        border: 0;
+        border-radius: 12px;
+        background: #f2c14e;
+        color: #263238;
+        font: inherit;
+        cursor: pointer;
+      }
+      @keyframes slow { from { visibility: hidden; } }
+    </style>
+    <script>
+      // Inline, because the game's own script may be what failed.
+      addEventListener('error', event => {
+        // Browser warnings and errors from other sites carry no `error`.
+        if (event.target === window ? !event.error : event.target.tagName !== 'SCRIPT') return
+        const loading = document.getElementById('loading')
+        // Once the pitch is drawn, an error matters only if React gave up and emptied the page.
+        if (!loading && document.getElementById('root').hasChildNodes()) return
+        const text = /creating WebGL/.test(event.message) ? 'Trình duyệt này không chạy được đồ họa 3D. Hãy mở bằng Safari hoặc Chrome.' :
+          loading ? 'Không tải được trận đấu. Kiểm tra mạng rồi thử lại.' : 'Trận đấu bị gián đoạn.'
+        if (loading) loading.remove()
+        const notice = document.createElement('div')
+        // The first drawn frame removes this too, if the game recovers.
+        notice.id = 'loading'
+        notice.className = 'notice'
+        notice.setAttribute('role', 'alert')
+        notice.innerHTML = `<p>${text}</p><button type="button" onclick="location.reload()">Tải lại</button>`
+        document.body.append(notice)
+      }, true)
+    </script>
   </head>
   <body>
+    <!-- Beside #root, so React cannot clear it. GameCanvas removes it after the first drawn frame. -->
+    <div id="loading" class="notice" role="status">
+      <p>Đang vào sân…</p>
+      <small>Mạng hơi chậm, chờ thêm chút nhé.</small>
+    </div>
     <div id="root"></div>
     <script type="module" src="/src/main.tsx"></script>
   </body>
