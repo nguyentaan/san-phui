@@ -27,7 +27,9 @@ export function GameScene({ config }: { config: MapConfig }) {
   const challenge = useStore(match, state => !!state.challenge)
   const cup = useStore(match, state => !!state.cup)
   const paused = useStore(match, state => state.paused)
-  const squad = useMemo(() => size ? new Squad(size) : undefined, [size])
+  // The cup and 5v5 are one size. A new team stops the last match's shirt numbers naming the new bodies.
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const squad = useMemo(() => size ? new Squad(size) : undefined, [size, cup])
   const pitch = useMemo(() => pitchFor(config.pitch, size), [config.pitch, size])
   const { halfLength, halfWidth } = getFieldBounds(pitch)
   const spawn = challenge ? { x: halfLength - 10.5, z: 0 } : config.spawnPoints.player

@@ -1,0 +1,301 @@
+// Whole matches without a browser, through the game's own ball rules (BallStep).
+// check-duel.mjs uses it, and so can balance work.
+import { registerHooks } from 'node:module'
+import R from '@dimforge/rapier3d-compat'
+registerHooks({resolve(id,ctx,next) {
+  return next(id.startsWith('.') && !id.endsWith('.ts') && ctx.parentURL?.endsWith('.ts') ? id+'.ts' : id,ctx)
+},load(url,ctx,next) {
+  const module = next(url,ctx)
+  if (url.endsWith('/GameRuntime.ts')) return {...module,source:module.source.toString().replace('import.meta.env.DEV','false')}
+  return module
+}})
+// The keeper rig needs jersey canvases only for their dimensions.
+globalThis.document ??= { createElement: () => ({ getContext: () => ({ fillText(){}, fillRect(){}, strokeRect(){}, lineTo(){}, fill(){} }) }) }
+const load = path => import('./src/game/' + path)
+const M = await load('systems/Match.ts')
+const { BallStep } = await load('systems/BallStep.ts')
+const { Squad } = await load('systems/Squad.ts')
+const { KeeperMotion } = await load('systems/KeeperMotion.ts')
+const { createKeeper } = await load('entities/player/KeeperRig.ts')
+const { aimAtGoal } = await load('systems/BallControlSystem.ts')
+const { updateMovement, separatePlayers, defendRestart } = await load('systems/MovementSystem.ts')
+const { gameRuntime: g } = await load('core/GameRuntime.ts')
+const { DEFAULT_PITCH, PLAYER_CONFIG, pitchFor } = await load('core/GameConfig.ts')
+const { BALL_CONFIG: b } = await load('core/AssetConfig.ts')
+const { getFieldBounds } = await load('core/FieldBounds.ts')
+const { getMapConfig } = await load('maps/MapRegistry.ts')
+const { ACTION_DURATION } = await load('entities/player/PlayerAnimations.ts')
+const { Vector3 } = await import('three')
+await R.init()
+
+export const DT = 1 / 60
+const BODY_Y = PLAYER_CONFIG.height / 2
+const still = () => ({ move: { x: 0, z: 0 }, strike: null })
+const fresh = Object.entries(g).map(([key, value]) => [key, value?.isVector3 ? value.clone() : value])
+
+/** Run `fn` with a repeatable Math.random. */
+export function withSeed(seed, fn) {
+  const real = Math.random
+  let s = seed >>> 0
+  Math.random = () => ((s = Math.imul(s ^ (s >>> 15), 2246822519) + 0x9e3779b9 >>> 0) / 2 ** 32)
+  try { return fn() } finally { Math.random = real }
+}
+
+/** The colliders and per-frame calls of GameScene. Size 0 is the five-shot challenge. */
+export function createRig({ size = 5, difficulty = 'normal' } = {}) {
+  for (const [key, value] of fresh) {
+    if (value?.isVector3) g[key].copy(value)
+    else g[key] = value
+  }
+  M.setMode(0)
+  if (size) { M.setMode(size) } else { M.startChallenge() }
+  M.setDifficulty(difficulty)
+  const pitch = pitchFor(DEFAULT_PITCH, size), bounds = getFieldBounds(pitch)
+  const { halfLength, halfWidth } = bounds
+  const spawn = size ? getMapConfig().spawnPoints.player : { x: halfLength - 10.5, z: 0 }
+  const squad = size ? new Squad(size) : undefined
+  const world = new R.World({ x: 0, y: -9.81, z: 0 }), events = new R.EventQueue(true)
+  world.timestep = DT
+  const names = new Map()
+  const add = (body, shape, name) => {
+    const collider = world.createCollider(shape, body)
+    names.set(collider.handle, name)
+    return collider
+  }
+  const fixed = () => world.createRigidBody(R.RigidBodyDesc.fixed())
+  const kinematic = (x, y, z) => world.createRigidBody(R.RigidBodyDesc.kinematicPositionBased().setTranslation(x, y, z))
+
+  const ground = fixed(), l = halfLength + 1.2, w = halfWidth + 1.2
+  for (const [hx, hy, hz, x, y, z] of [[l + 1, 0.1, w + 1, 0, -0.1, 0], [l, 1.5, 0.12, 0, 1.5, -w],
+    [l, 1.5, 0.12, 0, 1.5, w], [0.12, 1.5, w, -l, 1.5, 0], [0.12, 1.5, w, l, 1.5, 0]]) {
+    add(ground, R.ColliderDesc.cuboid(hx, hy, hz).setTranslation(x, y, z), 'pitch-bounds')
+  }
+  const { goalWidth, goalHeight, goalDepth } = pitch
+  for (const side of [-1, 1]) {
+    const goal = fixed(), x = side * halfLength
+    add(goal, R.ColliderDesc.cuboid(0.035, goalHeight / 2, goalWidth / 2).setTranslation(x + side * goalDepth, goalHeight / 2, 0)
+      .setRestitution(0).setRestitutionCombineRule(R.CoefficientCombineRule.Min), 'goal-frame')
+    for (const z of [-goalWidth / 2, goalWidth / 2]) {
+      add(goal, R.ColliderDesc.cylinder(goalHeight / 2, 0.06).setTranslation(x, goalHeight / 2, z), 'goal-frame')
+    }
+    add(goal, R.ColliderDesc.cylinder(goalWidth / 2, 0.06).setTranslation(x, goalHeight, 0)
+      .setRotation({ x: Math.SQRT1_2, y: 0, z: 0, w: Math.SQRT1_2 }), 'goal-frame')
+  }
+
+  const ball = world.createRigidBody(R.RigidBodyDesc.dynamic().setTranslation(spawn.x + 0.75, b.radius + 0.03, spawn.z)
+    .setLinearDamping(b.linearDamping).setAngularDamping(b.angularDamping).setCcdEnabled(true))
+  const ballCollider = world.createCollider(R.ColliderDesc.ball(b.radius).setMass(b.mass).setFriction(b.friction)
+    .setRestitution(b.restitution).setActiveEvents(R.ActiveEvents.COLLISION_EVENTS), ball)
+  const human = kinematic(spawn.x, BODY_Y, spawn.z)
+  add(human, R.ColliderDesc.capsule(Math.max(0.01, (PLAYER_CONFIG.height - PLAYER_CONFIG.radius * 2) / 2), PLAYER_CONFIG.radius), 'human-player')
+  const bots = (squad?.players ?? []).map(p => {
+    const body = kinematic(p.x, 0, p.z)
+    // Shirt numbers move with control, so the name is read at contact time.
+    add(body, R.ColliderDesc.capsule(0.35, 0.32).setTranslation(0, 0.67, 0), () => String(p.side * p.number))
+    return body
+  })
+  const keepers = [size !== 1 && halfLength - 1, size >= 2 && 1 - halfLength].filter(Boolean).map(x => {
+    const rig = createKeeper(), body = kinematic(x, 0.77, 0)
+    add(body, R.ColliderDesc.capsule(0.49, 0.275), x < 0 ? 'home-keeper' : 'goalkeeper')
+    const hands = [-0.4, 0.4].map(z => {
+      const hand = kinematic(x, 0.7, z)
+      add(hand, R.ColliderDesc.ball(0.125).setRestitution(0.48), x < 0 ? 'home-glove' : 'goalkeeper')
+      return hand
+    })
+    return { x, rig, body, hands, motion: new KeeperMotion() }
+  })
+  const up = new Vector3(0, 1, 0)
+  const mirrored = { ...g, ballPosition: new Vector3(), ballVelocity: new Vector3() }
+
+  const rules = new BallStep(pitch, [spawn.x + 0.75, spawn.z], b.radius, squad)
+  const state = { position: { ...spawn }, velocity: { x: 0, z: 0 }, facing: Math.PI / 2 }
+  let action = null, initial = true, time = 0
+
+  // The parts of ChibiPlayer that change the match. It owns the reset after a goal, so that is copied here.
+  function playerStep(control) {
+    const { phase } = M.match.getState()
+    const restart = phase.kind === 'restart' ? phase.restart : null
+    const result = phase.kind === 'result'
+    const reset = initial
+    initial = false
+    if (squad?.handoff && !reset) {
+      const next = squad.takeHandoff()
+      Object.assign(state, { position: { x: next.x, z: next.z }, facing: next.facing, velocity: { x: 0, z: 0 } })
+      action = null
+      g.ballActionConsumed = false
+      g.playerPosition.set(next.x, BODY_Y, next.z)
+      g.playerVelocity.set(0, 0, 0)
+      human.setTranslation({ x: next.x, y: BODY_Y, z: next.z }, true)
+    }
+    const input = control(rig)
+    const publish = () => {
+      g.playerPosition.set(state.position.x, BODY_Y, state.position.z)
+      g.playerFacing = state.facing
+      g.isSprinting = true
+      human.setNextKinematicTranslation({ x: state.position.x, y: BODY_Y, z: state.position.z })
+    }
+    if (restart && squad && !reset) {
+      action = null
+      g.action = null
+      if (restart.team < 0) {
+        defendRestart(state, input.move, true, DT, bounds, restart, squad.players)
+      } else {
+        const angle = squad.aimRestart(restart, input.move, false, input.strike === 'kick')
+        state.velocity = { x: 0, z: 0 }
+        if (!squad.hasKeepers || (restart.kind !== 'keeper' && restart.kind !== 'clearance')) state.facing = angle
+        g.shotAngle = angle
+        g.action = input.strike
+      }
+      g.playerVelocity.set(state.velocity.x, 0, state.velocity.z)
+      publish()
+      return
+    }
+    if (result) M.tick(DT)
+    if (reset || M.celebrationOver()) {
+      action = null
+      g.kickoffTeam = M.resetPlay().team
+      if (M.match.getState().phase.kind === 'fullTime') return
+      Object.assign(g, { resetBall: true, charging: false, shotPower: 0, curveTime: 0, passPower: 0.5, lofted: false, throughPass: false })
+      Object.assign(state, { position: { ...spawn }, velocity: { x: 0, z: 0 }, facing: Math.PI / 2 })
+      human.setTranslation({ ...spawn, y: BODY_Y }, true)
+    } else if (result || phase.kind === 'fullTime') {
+      return
+    } else if (input.strike && !action && !squad?.holdingStep && g.controllingBall) {
+      action = { name: input.strike, time: 0 }
+      g.ballActionConsumed = false
+      if (input.strike === 'kick') Object.assign(g, { shotPower: input.power, shotStyle: 'normal' })
+    }
+    if (size && !reset && !result && !(squad.holdingStep && squad.untouched?.team === 1)) {
+      const { x, z } = state.position
+      updateMovement(state, input.move, true, DT, halfLength, halfWidth, g.controllingBall)
+      separatePlayers(state, squad.players, bounds)
+      g.playerVelocity.set((state.position.x - x) / DT, 0, (state.position.z - z) / DT)
+    }
+    if (action?.name !== 'kick' || action.time === 0) {
+      aimAtGoal(g.ballPosition, halfLength, goalWidth, input.aim ?? 0, squad && !squad.hasKeepers ? state.facing : undefined)
+    }
+    if (action) {
+      action.time += DT
+      if (action.time >= ACTION_DURATION[action.name]) action = null
+    }
+    g.action = action?.name ?? null
+    g.actionTime = action?.time ?? 0
+    publish()
+    if (g.resetBall) g.playerVelocity.set(0, 0, 0)
+  }
+
+  /** One frame in the game's order. `contacts` adds body names to the ball's contacts of this frame. */
+  function frame(control = still, contacts = []) {
+    time += DT
+    // Physics runs first: one step a frame at 60 frames a second.
+    rules.beforePhysics(ball, DT)
+    for (const { x, rig, body, hands, motion } of keepers) {
+      if (x < 0) {
+        mirrored.ballPosition.copy(g.ballPosition).applyAxisAngle(up, Math.PI)
+        mirrored.ballVelocity.copy(g.ballVelocity).applyAxisAngle(up, Math.PI)
+      }
+      motion.update(x < 0 ? mirrored : g, Math.abs(x), goalWidth, DT, M.playStopped(), x < 0 ? 1 : M.keeperSkill())
+      rig.pose(motion, x)
+      ;(x > 0 ? g.keeperPosition : g.homeKeeperPosition).copy(rig.center)
+      body.setNextKinematicTranslation(rig.center)
+      body.setNextKinematicRotation(rig.root.quaternion)
+      hands.forEach((hand, i) => hand.setNextKinematicTranslation(rig.sides[i].hand))
+    }
+    world.step(events)
+    rules.afterPhysics(ball)
+    // The library hands out contacts after the frame's physics steps, so after the goal check.
+    const touched = []
+    events.drainCollisionEvents((first, second, started) => {
+      if (started) touched.push(names.get(first === ballCollider.handle ? second : first))
+    })
+    for (const name of [...touched, ...contacts]) rules.touched(ball, typeof name === 'function' ? name() : name)
+    playerStep(control)
+    rules.step(ball, DT, time)
+    // FieldBot moves its body after the game steps.
+    squad?.players.forEach((p, i) => {
+      const body = bots[i], at = body.translation(), target = { x: p.x, y: 0, z: p.z }
+      if (Math.hypot(at.x - p.x, at.z - p.z) > 2) body.setTranslation(target, true)
+      body.setNextKinematicTranslation(target)
+    })
+  }
+
+  function dispose() {
+    events.free()
+    world.free()
+  }
+  const rig = { ball, squad, pitch, bounds, state, frame, dispose }
+  return rig
+}
+
+/** A simple red player: chase the ball, run at goal, shoot when the line is open, pass under pressure. */
+export function redPlayer(random = Math.random) {
+  // It sees the ball this many frames late, as a person would.
+  const LAG = 14, RANGE = 9
+  const seen = []
+  let restart, waited = 0, delay = 0, wobble = 0
+  return ({ squad, pitch, bounds, state }) => {
+    const { phase } = M.match.getState()
+    if (phase.kind === 'restart') {
+      if (phase !== restart) {
+        restart = phase
+        waited = 0
+        // Now and then it dawdles past the time limit.
+        delay = random() < 0.1 ? 5 : 0.5 + random() * 1.5
+      }
+      waited += DT
+      return { ...still(), strike: phase.restart.team === 1 && waited >= delay ? 'pass' : null }
+    }
+    if (phase.kind !== 'playing' || (squad.holdingStep && squad.untouched?.team === 1)) return still()
+    seen.push([g.ballPosition.x, g.ballPosition.z])
+    if (seen.length > LAG) seen.shift()
+    const [bx, bz] = g.controllingBall ? [g.ballPosition.x, g.ballPosition.z] : seen[0]
+    const out = still()
+    let x = bx - state.position.x + g.ballVelocity.x * 0.15, z = bz - state.position.z + g.ballVelocity.z * 0.15
+    if (g.controllingBall) {
+      const gap = bounds.halfLength - bx, toGoal = Math.hypot(gap, bz)
+      if (random() < 0.03) wobble = (random() - 0.5) * 1.6
+      x = gap / toGoal
+      z = -bz / toGoal + wobble
+      for (const q of squad.players) {
+        if (q.side > 0) continue
+        const dx = bx - q.x, dz = bz - q.z, d = Math.hypot(dx, dz)
+        if (d >= 3.2) continue
+        const push = (3.2 - d) * 0.9 / Math.max(d, 0.2)
+        x += dx * push * 0.4
+        z += (dz || 0.3) * push
+      }
+      if (Math.abs(bz) > 7.6) z -= Math.sign(bz) * 1.2
+      // Without keepers the shot goes where the player faces.
+      const sx = squad.hasKeepers ? gap / toGoal : Math.sin(state.facing)
+      const sz = squad.hasKeepers ? -bz / toGoal : Math.cos(state.facing)
+      const open = sx > 0.2 && Math.abs(bz + gap * sz / sx) < pitch.goalWidth / 2 - 0.15 &&
+        squad.players.every(q => q.side > 0 || q.x < bx - 0.2 || Math.abs((q.x - bx) * sz - (q.z - bz) * sx) > 0.6)
+      if (gap < RANGE && open) Object.assign(out, { strike: 'kick', power: 0.3 + random() * 0.5, aim: random() < 0.5 ? -1 : 1 })
+      else if (g.defenderGap < 1.3 && random() < 0.06) out.strike = 'pass'
+    }
+    // Arrow keys give eight directions.
+    if (Math.hypot(x, z) > 0.2) {
+      const angle = Math.round(Math.atan2(x, z) / (Math.PI / 4)) * Math.PI / 4
+      out.move = { x: Math.sin(angle), z: Math.cos(angle) }
+    }
+    return out
+  }
+}
+
+/** Play one match of 1 to 5 a side to full time. `onFrame` sees the rig after every frame. */
+export function playMatch({ size = 5, seed = 1, difficulty = 'normal', onFrame } = {}) {
+  return withSeed(seed, () => {
+    const rig = createRig({ size, difficulty }), control = redPlayer()
+    try {
+      // A match is 180 s of play. The limit stops a stuck one.
+      for (let i = 0; i < 900 / DT && M.match.getState().phase.kind !== 'fullTime'; i++) {
+        rig.frame(control)
+        onFrame?.(rig)
+      }
+      const { phase, goals, away, clock, summary } = M.match.getState()
+      return { fullTime: phase.kind === 'fullTime', goals, away, clock, ...summary }
+    } finally {
+      rig.dispose()
+    }
+  })
+}

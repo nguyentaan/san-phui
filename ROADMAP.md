@@ -1,6 +1,6 @@
 # SÂN PHỦI · Lộ trình phát triển
 
-Bản v0.27.2 có chế độ tập sút, thử thách 5 cú sút chơi được bằng cảm ứng và gửi được kèo cho bạn bè, thi đấu 1v1 gôn tôm và 2v2 đến 5v5, giải khu phố ba trận (chỉ trên máy tính), ba mức khó và bảng thống kê cuối trận. Vòng tròn giữa sân dùng bán kính 3 m. Vạch khu phạt đền và luật dùng chung cung 6 m tính từ hai cột dọc.
+Bản v0.27.3 có chế độ tập sút, thử thách 5 cú sút chơi được bằng cảm ứng và gửi được kèo cho bạn bè, thi đấu 1v1 gôn tôm và 2v2 đến 5v5, giải khu phố ba trận (chỉ trên máy tính), ba mức khó và bảng thống kê cuối trận. Vòng tròn giữa sân dùng bán kính 3 m. Vạch khu phạt đền và luật dùng chung cung 6 m tính từ hai cột dọc.
 
 ## Việc cần sửa
 
