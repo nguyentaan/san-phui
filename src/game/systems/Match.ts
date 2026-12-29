@@ -1,5 +1,6 @@
 import { createStore } from 'zustand/vanilla'
 import type { PitchConfig } from '../../shared/types/game'
+import { CUP } from '../core/CupConfig'
 import { getFieldBounds } from '../core/FieldBounds'
 import { CHALLENGE_CONFIG, DIFFICULTY_CONFIG, type Difficulty } from '../core/GameConfig'
 import { emit } from '../core/GameEvents'
@@ -36,6 +37,8 @@ export interface MatchState {
   /** Whole seconds left to take the restart. */
   seconds: number
   challenge: { attempt: number; points: number; best: number; hit: boolean; record: boolean } | null
+  /** Round of the neighbourhood cup, counted from 0. */
+  cup: { round: number } | null
   chargingPass: boolean
   power: number
   /** Power of the challenge shot just taken, kept until the next one is ready. */
@@ -52,7 +55,7 @@ const CELEBRATION = 1.65
 
 const store = createStore<MatchState>(() => ({
   phase: { kind: 'playing' }, size: 5, difficulty: 'normal', paused: false, number: 10,
-  goals: 0, away: 0, saves: 0, clock: MATCH_LENGTH, seconds: RESTART_LIMIT, challenge: null, chargingPass: false, power: 0, struck: null, aim: 0, summary: null,
+  goals: 0, away: 0, saves: 0, clock: MATCH_LENGTH, seconds: RESTART_LIMIT, challenge: null, cup: null, chargingPass: false, power: 0, struck: null, aim: 0, summary: null,
 }))
 
 /** Read-only outside this file. Change the match through the commands below. */
@@ -71,6 +74,7 @@ function enter(phase: Phase, changes: Partial<MatchState> = {}) {
 /** Start a new match, or shooting practice, from nil-nil. */
 export const targets = [-1, 1, 1, -1, 1] as const
 const bestKey = 'san-phui-five-shots'
+const cupKey = 'san-phui-cup'
 
 /** The side to aim for. Bonus shots repeat the five. */
 export const targetFor = (attempt: number) => targets[attempt % targets.length]
@@ -80,10 +84,16 @@ export function challengeOver({ attempt, points }: { attempt: number; points: nu
   return attempt >= targets.length && points < attempt * 2
 }
 
+/** The opponent's level: the cup sets its own and leaves the player's choice alone. */
+export function level(): Difficulty {
+  const { cup, difficulty } = store.getState()
+  return cup ? CUP[cup.round].difficulty : difficulty
+}
+
 /** How good the blue keeper is. Everyone meets the same one in the challenge, so scores can be compared. */
 export function keeperSkill() {
-  const { challenge, difficulty } = store.getState()
-  if (!challenge) return DIFFICULTY_CONFIG[difficulty].keeper
+  const { challenge } = store.getState()
+  if (!challenge) return DIFFICULTY_CONFIG[level()].keeper
   const bonus = Math.max(0, challenge.attempt - targets.length)
   return Math.min(CHALLENGE_CONFIG.keeperMax, DIFFICULTY_CONFIG.normal.keeper + bonus * CHALLENGE_CONFIG.keeperStep)
 }
@@ -104,9 +114,21 @@ export function startChallenge() {
   store.setState({ challenge: { attempt: 0, points: 0, best, hit: false, record: false } })
 }
 
+/** Continue the cup from the saved round. */
+export function startCup() {
+  const round = readSaved(cupKey)
+  startMatch(5)
+  store.setState({ cup: { round: round < CUP.length ? round : 0 } })
+}
+
+/** A win moves on, and winning the final starts over. A loss repeats the round. */
+function nextRound({ cup, goals, away }: MatchState) {
+  return goals > away ? (cup!.round + 1) % CUP.length : cup!.round
+}
+
 export function setMode(size: number) {
   if (size === 0 && store.getState().challenge) return startMatch(0)
-  if (size !== store.getState().size) startMatch(size)
+  if (size !== store.getState().size || store.getState().cup) startMatch(size)
 }
 
 function startMatch(size: number) {
@@ -146,7 +168,19 @@ export function playStopped() {
 
 /** Return the kickoff that follows the current phase. After full time this is a rematch; otherwise the score and clock stay. */
 export function resetPlay(): Restart {
-  const { phase, size, challenge } = store.getState()
+  const state = store.getState()
+  const { phase, size, challenge, cup, goals, away } = state
+  // A golden goal: the celebration is over, and so is the match.
+  if (cup && phase.kind === 'result' && remaining <= 0 && goals !== away) {
+    finish()
+    return kickoffAfter('')
+  }
+  if (cup && phase.kind === 'fullTime') {
+    const round = nextRound(state)
+    startMatch(size)
+    store.setState({ cup: { round } })
+    return kickoffAfter('')
+  }
   if (challenge && phase.kind === 'result' && challengeOver(challenge)) {
     enter({ kind: 'fullTime' })
     return kickoffAfter('')
@@ -217,20 +251,29 @@ export function recordStrike(kind: 'kick' | 'pass' | 'tackle', team: number) {
   if (kind === 'tackle') tally.tackles++
 }
 
+function finish() {
+  const state = store.getState()
+  // Saved now and not on the next kickoff, so a reload on the end card keeps the win.
+  if (state.cup && state.goals > state.away) {
+    try { localStorage.setItem(cupKey, String(nextRound(state))) } catch { /* Storage is optional. */ }
+  }
+  const { red, blue, tackles, redTime } = tally
+  const possession = Math.round(100 * redTime / (MATCH_LENGTH - remaining))
+  enter({ kind: 'fullTime' }, { clock: 0, power: 0, aim: 0, summary: { shots: { red, blue }, possession, tackles } })
+  emit({ kind: 'fullTime' })
+}
+
 /** Advance the timer of the current phase. The match clock runs only while the ball is in play. */
 export function tick(dt: number, lastTeam = 1) {
   elapsed += dt
-  const { phase, seconds, size, clock } = store.getState()
+  const { phase, seconds, size, clock, cup, goals, away } = store.getState()
   if (phase.kind === 'playing' && size) {
     remaining -= dt
     if (lastTeam > 0) tally.redTime += dt
-    if (remaining <= 0) {
-      const { red, blue, tackles, redTime } = tally
-      const possession = Math.round(100 * redTime / (MATCH_LENGTH - remaining))
-      enter({ kind: 'fullTime' }, { clock: 0, power: 0, aim: 0, summary: { shots: { red, blue }, possession, tackles } })
-      return emit({ kind: 'fullTime' })
-    }
-    if (Math.ceil(remaining) !== clock) store.setState({ clock: Math.ceil(remaining) })
+    // A level cup match plays on for a golden goal, with the clock held at 0.
+    if (remaining <= 0 && !(cup && goals === away)) return finish()
+    const left = Math.max(0, Math.ceil(remaining))
+    if (left !== clock) store.setState({ clock: left })
   }
   if (phase.kind !== 'restart' || phase.restart.kind === 'kickoff') return
   const left = Math.max(0, Math.ceil(RESTART_LIMIT - elapsed))

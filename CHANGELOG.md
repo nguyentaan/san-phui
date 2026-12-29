@@ -1,5 +1,13 @@
 # SÂN PHỦI · Version history
 
+## v0.27.0 · The neighbourhood cup
+
+- `Giải khu phố` is a run of three 5v5 matches against Hẻm 47 FC (easy), Cà Phê Cóc FC (normal) and Xưởng Gỗ FC (hard). A win moves on, a loss repeats the match, and winning all three makes you champion.
+- A cup match that is level at 0:00 goes on until the next goal. Ordinary matches still end as draws.
+- The next match is saved in the browser at full time, so a reload keeps your wins.
+- The cup sets the opponent's level and leaves your own difficulty choice unchanged.
+- The cup needs a keyboard, so touch devices do not offer it.
+
 ## v0.26.0 · Small goals in 1v1
 
 - 1v1 is now `1v1 gôn tôm`, with goals 1.6 m wide and 1.2 m high.

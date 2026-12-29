@@ -81,6 +81,7 @@ stateDiagram-v2
   result --> playing: after 1.65 s (shooting practice)
   result --> fullTime: last shot of the challenge, or first bonus shot off target
   playing --> fullTime: clock reaches 0
+  result --> fullTime: golden goal in the cup
   fullTime --> restart: rematch
 ```
 
@@ -99,7 +100,7 @@ stateDiagram-v2
 
 - **Binds:** all
 - **Prevents:** direct writes that skip a rule, such as scoring twice for one goal.
-- **Rule:** only `Match.ts` calls `setState` on the store. Other files call named commands: `setMode`, `setDifficulty`, `resetPlay`, `score`, `beginRestart`, `resumePlay`, `setShot`, `setControlled`, `startChallenge`, `pauseMatch`, `recordStrike` and `tick`. A start from the address or the device type is one command in `main.tsx`, before React renders. `resetPlay` starts a rematch after full time. `togglePause` does nothing after full time. The exported store has no `setState`, so a direct write fails the build. Any file may read. A command that is illegal in the current phase does nothing.
+- **Rule:** only `Match.ts` calls `setState` on the store. Other files call named commands: `setMode`, `setDifficulty`, `resetPlay`, `score`, `beginRestart`, `resumePlay`, `setShot`, `setControlled`, `startChallenge`, `startCup`, `pauseMatch`, `recordStrike` and `tick`. A start from the address or the device type is one command in `main.tsx`, before React renders. `resetPlay` starts a rematch after full time. `togglePause` does nothing after full time. The exported store has no `setState`, so a direct write fails the build. Any file may read. A command that is illegal in the current phase does nothing.
 - **Trade-off:** a few more function names, in exchange for one place to look when the score is wrong.
 
 ### AD-3: The phase is one value
@@ -162,7 +163,7 @@ type Phase =
 
 - **Binds:** difficulty levels, challenge bonus shots, cup
 - **Prevents:** components choosing a level or changing the player's own choice.
-- **Rule:** `Match.ts` exports `keeperSkill`, the skill of the blue keeper. `Goalkeeper` only reads it. The challenge ignores the difficulty, so that shared scores can be compared. The `difficulty` in the store changes only through `setDifficulty`.
+- **Rule:** `Match.ts` exports `level`, the opponent's difficulty (set by the cup, otherwise the player's choice), and `keeperSkill`, the skill of the blue keeper. `Squad` and `Goalkeeper` only read them. The challenge ignores the difficulty, so that shared scores can be compared. The `difficulty` in the store changes only through `setDifficulty`.
 
 ## Conventions
 
