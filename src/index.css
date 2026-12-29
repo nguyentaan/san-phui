@@ -43,3 +43,49 @@ canvas {
     to { opacity: 1; transform: translateY(0) scale(1); }
   }
 }
+
+.goal-moment {
+  --team: #ec3328;
+  --edge: #ff9630;
+  position: absolute;
+  pointer-events: none;
+  top: 17%;
+  inset-inline: 0;
+  margin: auto;
+  width: fit-content;
+  display: flex;
+  align-items: center;
+  color: #fff;
+  text-transform: uppercase;
+  font-style: italic;
+  font-weight: 950;
+  font-size: clamp(13px, 2.1vw, 26px);
+  filter: drop-shadow(0 5px 0 #102034) drop-shadow(0 6px 10px #0005);
+}
+.goal-moment[data-side="blue"] { --team: #1463db; --edge: #37dffc; }
+.goal-slash {
+  display: grid;
+  padding: .45em 2.4em .55em 2em;
+  background: linear-gradient(112deg, var(--edge), var(--team) 45%, #121b33 110%);
+  clip-path: polygon(0 15%, 19% 11%, 9% 5%, 98% 0, 89% 48%, 100% 48%, 90% 96%, 3% 100%, 12% 80%, 0 82%, 10% 49%);
+}
+.goal-slash strong { font-size: 2.1em; line-height: 1.1; letter-spacing: -.055em; text-shadow: .05em .06em #14233d; }
+.goal-slash span { font-size: .74em; letter-spacing: .045em; }
+.goal-moment b {
+  background: #101e33;
+  border-bottom: .1em solid var(--edge);
+  clip-path: polygon(14% 0,100% 0,86% 100%,0 100%);
+  margin-left: -.85em;
+  padding: .35em .88em;
+  font-size: 1.42em;
+  white-space: nowrap;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .goal-moment { animation: goal-strike 1.55s both; }
+  @keyframes goal-strike {
+    0%, 6% { opacity: 0; transform: translateX(-12%) scale(.78); }
+    18% { opacity: 1; transform: translateX(1%) scale(1.06) rotate(-3deg); }
+    27%, 86% { opacity: 1; transform: rotate(-2deg); }
+    100% { opacity: 0; transform: translateX(9%) rotate(-2deg); }
+  }
+}

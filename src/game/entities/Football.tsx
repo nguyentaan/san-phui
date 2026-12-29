@@ -5,6 +5,7 @@ import { BallCollider, RigidBody, useAfterPhysicsStep, useBeforePhysicsStep, typ
 import { BALL_CONFIG } from '../core/AssetConfig'
 import { useGameStep } from '../core/GameLoop'
 import { BallStep } from '../systems/BallStep'
+import { PowerShot } from './PowerShot'
 import { BallTrail } from './BallTrail'
 import { FootballModel } from './FootballModel'
 
@@ -30,5 +31,6 @@ export function Football({ pitch, squad, spawn, radius = BALL_CONFIG.radius }: {
     <FootballModel radius={radius} />
   </RigidBody>
   <BallTrail radius={radius} />
+  <PowerShot />
   </>
 }

@@ -2,6 +2,7 @@ import { useEffect } from 'react'
 import { attachSound } from '../../game/audio/Sound'
 import { inputManager } from '../../game/controls/InputManager'
 import { getMapConfig } from '../../game/maps/MapRegistry'
+import { GoalMoment } from '../components/GoalMoment'
 import { pauseMatch } from '../../game/systems/Match'
 import { GameCanvas } from '../components/GameCanvas'
 import { FrameMeter } from '../components/FrameMeter'
@@ -31,6 +32,7 @@ export function MatchPage() {
     <GameLayout>
       <GameCanvas mapConfig={mapConfig} />
       {isTouch ? <TouchHUD /> : <HUD mapConfig={mapConfig} />}
+      <GoalMoment />
       {showFps && <FrameMeter />}
     </GameLayout>
   )

@@ -1,6 +1,6 @@
 import { strikeBall } from './BallControlSystem'
 import type { Outfielder } from './Outfielder'
-import { inArea, restartAngle, type Restart } from './Restarts'
+import { inArea, keeperRestart, restartAngle, type Restart } from './Restarts'
 import { SquadRestarts } from './SquadRestarts'
 import type { RapierRigidBody } from '@react-three/rapier'
 import { blueSkill } from './Match'
@@ -26,12 +26,13 @@ export class Squad extends SquadRestarts {
   private wedge = { x: 0, z: 0, time: 0 }
 
   /** The red teammate who best matches the direction the human faces. */
-  findPass(ball: Vec2, facing: number) {
+  findPass(ball: Vec2, facing: number, distribution = false) {
     let best = -Infinity
     let target: Outfielder | undefined
     for (const p of this.players) {
       const d = distance(p, ball)
       if (p.side < 0 || d < 1.4 || d > 15) continue
+      if (distribution && p.x < ball.x + 4.2) continue
       const alignment = ((p.x-ball.x)*Math.sin(facing) + (p.z-ball.z)*Math.cos(facing)) / d
       const score = alignment - d * 0.025
       if (score > best) { best = score; target = p }
@@ -52,7 +53,8 @@ export class Squad extends SquadRestarts {
   aimRestart(r: Restart, direction: Vec2, through: boolean, kicking: boolean) {
     const facing = restartAngle(r, direction)
     const setPiece = r.team === 1 && (r.kind === 'line' || r.kind === 'corner')
-    const mate = this.restartMate = setPiece ? this.findPass(r, facing) : undefined
+    const distribution = this.hasKeepers && r.team === 1 && keeperRestart(r) && !kicking
+    const mate = this.restartMate = setPiece || distribution ? this.findPass(r, facing, distribution) : undefined
     // D follows the arrows. A pass goes to the ring.
     if (!mate || (kicking && (direction.x || direction.z))) return facing
     return Math.atan2(mate.x - r.x + (through ? 2.6 : 0), mate.z - r.z)

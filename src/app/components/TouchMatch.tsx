@@ -92,9 +92,7 @@ export function TouchMatch() {
       </div>
       {/* Always in the page, or a screen reader misses the first message. */}
       <div aria-live="polite" className="absolute inset-x-4 top-19 mx-auto w-fit text-center text-sm font-bold">
-        {!fullTime && !paused && <>{phase.kind === 'result' ? <span className="goal-banner block rounded-xl bg-night/90 px-4 py-2 text-xl font-black italic text-warm-yellow">
-          {phase.result === 'goal' ? 'VÀOOO!' : 'ĐỘI XANH GHI BÀN!'}
-        </span> : power > 0 ? <div aria-hidden="true" className="w-44 rounded-xl bg-night/90 px-3 py-2 text-xs tabular-nums">
+        {!fullTime && !paused && <>{phase.kind === 'result' ? null : power > 0 ? <div aria-hidden="true" className="w-44 rounded-xl bg-night/90 px-3 py-2 text-xs tabular-nums">
           Lực {power}%
           <div className="mt-1 h-2.5 rounded-full bg-night outline outline-cream/60">
             <div className={`h-full rounded-full ${power > 85 ? 'bg-coral' : 'bg-warm-yellow'}`} style={{ width: power + '%' }} />

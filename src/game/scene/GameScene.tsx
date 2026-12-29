@@ -33,8 +33,8 @@ export function GameScene({ config }: { config: MapConfig }) {
   const pitch = useMemo(() => pitchFor(config.pitch, size), [config.pitch, size])
   const { halfLength, halfWidth } = getFieldBounds(pitch)
   const spawn = challenge ? { x: halfLength - 10.5, z: 0 } : config.spawnPoints.player
-  // Must match Environment B40Fence footprint (visual fence sits at this boundary).
-  const fenceHalfL = halfLength + 1.2
+  // The back stop leaves room for the pocket to stretch behind the goal.
+  const fenceHalfL = halfLength + Math.max(1.2, pitch.goalDepth + 0.85)
   const fenceHalfW = halfWidth + 1.2
 
   return (
@@ -48,8 +48,8 @@ export function GameScene({ config }: { config: MapConfig }) {
         <Football squad={squad} pitch={pitch} spawn={[spawn.x + 0.75, spawn.z]} />
         {squad?.players.map(p => <FieldBot key={p.side * p.original} player={p} />)}
         {squad && <TeammateMarker squad={squad} />}
-        {size !== 1 && <Goalkeeper x={halfLength - 1} width={pitch.goalWidth} />}
-        {size >= 2 && <Goalkeeper x={1 - halfLength} width={pitch.goalWidth} />}
+        {size !== 1 && <Goalkeeper x={halfLength - 1} pitch={pitch} />}
+        {size >= 2 && <Goalkeeper x={1 - halfLength} pitch={pitch} />}
       </group>
       <RigidBody type="fixed" colliders={false} name="pitch-bounds">
         <CuboidCollider args={[fenceHalfL + 1, 0.1, fenceHalfW + 1]} position={[0, -0.1, 0]} />

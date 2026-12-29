@@ -1,3 +1,4 @@
+import type { Delivery } from './KeeperConfig'
 import { passSpeed, shootBall, strikeBall } from './BallControlSystem'
 import { beginRestart, match, resumePlay, setControlled } from './Match'
 import { Outfielder } from './Outfielder'
@@ -207,16 +208,32 @@ export class SquadRestarts {
   }
 
   /** The blue keeper throws to the teammate furthest from red. */
+  outletRange(r: Restart) {
+    const mate = r.team === 1 ? this.restartMate : this.receiver
+    return mate ? distance(mate,r) : 12
+  }
+
   awayRestartAngle(r: Restart) {
     if (this.hasKeepers && keeperRestart(r)) {
       let best = 0, target: Outfielder | undefined
       for (const p of this.players) {
         // A throw to a teammate still in the area is retaken, which could repeat for ever.
         if (p.side > 0 || r.x-p.x < 4.1) continue
-        const space = Math.min(distance(p,game.playerPosition), ...this.players.filter(q=>q.side>0).map(q=>distance(p,q)))
+        const dx=p.x-r.x, dz=p.z-r.z
+        const safety = (q: {x:number;z:number}) => {
+          const t = Math.max(0,Math.min(1,((q.x-r.x)*dx+(q.z-r.z)*dz)/(dx*dx+dz*dz)))
+          return Math.min(4,distance(p,q)) + 2*Math.min(2,Math.hypot(q.x-r.x-t*dx,q.z-r.z-t*dz))
+        }
+        let space = safety(game.playerPosition)
+        for (const q of this.players) if (q.side>0) space = Math.min(space,safety(q))
+        space += Math.min(12,-dx)*0.09
         if (space > best) { best = space; target = p }
       }
-      if (target) return Math.atan2(target.x-r.x,target.z-r.z)
+      if (target) {
+        this.receiver = target
+        this.receiveTime = 1.65
+        return Math.atan2(target.x-r.x,target.z-r.z)
+      }
     }
     // With no teammate behind, open forwards and away from the human.
     if (r.kind === 'kickoff') return restartAngle(r,!this.alone ? {x:0,z:0} : {x:-1,z:-Math.sign(game.playerPosition.z)})
@@ -232,7 +249,7 @@ export class SquadRestarts {
     return restartAngle(r,{x:-0.8,z:-Math.sign(r.z)})
   }
 
-  resume(body: RapierRigidBody, r: Restart, angle: number, shoot: boolean) {
+  resume(body: RapierRigidBody, r: Restart, angle: number, shoot: boolean, delivery?: Delivery) {
     this.releaseDelay = 0.24
     this.untouched=r
     this.throwing=this.hasKeepers && r.kind==='clearance'
@@ -253,14 +270,18 @@ export class SquadRestarts {
     if (this.alone && !thrown) speed = human ? speed * 0.5 : 5
     if (lofted) speed = 7 + 6 * game.passPower
     if (shoot) speed = 15
+    if (thrown && human) speed = shoot ? 14 + game.shotPower * 4 : 10 + game.passPower * 3
     if (human && !shoot && this.restartMate) {
       this.receiver = this.restartMate
       this.receiveTime = 1.7
     }
     // Keepers throw over nearby players, because a throw touched inside the area is retaken.
-    const lift = shoot ? 1.8 : thrown ? 4 : lofted ? 3.2 + 4.8 * game.passPower : 0.2
+    if (delivery === 'punt') speed = Math.max(16,speed)
+    if (delivery === 'ground' || delivery === 'roll') speed = delivery === 'roll' ? 7 : 9
+    const lift = delivery === 'roll' || delivery === 'ground' ? 0.18 :
+      delivery === 'underarm' ? 2.1 : delivery === 'punt' ? 5.5 : thrown ? (shoot ? 5 : 4) : shoot ? 1.8 : lofted ? 3.2 + 4.8 * game.passPower : 0.2
     if (shoot && human && (r.kind === 'corner' || r.kind === 'kickoff')) shootBall(body)
-    else strikeBall(body,shoot?'kick':'pass',{ x:Math.sin(angle)*speed,y:lift,z:Math.cos(angle)*speed },r.team)
+    else strikeBall(body,shoot && !thrown ? 'kick' : 'pass',{ x:Math.sin(angle)*speed,y:lift,z:Math.cos(angle)*speed },r.team)
     body.setAngvel({x:0,y:0,z:0},true)
     if (this.taker) {
       this.taker.cooldown = this.alone ? 0.3 : 0.65

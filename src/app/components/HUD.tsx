@@ -27,7 +27,9 @@ export function HUD({ mapConfig }: { mapConfig: MapConfig }) {
   const opponent = cup && CUP[cup.round].name
   const blueTeam = opponent ? opponent.toUpperCase() : 'ĐỘI XANH'
   const champion = cup?.round === CUP.length - 1 && goals > away
-  const message = fullTime ? !challenge : !!(result || restart)
+  const distributing = size >= 2 && (restart?.kind === 'keeper' || restart?.kind === 'clearance')
+  const teamGoal = size > 0 && (result === 'goal' || result === 'away')
+  const message = fullTime ? !challenge : !teamGoal && !!(result || restart)
   return (<>
     <div inert={paused} className="pointer-events-none absolute inset-0 flex flex-col justify-between p-5 text-cream">
       <header className="flex items-start justify-between gap-2">
@@ -108,11 +110,11 @@ export function HUD({ mapConfig }: { mapConfig: MapConfig }) {
         </div>
         {restart && <span className="text-warm-yellow">
           {restart.kind !== 'kickoff' && ` · ${seconds}s`}
-          {restart.team < 0 ? ' · ↑↓←→ Chọn vị trí' : power > 0 ? ' · Thả phím để đá' :
+          {restart.team < 0 ? ' · ↑↓←→ Chọn vị trí' : distributing ? ' · S chuyền / D ném xa' : power > 0 ? ' · Thả phím để đá' :
             ` · Giữ S chuyền / D ${canScoreDirect(restart, 1) ? 'sút' : 'đá mạnh'}`}
         </span>}
         {power > 0 && <div aria-hidden="true" className="mt-1 text-xs tabular-nums">
-          {chargingPass ? 'Lực chuyền' : 'Lực sút'} · {power}%
+          {distributing ? 'Lực ném' : chargingPass ? 'Lực chuyền' : 'Lực sút'} · {power}%
           <div className="mt-1.5 h-2 w-48 overflow-hidden rounded-full bg-white/20">
             <div className={`h-full ${power > 85 ? 'bg-coral' : 'bg-warm-yellow'}`} style={{ width: power + '%' }} />
           </div>

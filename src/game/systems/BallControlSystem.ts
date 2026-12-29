@@ -67,6 +67,8 @@ export function strikeBall(body: RapierRigidBody, kind: 'kick' | 'pass' | 'tackl
   body.setLinvel(velocity, true)
   gameRuntime.strikeOrigin.copy(body.translation())
   gameRuntime.strikeKind = kind
+  gameRuntime.strikeTeam = team
+  gameRuntime.powerShot = kind === 'kick' && (team > 0 ? gameRuntime.shotPower >= 0.65 : Math.hypot(velocity.x,velocity.z) >= 17)
   gameRuntime.strikeId++
   gameRuntime.controllingBall = false
   recordStrike(kind, team)

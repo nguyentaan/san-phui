@@ -1,5 +1,26 @@
 # SÂN PHỦI · Version history
 
+## v0.34.0 · Goalkeeper dives that reach the corner
+
+- Goalkeepers now use an explicit save state machine with preparation, committed low/high dives, landing, ground recovery, holding and distribution. A committed save locks locomotion and always finishes landing and recovery before the next action.
+- Dives are posed through the pelvis, spine, arms, legs and head while the root stays upright; the torso capsule follows the animated spine and the glove, forearm, leg, boot and chest proxies follow the same skeleton.
+- Shot reading now predicts interception with gravity, bounces, scripted curve, angular spin and Coulomb ground friction in keeper-local coordinates. Standing, low, jump, spread, parry and low/high dive saves are chosen from timed reach, height and ball speed rules.
+- Tunable save settings live in `KeeperConfig.ts` and derive from character scale, character height, goal dimensions and ball physics. The `?keeperDebug` overlay shows states, clips, progress, decisions, rejected actions, trajectory, interception and collider volumes, and logs state transitions only when they change.
+- Extended the seeded keeper arena to 14 scenarios covering low/high corners both sides, central chest and ground shots, close-range 1v1, parry, unreachable and wide shots, rebounds, repositioning, late contacts and outside-area blocks.
+
+## v0.33.0 · Reading the shot
+
+- Both keepers read shooting angles, cover and loose balls, with difficulty-dependent reactions and committed saves.
+- Added bone-driven contact zones, low and high saves, spread blocks, handling outcomes and recovery. Proximity alone no longer takes possession.
+- Added outlet selection, animated distribution, a development overlay and a seeded goalkeeper test arena.
+
+## v0.32.0 · Goalkeeper movement and power shots
+
+- Both keepers close down attackers, crouch for low balls, jump for high shots and gather manageable glove contacts. Hard rebounds stay live.
+- Keepers carry the ball forward before releasing it. Aim with the arrows and use S for a pass or D for a longer throw.
+- Shots charged to at least 65% trigger a shock ring and team-coloured speed lines. Reduced motion suppresses the extra burst.
+- The goal net absorbs the ball and stretches around the impact. A team-coloured banner shows the scorer's team and updated score on desktop and touch screens.
+
 ## v0.31.0 · A painted neighbourhood
 
 Third step of the visual redesign ([art direction](docs/art-direction.md)). Rules, physics, AI and input are unchanged.
