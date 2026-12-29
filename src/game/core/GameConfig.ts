@@ -68,6 +68,16 @@ export const SIZE_CONFIG: Partial<Record<number, Partial<Record<Difficulty, Part
   5: { hard: { doublePress: false, carry: 7 } },
 }
 
+/** How the keepers deal with a ball that is not a shot. Distances are horizontal, from the keeper's body. */
+export const KEEPER_CONFIG = {
+  /** Metres within which the blue keeper smothers a low ball, at every level. */
+  smotherReach: 0.75,
+  /** A ball higher than this, in metres, is not smothered. */
+  smotherHeight: 0.9,
+  /** A loose ball faster than this, in m/s, is left to the gloves and body. */
+  smotherSpeed: 5,
+} as const
+
 /** The keeper starts at `normal` and gains `keeperStep` with each bonus shot. At `keeperMax`, shots at 76 to 82% power still score. */
 export const CHALLENGE_CONFIG = { keeperStep: 0.1, keeperMax: 1.8 } as const
 

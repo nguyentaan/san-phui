@@ -55,7 +55,7 @@ Problems this document fixes:
 
 **Pattern:** a plain TypeScript game core with a thin React shell. The core decides, and components only connect it to physics, models and the screen.
 
-Since v0.27.3 the ball rules are in [BallStep.ts](../src/game/systems/BallStep.ts): the goal check, restarts, the 4 s limit, the release, ball touch, the red keeper’s hold and the missed-shot timer. `Football.tsx` only connects it to Rapier and draws the ball. `ChibiPlayer.tsx` still owns the pause and reset after a goal.
+Since v0.27.3 the ball rules are in [BallStep.ts](../src/game/systems/BallStep.ts): the goal check, restarts, the 4 s limit, the release, ball touch, the keepers’ holds and the missed-shot timer. `Football.tsx` only connects it to Rapier and draws the ball. `ChibiPlayer.tsx` still owns the pause and reset after a goal.
 
 ```mermaid
 flowchart TD
@@ -216,7 +216,7 @@ Each step ships alone and leaves the game playable. Step 1 is implemented in v0.
 
 Since v0.27.3 [match-sim.mjs](../match-sim.mjs) plays whole matches through `BallStep`, so the ball rules are tested. It copies the frame order (physics, contacts, player step, ball step) and the parts of `ChibiPlayer.tsx` that change the match. Change that copy when the component changes, and check `ChibiPlayer.tsx` itself by hand.
 
-Before tuning a level, run `node check-balance.mjs` (options `--size`, `--level`, `--matches`, `--seed`): it prints how often the scripted player wins.
+Before tuning a level, run `node check-balance.mjs` (options `--size`, `--level`, `--matches`, `--seed`): it prints how often the scripted player wins. Run it again with `--run-in`, a player who never shoots and only dribbles into the goal: it should seldom win.
 
 ## Deferred
 
