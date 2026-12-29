@@ -85,6 +85,7 @@ function tackleBall(body: RapierRigidBody, dx: number, dz: number, radius: numbe
   strikeBall(body, 'tackle', { x: Math.sin(facing) * TACKLE_CONFIG.ballSpeed, y: 0, z: Math.cos(facing) * TACKLE_CONFIG.ballSpeed })
   gameRuntime.ballActionConsumed = true
   squad?.dispossess(body.translation())
+  emit({ kind: 'tackle' })
   return true
 }
 

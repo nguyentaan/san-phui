@@ -50,14 +50,14 @@ function Stick() {
         inputManager.setStick(null)
         show(0, 0)
       }}>
-      <span className="grid size-32 place-items-center rounded-full border-2 border-cream/50 bg-night/50">
-        <span ref={knob} className="size-14 rounded-full bg-cream/90" />
+      <span className="grid size-32 place-items-center rounded-full border-3 border-chalk bg-ink/35 shadow-[0_0_0_2px_var(--color-ink)]">
+        <span ref={knob} className="key size-14" />
       </span>
     </div>
   )
 }
 
-const BUTTON = `pointer-events-auto grid size-18 place-items-center rounded-full text-center text-sm/4 font-bold active:bg-cream active:text-charcoal ${FOCUS}`
+const BUTTON = `key pointer-events-auto grid size-18 place-items-center text-center text-sm/4 active:translate-y-0.5 active:bg-chalk active:text-ink ${FOCUS}`
 
 /** Unmounts whenever play cannot use it, so nothing stays pressed under a menu or a card. */
 function Pad({ canSwitch, keeperControl }: { canSwitch: boolean; keeperControl: boolean }) {
@@ -66,11 +66,11 @@ function Pad({ canSwitch, keeperControl }: { canSwitch: boolean; keeperControl: 
   return (
     <div className="absolute inset-x-4 bottom-6 flex items-end justify-between wide:bottom-4">
       <Stick />
-      <div className="grid grid-cols-2 gap-2">
-        <button type="button" {...holdButton('KeyQ')} className={`${BUTTON} bg-night/90 ${canSwitch ? '' : 'invisible'}`}>Đổi người</button>
-        <button type="button" {...holdButton('KeyA')} className={`${BUTTON} bg-night/90`}>Xoạc / Bổng</button>
-        <button type="button" {...holdButton('KeyS')} className={`${BUTTON} bg-night/90`}>Chuyền</button>
-        <button type="button" {...holdButton('KeyD')} className={`${BUTTON} bg-warm-yellow text-charcoal ${keeperControl ? 'text-base' : 'text-lg'}`}>{keeperControl ? 'NÉM XA' : 'SÚT'}</button>
+      <div className="grid grid-cols-2 gap-3">
+        <button type="button" {...holdButton('KeyQ')} className={`${BUTTON} ${canSwitch ? '' : 'invisible'}`}>Đổi người</button>
+        <button type="button" {...holdButton('KeyA')} className={BUTTON}>Xoạc / Bổng</button>
+        <button type="button" {...holdButton('KeyS')} className={BUTTON}>Chuyền</button>
+        <button type="button" {...holdButton('KeyD')} className={`${BUTTON} bg-shout! text-ink! ${keeperControl ? 'text-base' : 'text-xl'}`}>{keeperControl ? 'NÉM XA' : 'SÚT'}</button>
       </div>
     </div>
   )
@@ -89,35 +89,40 @@ export function TouchMatch() {
   if (fullTime && !played) setPlayed(true)
   return (
     <>
-      <div className={`absolute top-4 left-4 flex h-12 items-center gap-2 rounded-xl bg-night/90 px-3 text-sm font-bold tabular-nums ${cinematic ? 'hidden' : ''}`}>
-        <span className="text-[#ff8176]">ĐỎ</span><span className="text-lg">{goals}</span>
-        <span role="timer" aria-label="Thời gian còn lại" className="text-warm-yellow">{Math.floor(clock / 60)}:{String(clock % 60).padStart(2, '0')}</span>
-        <span className="text-lg">{away}</span><span className="text-sky-300">XANH</span>
-        <span className="rounded-md bg-white/10 px-2 py-1 text-[11px] font-semibold text-warm-yellow">{controlledTag}</span>
+      <div className={`absolute top-4 left-4 flex h-12 items-center gap-2 font-comic text-sm font-black tabular-nums ${cinematic ? 'hidden' : ''}`}>
+        <div className="board flex h-11 items-center gap-1.5 px-1.5">
+          <span className="border-b-4 border-[#ff5a4e]">ĐỎ</span>
+          <span className="min-w-4 text-center text-2xl">{goals}</span>
+          <span aria-hidden="true">–</span>
+          <span className="min-w-4 text-center text-2xl">{away}</span>
+          <span className="border-b-4 border-[#54affe]">XANH</span>
+        </div>
+        <span role="timer" aria-label="Thời gian còn lại" className={`panel -rotate-2 px-2 py-2 ${clock <= 10 ? 'text-team-red' : ''}`}>{Math.floor(clock / 60)}:{String(clock % 60).padStart(2, '0')}</span>
+        <span className="panel px-2 py-1.5 text-xs font-bold">{controlledTag}</span>
       </div>
       {/* Always in the page, or a screen reader misses the first message. */}
       <div aria-live="polite" className={`absolute inset-x-4 top-19 mx-auto w-fit text-center text-sm font-bold ${cinematic ? 'hidden' : ''}`}>
-        {!fullTime && !paused && <>{phase.kind === 'result' ? null : power > 0 ? <div aria-hidden="true" className="w-44 rounded-xl bg-night/90 px-3 py-2 text-xs tabular-nums">
+        {!fullTime && !paused && <>{phase.kind === 'result' ? null : power > 0 ? <div aria-hidden="true" className="panel w-44 px-3 py-2 text-xs tabular-nums">
           {keeperControl ? 'Lực ném' : 'Lực'} {power}%
-          <div className="mt-1 h-2.5 rounded-full bg-night outline outline-cream/60">
-            <div className={`h-full rounded-full ${power > 85 ? 'bg-coral' : 'bg-warm-yellow'}`} style={{ width: power + '%' }} />
+          <div className="mt-1 h-3 overflow-hidden rounded-full border-2 border-ink bg-white">
+            <div className={`h-full ${power > 85 ? 'bg-team-red' : 'bg-shout'}`} style={{ width: power + '%' }} />
           </div>
-        </div> : restart && <span className="block rounded-xl bg-night/90 px-4 py-2">
-          {restart.reason && <span className="block">{REASONS[restart.reason]}</span>}
-          {restart.team === 1 ? (keeperControl ? `ĐỎ ${playerTag(1, 1)}` : 'ĐỎ') : 'XANH'} · {RESTARTS[restart.kind]}{restart.kind !== 'kickoff' && ` · ${seconds}s`}
-          <span className="block text-xs text-warm-yellow">{restart.team === 1
+        </div> : restart && <span className="panel block px-5 py-2">
+          {restart.reason && <span className="block text-team-red">{REASONS[restart.reason]}</span>}
+          <span className="font-comic text-base font-black">{restart.team === 1 ? (keeperControl ? `ĐỎ ${playerTag(1, 1)}` : 'ĐỎ') : 'XANH'} · {RESTARTS[restart.kind]}{restart.kind !== 'kickoff' && ` · ${seconds}s`}</span>
+          <span className="block text-xs">{restart.team === 1
             ? keeperControl ? 'Cần di chuyển thủ môn · S chuyền · D ném xa' : 'Đẩy cần chọn hướng, giữ nút rồi thả'
             : 'Đẩy cần để chọn vị trí'}</span>
           {/* Only the kickoff that opens a match. */}
           {restart.kind === 'kickoff' && !played && !goals && !away && clock === 180 && <span className="block text-xs font-medium landscape:hidden">Xoay ngang máy để dễ đá hơn</span>}
         </span>}</>}
       </div>
-      {fullTime ? <div aria-live="polite" className="absolute top-1/2 left-1/2 w-[300px] -translate-1/2 rounded-2xl bg-charcoal p-5 text-center text-sm font-semibold">
-        <p className="font-extrabold text-warm-yellow">{goals > away ? 'ĐỘI ĐỎ THẮNG!' : goals < away ? 'ĐỘI XANH THẮNG!' : 'HÒA!'}</p>
-        <p className="text-4xl font-extrabold tabular-nums">{goals} – {away}</p>
-        {summary && <p className="mt-2">Cú sút {summary.shots.red}–{summary.shots.blue} · Giữ bóng {summary.possession}%</p>}
+      {fullTime ? <div aria-live="polite" className="panel sheet absolute! top-1/2 left-1/2 w-[300px] -translate-1/2 py-4 pr-5 pl-7 text-center text-sm font-semibold">
+        <p className="pop"><span className={`strip text-2xl ${goals > away ? '' : goals < away ? '[--strip:var(--color-team-blue)]' : '[--strip:var(--color-ink)]'}`}><span className="shout">{goals > away ? 'ĐỘI ĐỎ THẮNG!' : goals < away ? 'ĐỘI XANH THẮNG!' : 'HÒA!'}</span></span></p>
+        <p className="my-1 font-comic text-5xl/14 font-black tabular-nums"><span className="circled"><span className="text-team-red">{goals}</span> – <span className="text-team-blue">{away}</span></span></p>
+        {summary && <p>Cú sút {summary.shots.red}–{summary.shots.blue} · Giữ bóng {summary.possession}%</p>}
         <button type="button" autoFocus onClick={() => inputManager.press('KeyR')}
-          className={`pointer-events-auto mt-4 h-14 w-full rounded-xl bg-warm-yellow text-base font-bold text-charcoal ${FOCUS}`}>Đấu lại</button>
+          className={`btn btn-main pointer-events-auto mt-3 h-14 w-full text-xl ${FOCUS}`}>Đấu lại</button>
       </div> : !paused && !cinematic && <Pad canSwitch={phase.kind === 'playing'} keeperControl={keeperControl} />}
     </>
   )

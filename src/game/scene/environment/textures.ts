@@ -119,34 +119,19 @@ export function createPavingTexture(): THREE.CanvasTexture {
   return texture
 }
 
-/** Painted afternoon sky for the inside of a dome: blue above, peach at the horizon, big soft clouds. */
+/** Painted afternoon sky for the inside of a dome: blue above, peach at the horizon. The clouds are in Framing.tsx. */
 export function createSkyTexture(): THREE.CanvasTexture {
   return canvasTexture(2048, 1024, (ctx, w, h) => {
     // The horizon is halfway down the canvas; the camera sees only the sky just above it.
     const g = ctx.createLinearGradient(0, 0, 0, h)
     g.addColorStop(0, '#3F8FE0')
     g.addColorStop(0.36, '#6FBDF2')
-    g.addColorStop(0.45, '#BFE3F2')
+    g.addColorStop(0.48, '#63B2F0')
+    g.addColorStop(0.493, '#BFE3F2')
     g.addColorStop(0.5, '#F9DDB2')
     g.addColorStop(1, '#F6DDB8')
     ctx.fillStyle = g
     ctx.fillRect(0, 0, w, h)
-    const puffs = (cx: number, cy: number, r: number, color: string) => {
-      ctx.fillStyle = color
-      ctx.beginPath()
-      for (const [x, y, s] of [[-1.5, 0.25, 0.6], [-0.75, -0.15, 0.9], [0.15, -0.45, 1.1], [1, -0.05, 0.85], [1.7, 0.3, 0.55], [0, 0.3, 1]]) {
-        ctx.moveTo(cx + x * r + s * r, cy + y * r)
-        ctx.arc(cx + x * r, cy + y * r, s * r, 0, Math.PI * 2)
-      }
-      ctx.fill()
-    }
-    for (let i = 0; i < 16; i++) {
-      const x = (i + 0.3 * Math.sin(i * 7)) * w / 16
-      const y = h * (0.44 - 0.07 * Math.abs(Math.sin(i * 2.3)))
-      const r = 24 + 26 * Math.abs(Math.sin(i * 4.1))
-      puffs(x, y + r * 0.2, r, '#C9C3EE')
-      puffs(x - r * 0.1, y, r * 0.93, '#FFF4E4')
-    }
   })
 }
 

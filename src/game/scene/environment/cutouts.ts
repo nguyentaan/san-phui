@@ -20,6 +20,8 @@ export const CELLS = {
   awnTeal: [512, 896, 256, 128],
   awnBlue: [768, 896, 256, 128],
   awnOrange: [768, 736, 256, 128],
+  tuft: [640, 736, 128, 80],
+  flowers: [640, 816, 128, 80],
 } satisfies Record<string, Rect>
 
 export type CutName = keyof typeof CELLS
@@ -159,6 +161,26 @@ function awning(ctx: Ctx, next: () => number, [x, y, w, h]: Rect, color: string)
   stroke(ctx, next, [x, y + 3, x + w, y + 3], 6, INK, 1)
 }
 
+/** A tuft of grass blades from one root, some of them carrying small wild flowers. */
+function tuft(ctx: Ctx, next: () => number, [x, y, w, h]: Rect, flowers: boolean) {
+  for (let i = 0; i < 22; i++) {
+    const lean = (next() - 0.5) * w * 0.8, tall = h * (0.4 + next() * 0.45), root = x + w / 2 + lean * 0.3
+    ctx.fillStyle = ['#2F7A34', '#4E9C3C', '#86BC42'][i % 3]
+    ctx.beginPath()
+    ctx.moveTo(root - 6, y + h - 2)
+    ctx.quadraticCurveTo(root + lean * 0.3 - 3, y + h - tall * 0.8, x + w / 2 + lean, y + h - tall)
+    ctx.quadraticCurveTo(root + lean * 0.3 + 6, y + h - tall * 0.6, root + 6, y + h - 2)
+    ctx.fill()
+  }
+  if (!flowers) return
+  for (let i = 0; i < 6; i++) {
+    const px = x + 16 + i * (w - 32) / 5, py = y + 14 + next() * h * 0.4, color = ['#FFF3D6', '#F4A6C0', '#FFD55C', '#C9B4F0'][Math.floor(next() * 4)]
+    stroke(ctx, next, [px, y + h - 4, px, py], 3, '#3C7A34', 1)
+    for (let p = 0; p < 5; p++) leaf(ctx, px + Math.cos(p * 1.26) * 6, py + Math.sin(p * 1.26) * 6, 6, p * 1.26, color)
+    leaf(ctx, px, py, 3.5, 0, '#E08A2C')
+  }
+}
+
 /** Paints the cut-out atlas once; later calls keep the first one. */
 export function paintCutouts() {
   CUT.map ??= atlas(SIZE, (ctx, next) => {
@@ -201,5 +223,7 @@ export function paintCutouts() {
     awning(ctx, next, CELLS.awnTeal, '#5C9C9A')
     awning(ctx, next, CELLS.awnBlue, '#6D97C4')
     awning(ctx, next, CELLS.awnOrange, '#E5A45C')
+    tuft(ctx, next, CELLS.tuft, false)
+    tuft(ctx, next, CELLS.flowers, true)
   })
 }

@@ -2,11 +2,11 @@ import { useRef, useState } from 'react'
 import { useFrame } from '@react-three/fiber'
 import * as THREE from 'three'
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
-import { face, FACE_HEIGHT, mapTo, RECT } from '../../entities/player/PlayerArt'
-import { headShape, smoothNormals } from '../../entities/player/PlayerRig'
+import { face, mapTo, RECT } from '../../entities/player/PlayerArt'
+import { facePatch, HEAD_CENTER, headGeometry, headShape, smoothNormals } from '../../entities/player/PlayerRig'
 import { match } from '../../systems/Match'
-import { ink } from '../outline'
-import { toon } from '../toon'
+import { fineInk } from '../outline'
+import { celMap, toon } from '../toon'
 
 const SKINS = ['#F6C08F', '#E29E6C', '#FFD0A2']
 const FEELINGS = ['neutral', 'joy'] as const
@@ -62,8 +62,13 @@ function paintFaces() {
   const c = canvas.getContext('2d')!
   SKINS.forEach((skin, s) => FEELINGS.forEach((feeling, f) => {
     const [x, y] = RECT.face(s * 2 + f)
-    c.setTransform(1, 0, 0, 256 / FACE_HEIGHT, x, y)
-    face(c, feeling, skin, '#3E2416')
+    c.setTransform(1, 0, 0, 1, x, y)
+    c.save()
+    c.beginPath()
+    c.rect(0, 0, 256, 256)
+    c.clip()
+    face(c, feeling, skin, '#3E2416', true)
+    c.restore()
   }))
   c.setTransform(1, 0, 0, 1, 0, 0)
   c.fillStyle = '#FFFFFF'
@@ -76,6 +81,9 @@ function paintFaces() {
 
 const ball = (w = 6, h = 4) => new THREE.SphereGeometry(1, w, h)
 const tube = (top: number, bottom: number, height: number, sides = 6) => new THREE.CylinderGeometry(top, bottom, height, sides, 1, true)
+
+/** The neighbours stand about four heads tall: the players' head, a little larger. */
+const HEAD_SIZE = 1.08
 
 /** All the neighbours in one skinned mesh and its ink line: a few bones each, two draws in all. */
 function build() {
@@ -125,7 +133,7 @@ function build() {
     add(ground, new THREE.CircleGeometry(0.33, 8), '#94826F', [0, 0.012, p.sit ? 0.1 : 0], [1, 0.75, 1], [-Math.PI / 2, 0, 0], { line: false })
     const body = place(bone(root, p.x, 0, p.z))
     // Sitting lowers everything above the hips.
-    const drop = p.sit ? 0.31 : 0, hip = 0.62 - drop
+    const drop = p.sit ? 0.31 : 0, hip = 0.7 - drop
     if (p.sit) {
       const stool = n % 2 ? '#7FA8C9' : '#D98E7E'
       add(ground, new THREE.BoxGeometry(), stool, [0, 0.21, -0.06], [0.42, 0.07, 0.4])
@@ -135,52 +143,55 @@ function build() {
       if (p.sit) {
         add(body, tube(0.095, 0.105, 0.3), p.pants, [s * 0.12, hip, 0.14], [1, 1, 1], [Math.PI / 2, 0, 0])
         add(body, tube(0.085, 0.07, 0.3), p.pants, [s * 0.12, hip - 0.12, 0.29], [1, 0.75, 1])
-      } else add(body, tube(0.105, 0.075, 0.52), p.pants, [s * 0.115, 0.36, 0])
+      } else add(body, tube(0.095, 0.064, 0.6), p.pants, [s * 0.11, 0.4, 0])
       add(body, ball(), '#4A3B40', [s * 0.12, 0.075, p.sit ? 0.32 : 0.04], [0.1, 0.075, 0.14])
     }
-    add(body, ball(8, 4), p.pants, [0, hip + 0.02, 0], [0.21, 0.12, 0.15])
-    const torso = [[0.19, 0], [0.19, 0.12], [0.235, 0.32], [0.2, 0.39], [0.07, 0.43]].map(([r, y]) => new THREE.Vector2(r, y))
+    add(body, ball(8, 4), p.pants, [0, hip + 0.02, 0], [0.18, 0.11, 0.13])
+    const torso = [[0.165, 0], [0.155, 0.12], [0.215, 0.32], [0.19, 0.39], [0.06, 0.43]].map(([r, y]) => new THREE.Vector2(r, y))
     add(body, new THREE.LatheGeometry(torso, 9), p.shirt, [0, hip + 0.04, 0], [1, 1, 0.7])
     if (p.extra === 'apron') add(body, new THREE.BoxGeometry(), '#8FB7AE', [0, hip + 0.04, 0.15], [0.3, 0.46, 0.04])
     if (p.extra === 'backpack') add(body, ball(8, 6), '#7C9A8E', [0, hip + 0.26, -0.19], [0.19, 0.21, 0.13])
     if (p.extra === 'vest') add(body, new THREE.LatheGeometry(torso.slice(0, 4), 9, 0.5, Math.PI * 2 - 1), '#C9A86A', [0, hip + 0.045, 0], [1.05, 1, 0.75], [0, 0, 0], { line: false })
 
-    const head = bone(body, 0, 1.32 - drop)
     const skin = SKINS[p.skin], hairColor = p.hairColor ?? (n % 3 ? '#2B2127' : '#4A2E22')
-    add(head, headShapeOf(ball(12, 8), 1), skin)
+    add(body, tube(0.052, 0.058, 0.1), skin, [0, hip + 0.5, 0], [1, 1, 1], [0, 0, 0], { line: false })
+    const head = bone(body, 0, 1.21 - drop)
+    /** A place measured from the middle of the head. */
+    const at = (x: number, y: number, z: number) => [x, HEAD_CENTER.y + y, HEAD_CENTER.z + z]
+    add(head, headGeometry(12, 9, HEAD_SIZE), skin)
     const faces = FEELINGS.map((_, f) => {
       const b = bone(head, 0, 0)
-      add(b, headShapeOf(new THREE.SphereGeometry(1, 7, 5, Math.PI / 2 - 1.02, 2.04, 1.0, 1.38), 1.014), '#FFFFFF', [0, 0, 0], [1, 1, 1], [0, 0, 0], { rect: RECT.face(p.skin * 2 + f), line: false })
+      add(b, facePatch(7, 7, HEAD_SIZE * 1.028), '#FFFFFF', [0, 0, 0], [1, 1, 1], [0, 0, 0], { rect: RECT.face(p.skin * 2 + f), line: false })
       return b
     })
-    if (p.hair === 'thin') for (const s of [-1, 1]) add(head, ball(), hairColor, [s * 0.25, 0.14, -0.08], [0.09, 0.1, 0.15])
+    if (p.hair === 'thin') for (const s of [-1, 1]) add(head, ball(), hairColor, at(s * 0.148, 0.075, -0.05), [0.045, 0.055, 0.085])
     else if (p.hair) {
-      // A cap of hair down to a hairline: high on the brow, low at the nape.
+      // A cap of hair down to a hairline: high on the brow, low at the nape, cut in points.
       const long = p.hair === 'bob'
-      const cap = new THREE.SphereGeometry(1, 12, 4, 0, Math.PI * 2, 0, Math.PI / 2), position = cap.getAttribute('position'), v = new THREE.Vector3()
+      const cap = new THREE.SphereGeometry(1, 14, 5, 0, Math.PI * 2, 0, Math.PI / 2), position = cap.getAttribute('position'), v = new THREE.Vector3()
       for (let i = 0; i < position.count; i++) {
         v.fromBufferAttribute(position, i)
-        const angle = Math.atan2(v.z, v.x), ahead = Math.sin(angle), row = Math.floor(i / 13) / 4
-        const line = ahead > 0 ? 0 + 0.58 * Math.min(1, ahead * 1.6) : (long ? -0.75 : -0.55) * Math.min(1, -ahead * 1.5) + (long ? -0.45 * (1 + ahead) : 0)
+        const angle = Math.atan2(v.z, v.x), ahead = Math.sin(angle), row = Math.floor(i / 15) / 5
+        const line = (ahead > 0 ? 0.05 + 0.55 * Math.min(1, ahead * 1.6) : 0.05 - (long ? 0.95 : 0.7) * Math.min(1, -ahead * 1.5)) + (row > 0.9 ? (i % 2 ? 0.08 : -0.06) : 0)
         const theta = row * Math.acos(line)
         v.set(Math.cos(angle) * Math.sin(theta), Math.cos(theta), Math.sin(angle) * Math.sin(theta))
-        headShape(v, long && row > 0.7 ? 1.16 : 1.08)
+        headShape(v, (long && row > 0.7 ? 1.18 : 1.09) * HEAD_SIZE)
         position.setXYZ(i, v.x, v.y, v.z)
       }
       cap.computeVertexNormals()
       add(head, cap, hairColor)
-      if (p.hair === 'bun') add(head, ball(8, 5), hairColor, [0, 0.19, -0.29], [0.12, 0.11, 0.11])
-      if (p.hair === 'pony') add(head, ball(8, 5), hairColor, [0, 0, -0.34], [0.1, 0.2, 0.11], [0.5, 0, 0])
+      if (p.hair === 'bun') add(head, ball(8, 5), hairColor, at(0, 0.1, -0.2), [0.068, 0.062, 0.062])
+      if (p.hair === 'pony') add(head, ball(8, 5), hairColor, at(0, -0.01, -0.21), [0.052, 0.12, 0.058], [0.5, 0, 0])
     }
-    if (p.hat === 'nonla') add(head, new THREE.ConeGeometry(0.47, 0.25, 12, 1, true), '#EFD9A0', [0, 0.41, -0.03], [1, 1, 1], [-0.16, 0, 0])
-    if (p.hat === 'helmet') add(head, new THREE.SphereGeometry(1, 12, 5, 0, Math.PI * 2, 0, 1.35), '#E8E2D2', [0, 0.1, -0.02], [0.36, 0.33, 0.34], [-0.25, 0, 0])
+    if (p.hat === 'nonla') add(head, new THREE.ConeGeometry(0.3, 0.16, 12, 1, true), '#EFD9A0', at(0, 0.215, -0.02), [1, 1, 1], [-0.16, 0, 0])
+    if (p.hat === 'helmet') add(head, new THREE.SphereGeometry(1, 12, 5, 0, Math.PI * 2, 0, 1.35), '#E8E2D2', at(0, 0.02, -0.01), [0.195, 0.215, 0.2], [-0.25, 0, 0])
     if (p.hat === 'cap') {
-      add(head, new THREE.SphereGeometry(1, 10, 4, 0, Math.PI * 2, 0, 1.2), '#7FA08A', [0, 0.11, 0], [0.33, 0.29, 0.31])
-      add(head, ball(8, 4), '#7FA08A', [0, 0.24, 0.3], [0.17, 0.025, 0.13])
+      add(head, new THREE.SphereGeometry(1, 10, 4, 0, Math.PI * 2, 0, 1.2), '#7FA08A', at(0, 0.035, -0.005), [0.185, 0.2, 0.2])
+      add(head, ball(8, 4), '#7FA08A', at(0, 0.11, 0.18), [0.095, 0.015, 0.08])
     }
 
     const arms = [-1, 1].map(s => {
-      const arm = bone(body, s * 0.23, 1.01 - drop)
+      const arm = bone(body, s * 0.21, 1.09 - drop)
       // Held out a little from the body; someone with a glass holds it up in front.
       const holds = p.extra === 'glass' && s > 0
       add(arm, ball(), p.shirt, [0, 0, 0], [0.085, 0.085, 0.085], [0, 0, 0], { line: false })
@@ -212,7 +223,7 @@ function build() {
 
   root.updateMatrixWorld(true)
   const skeleton = new THREE.Skeleton(bones)
-  for (const mesh of [new THREE.SkinnedMesh(geometry, toon({ map: paintFaces(), vertexColors: true })), new THREE.SkinnedMesh(outline, ink)]) {
+  for (const mesh of [new THREE.SkinnedMesh(geometry, toon({ map: paintFaces(), vertexColors: true, gradientMap: celMap })), new THREE.SkinnedMesh(outline, fineInk)]) {
     mesh.frustumCulled = false
     root.add(mesh)
     mesh.bind(skeleton)
@@ -220,16 +231,6 @@ function build() {
   // Hidden only after binding: the rest pose needs both faces at full size.
   for (const person of people) person.faces[1].scale.setScalar(0)
   return { root, people }
-}
-
-function headShapeOf(geometry: THREE.BufferGeometry, size: number) {
-  const position = geometry.getAttribute('position'), v = new THREE.Vector3()
-  for (let i = 0; i < position.count; i++) {
-    headShape(v.fromBufferAttribute(position, i), size)
-    position.setXYZ(i, v.x, v.y, v.z)
-  }
-  geometry.computeVertexNormals()
-  return geometry
 }
 
 /** The neighbours idle softly, and throw up their arms and hop after either side scores. */

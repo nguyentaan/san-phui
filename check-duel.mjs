@@ -171,6 +171,14 @@ for(const fps of [20,30,60,120]){
   g.ballPosition.z=9
   advance(2)
   assert.ok(Math.abs(motion.target.z-camera.nearFollowLimit)<0.01,'The camera stops short of the near touchline')
+  g.ballPosition.z=-9
+  advance(2)
+  assert.ok(Math.abs(motion.target.z-camera.farFollowLimit)<0.01,'The camera stops short of the far touchline')
+  for (const x of [13.6,-13.6]) {
+    g.ballPosition.x=x
+    advance(2)
+    assert.ok(Math.abs(motion.target.x-Math.sign(x)*camera.sideFollowLimit)<0.01,'The camera stops short of the goal line')
+  }
   g.ballPosition.z=0
   console.log('Camera passed at',fps,'FPS')
 }
@@ -508,7 +516,11 @@ for(const fps of [30,60,120]) for(const size of [1,5]){
   // Head-on, from the side, and chasing an opponent who is running away.
   for(const from of [{start:[-0.7,0]},{start:[-1,0]},{start:[-1.4,0]},{start:[-2.4,0]},{start:[-3.2,0]},{start:[-1,-2.2],facing:0},
       {start:[1.4,0.5],facing:-Math.PI/2},{start:[2,0.5],facing:-Math.PI/2}]){
+    let announced=0
+    const off=(await import('./src/game/core/GameEvents.ts')).onGameEvent(event=>{ announced+=event.kind==='tackle' })
     const won=tackle({...ahead,...from})
+    off()
+    assert.equal(announced,1,'A won tackle is announced once')
     assert.ok(won.wonAt!==null && won.wonAt<=slide.winUntil)
     assert.ok(won.upAt<slide.followThrough+0.05)
     assert.ok(won.kept,'Tackler lost the ball after winning it')
@@ -1172,7 +1184,7 @@ console.log('Defensive movement, charged releases and five-shot challenge passed
   assert.ok(Math.abs(motion.zoom-0.8)<0.005)
   for (const [w,h] of [[390,844],[375,667],[360,640],[375,553],[768,1024],[844,390],[667,375],[1440,900],[1920,1080]]) {
     const fit=fitZoom(w/h,camera.challengeHalfWidth)
-    assert.equal(fit<0.8,w/h<0.7,`Only narrow screens change their framing, not ${w}x${h}`)
+    assert.equal(fit<0.8,w/h<0.9,`Only upright screens change their framing, not ${w}x${h}`)
     const view=new PerspectiveCamera(camera.fov,w/h,camera.near,camera.far)
     view.zoom=Math.min(motion.zoom,fit)
     view.position.set(motion.target.x,camera.position.y+motion.target.y-camera.target.y,camera.position.z+motion.target.z)
@@ -1570,7 +1582,7 @@ console.log('Keeper pose checks passed')
       mixer.setTime(clip.duration*i/20)
       root.updateMatrixWorld(true)
       for (const side of ['Left','Right']) {
-        const sole=new Vector3(0,-0.35,0.045).applyMatrix4(root.getObjectByName(side+'Shin').matrixWorld)
+        const sole=new Vector3(0,-0.43,0.045).applyMatrix4(root.getObjectByName(side+'Shin').matrixWorld)
         assert.ok(sole.y>-0.02,`${name} sinks a foot to ${sole.y}`)
       }
     }

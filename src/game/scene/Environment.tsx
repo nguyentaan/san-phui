@@ -2,6 +2,8 @@
 import * as THREE from 'three'
 import type { MapConfig } from '../../shared/types/game'
 import { getFieldBounds } from '../core/FieldBounds'
+import { Backdrop, Boughs } from './environment/Framing'
+import { FarBoards, WildGrass } from './environment/Edges'
 import { createEnvAssets } from './environment/assets'
 import { Baked } from './environment/Baked'
 import { Supporters } from './environment/Supporters'
@@ -91,12 +93,18 @@ export function Environment({ config }: { config: MapConfig }) {
         shadow-camera-far={70}
       />
 
+      <Backdrop />
+      <Boughs />
+
       <Baked>
+      <FarBoards z={-fenceHalfW + 0.14} />
+      <WildGrass halfLength={halfLength} halfWidth={halfWidth} />
+
       {/* four floodlight towers around the pitch, unlit until evening */}
       <FloodlightRig position={[-14.2, 0, -11.6]} height={8.6} />
       <FloodlightRig position={[14.2, 0, -11.6]} height={8.6} />
-      <FloodlightRig position={[-16.6, 0, 11.6]} facing={-1} height={8.2} />
-      <FloodlightRig position={[16.6, 0, 11.6]} facing={-1} height={8.2} />
+      <FloodlightRig position={[-20, 0, 11.6]} facing={-1} height={8.2} />
+      <FloodlightRig position={[20, 0, 11.6]} facing={-1} height={8.2} />
 
       {/* ── GROUND / YARD ───────────────────────────────────────────── */}
       <mesh geometry={GEO.plane} material={MAT.street} rotation={[-Math.PI / 2, 0, 0]} position={[0, -0.08, 0]} scale={[220, 220, 1]} receiveShadow />

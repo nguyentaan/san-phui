@@ -1,4 +1,4 @@
-# Goalkeeping in Sân Phủi v0.37.0
+# Goalkeeping in Sân Phủi v0.38.0
 
 Both teams have a goalkeeper in 2v2 through 5v5. Shooting practice and the challenge use the blue keeper alone. In 1v1 the small goals are unguarded.
 

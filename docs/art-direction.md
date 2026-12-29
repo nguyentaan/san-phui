@@ -14,27 +14,35 @@ Sân Phủi should feel like a playable Vietnamese animated film: cel-shaded, ha
 
 Strong red and blue belong to the players. The crowd wears pastels.
 
+## Camera
+
+One low broadcast camera from the near side ([GameConfig.ts](../src/game/core/GameConfig.ts), `CAMERA_CONFIG`): 5.4 m up, 15.8 m back, aimed 1.5 m above the grass, fov 42. It only translates, so arrow keys stay screen-relative. It follows the ball 3.5 m towards the near touchline (a ball there stays above the radar and key help) only 1 m towards the far one (near players would stand against the lens), and in matches 10.5 m towards either goal line (the challenge is not limited). The sky it sees is the band from the horizon up, about the top sixth of a wide screen.
+
 ## Light
 
 Late afternoon. One warm sun from the camera side and left, the only light that casts shadows, and a violet hemisphere fill, so shade is coloured and never black. Values are in [saigonNight.ts](../src/game/maps/configurations/saigonNight.ts). No tone mapping.
 
 ## Shading
 
-Three tones (shade, half, sun) from one gradient map. Every lit surface uses `toon()` in [toon.ts](../src/game/scene/toon.ts). Glass and lamps glow only faintly.
+Scenery has three tones (shade, half, sun) from one gradient map; characters have two. Every lit surface uses `toon()` in [toon.ts](../src/game/scene/toon.ts). Glass and lamps glow only faintly.
 
 ## Texture
 
-Painted on a canvas at load: broad soft patches, short brush strokes, hard-edged leaf shade. No photos and no per-pixel noise. Leaf shade stays on the corners and sides and never covers lines, ball or bodies.
+Painted on a canvas at load: broad soft patches, short brush strokes, hard-edged leaf shade. No photos and no per-pixel noise.
+
+The turf is a much used neighbourhood pitch ([Turf.ts](../src/game/scene/environment/Turf.ts)): sandy wear in the goal mouths, at the centre spot and on the busy paths, tufts, and crisp sun patches. Shade is dense under the corner crowns and lighter, in a few large shapes, further in. Readability is the rule: white lines, ball, shadows and the player ring must read everywhere, on sand and in shade too, so sand stays a mid tone.
 
 ## Characters
 
-- Semi-chibi, about three heads tall: big round head, small body, chunky boots and hands. Original neighbourhood players, never a real footballer, a known character or a real club crest.
-- Team colour, back number and facing direction must read at the match camera, on a phone too. Boots are dark so the ball stands out.
-- Hair, skin and eyes come from team and number (`looks` in [PlayerRig.ts](../src/game/entities/player/PlayerRig.ts)). Hair is sculpted clumps with a light ring.
-- Faces are painted in code ([PlayerArt.ts](../src/game/entities/player/PlayerArt.ts)): one patch per expression, each on its own bone, and only one has a size at a time.
-- Most of the time a player is seen from the side: eyes sit well round the head, and running along the touchline the head turns up to 35 degrees towards the camera (`Look` bone, [Face.ts](../src/game/entities/player/Face.ts)). Body, feet and nose show the true direction.
-- Outline: dark warm ink, the same width on screen at any distance and thinner on phone-sized views ([outline.ts](../src/game/scene/outline.ts)). It casts no shadow.
-- Exaggerate: wind up, snap, follow through, squash and stretch. The keeper's arm and spine joints drive physics, so restyle the meshes and leave the joints.
+- Japanese sports anime: about five heads tall, small head, long slim limbs, a real neck, loose sleeves, wide shorts, slim boots with a pale sole. Coolness comes from pose, line and hair, not from accessories or extra trim. Original neighbourhood players, never a real footballer, a known character or a real club crest.
+- Flat colour with one crisp step of shadow (`celMap` in [toon.ts](../src/game/scene/toon.ts)) and a finer ink line (`fineInk` in [outline.ts](../src/game/scene/outline.ts)).
+- Team colour, big italic back number and facing direction must read at the match camera, on a phone too. Boots are dark so the ball stands out.
+- Skeleton sizes are in `BODY` ([PlayerRig.ts](../src/game/entities/player/PlayerRig.ts)). The head is a loft that tapers to a pointed chin (`headShape`), and its bone is scaled slightly down.
+- Faces are painted in code ([PlayerArt.ts](../src/game/entities/player/PlayerArt.ts)) and projected straight from the front: sharp upper lash, tall layered iris with two highlights, slanted brows, a small nose shadow, a restrained mouth that opens wide for effort, joy and pain. No blush on players. One patch per expression, each on its own bone, and only one has a size at a time.
+- Hair is one strong shape per player: a few large pointed locks (or round curls) and one jagged band of light, mostly black and dark brown with a few dyed accents. Hair, skin and eyes come from team and number (`looks`). Side locks stay behind the eyes, because most of the time a player is seen from the side.
+- Running along the touchline the head turns part-way to the camera (`Look` bone, [Face.ts](../src/game/entities/player/Face.ts)). Body, feet and nose show the true direction.
+- Poses have a clear line of action: staggered ready stance, forward-leaning sprint, deep wind-up and full follow-through, low slide.
+- The keeper's spine, arm and leg joints drive physics, so restyle the meshes and leave the joints (`BODY.keeper`).
 
 ## Names and labels
 
@@ -47,22 +55,45 @@ Painted on a canvas at load: broad soft patches, short brush strokes, hard-edged
 - Match goals use a 2.8 s two-beat anime sequence over the 3D pitch (practice/challenge stays 1.65 s and has no cinematic). The camera is a pure-TS read-only controller: a close-up of the goal net/ball impact at a corner with push-in, zoom and slight decaying shake for 0–0.8 s, then a hero angle on the scorer (human, AI or keeper, with goalmouth fallback), blending back to the broadcast camera in the last 0.45 s; an early reset eases back over 0.22 s rather than snapping. Both goals mirror symmetrically. The impact shot stays on the pitch side near the goal corner, tracks the real ball once it is inside the goal (or the predicted net impact while in flight), and uses the active pitch so 1v1 frames the small goal. The real 3D net ripple/pocket stretch stays visible; there is no CSS net sheet over it.
 - Impact overlay: plain CSS varnish + white radial manga speed lines whose centre is projected from the real ball/impact point (`--burst-x/y`), leaving a clear hole around the ball; a localized white ring around the ball, white/cyan/gold sparks, a short white flash, subtle screen shake and a dark vignette/dim around the edges so the ball and rippling net read as the focus. Hero overlay: a skewed team-coloured ribbon (red/orange for Đội đỏ, blue/cyan for Đội xanh/cup) carrying a thick dark-ink outlined cyan/teal “VÀO!!!” title, halftone dot wedge, and a cream scorer card with dark ink border, coloured shirt-number box, scorer name, “Ghi bàn” or “Phản lưới”, team/cup name and a red score pill. A small rotating football ties the card to the match ball.
 - During the match goal result the standard HUD/touch chrome (scoreboard, buttons, mode options, controlled card, radar, help text, touch pad) and in-world nameplates are hidden, so the hero frame shows only the title/ribbon, scorer card and pitch action (PauseMenu stays usable if paused).
+- This F4 cinematic supersedes v0.35's goal splash (`.goal-lines`/old goal card); their CSS is removed so it cannot clash with `.goal-moment`/`.goal-ribbon`/`.goal-card`. Upstream comic shot/save/tackle/slide effects (`ComicBursts`, `PowerShot`, `BallTrail`) stay active in play but hide while a match goal result plays so they never double-render over the cinematic.
 - Everything is DOM/CSS/SVG procedural: no images, fonts or dependencies, and **zero added WebGL draw calls/triangles**. The layout fits 1280×800 and phone landscape 844×390 without clipping the title/card; `role="status"`, `aria-live` and an `sr-only` Vietnamese description carry the team, scorer and score for screen readers.
 - Pause freezes the Match timeline, camera, JS-driven overlay clock and ambient CSS animations (`data-paused`, `--goal-play`, `animation-play-state`). Under `prefers-reduced-motion: reduce` (followed live via `matchMedia` change events) the cut/shake camera and impact burst are skipped (broadcast framing remains) and a calm static/fade title + scorer card is shown.
 
 ## Neighbourhood
 
 - Old Vietnamese tube houses: yellow plaster leads, with cream, peach, mint, blue and lavender. The back row is paler and simpler.
+- The roof line varies (mostly two floors) with one gap, so the sky and its painted clouds show. Clouds are one far card and the framing leaves are one card set placed on the screen, inside the top 15% ([Framing.tsx](../src/game/scene/environment/Framing.tsx)).
+- At the foot of the far fence, knee-high boards carry invented neighbourhood lines in muted mid tones with cream letters, darker than the ball. Tufts and wild flowers grow outside the touchlines ([Edges.tsx](../src/game/scene/environment/Edges.tsx)); those nearest the line stay low.
 - Three painted atlases, made in code when the scene mounts ([paint.ts](../src/game/scene/environment/paint.ts)): façades, lit ([facades.ts](../src/game/scene/environment/facades.ts), which also holds the list of houses); cut-outs for leaves, iron, washing and awnings ([cutouts.ts](../src/game/scene/environment/cutouts.ts)); and signs ([signs.ts](../src/game/scene/environment/signs.ts)).
 - Geometry only where the outline or a shadow needs it. Cut-outs are flat cards facing the camera, which never turns.
 - A shop board holds one short line: a second, smaller line loses its Vietnamese marks at 1280x800.
 - Signs are hand lettered, with full diacritics and invented shop names: no brands, no phone numbers. New sign text also goes into `TEXT` in `signs.ts`, so the web font loads its letters.
-- Neighbours share the players' proportions and faces, wear pastels and are one skinned mesh with an ink line ([Supporters.tsx](../src/game/scene/environment/Supporters.tsx)).
+- Neighbours are about four heads tall, share the players' faces in a gentler drawing, wear pastels and are one skinned mesh with an ink line ([Supporters.tsx](../src/game/scene/environment/Supporters.tsx)).
+
+## Panels, lettering and effects
+
+School-yard things drawn with the street's ink line ([index.css](../src/index.css)).
+
+| Class | Look | Used for |
+|---|---|---|
+| `.board` | green chalkboard, wooden frame | score, radar |
+| `.panel`, `.sheet` | torn squared paper; `.sheet` adds the red margin line | messages; menus and end cards |
+| `.btn` | brush stroke with an ink edge; `.btn-main` is red, `.btn-yellow` yellow | buttons |
+| `.chip.on` | yellow with ink edge | the selected choice |
+| `.key`, `.say` | round dark key; white outlined words | key help, touch pad |
+| `.strip` + `.shout` | torn strip in team colour, slanted triple-outlined lettering | big messages |
+
+- Font: Grandstander 800/900 for scores, buttons, titles and calls. Long hints, rules and tables stay in Be Vietnam Pro.
+- `.shout` is for 24 px and up. Smaller lettering is plain: the outlines close up the Vietnamese marks.
+- Text on paper uses ink, `team-red` or `team-blue`. Yellow is a fill, never small text on paper.
+- A side is always named, never shown by colour alone.
+- Effects are flat shapes with an ink edge ([comic.ts](../src/game/entities/comic.ts)): sharp straight ticks and dust puffs, no glow. They listen to game events and never change the match. `prefers-reduced-motion` drops the bursts, speed lines and slam; the F4 goal cinematic falls back to the calm title/card above.
+- Paper, chalk and wood are CSS. No image files.
 
 ## Budget
 
-- At a 5v5 kickoff, outlines and shadows included: at most 200 draw calls and 200,000 triangles. Today about 93 and 180,000.
-- A player is about 4,000 triangles and three draws: body, outline and shadow.
+- At a 5v5 kickoff, outlines and shadows included: at most 200 draw calls and 200,000 triangles. Today 93 and about 177,000 at most in 5v5 play (kickoff 82 and 169,000).
+- A player is at most 8,000 triangles in body and outline together (checked), and three draws: body, outline and shadow.
 - One shadowed light. No post-processing.
 - Static scenery goes inside `<Baked>` ([Baked.tsx](../src/game/scene/environment/Baked.tsx)). Anything that moves stays outside it.
 

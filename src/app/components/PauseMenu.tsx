@@ -48,33 +48,35 @@ export function PauseMenu() {
   }
   return (
     <div role="dialog" onKeyDown={wrapTab} aria-modal="true" aria-labelledby="pause-title"
-      className="pointer-events-auto absolute inset-0 z-10 flex items-center justify-center overflow-y-auto bg-charcoal/60 p-4">
-      <div className="m-auto max-h-full w-full max-w-xl overflow-y-auto rounded-2xl bg-charcoal px-5 py-4 text-xs text-cream shadow-lg">
-        <h2 id="pause-title" className="text-2xl font-extrabold text-warm-yellow">Tạm dừng</h2>
-        <div className="mt-2 flex gap-2">
+      className="pointer-events-auto absolute inset-0 z-10 flex items-center justify-center overflow-y-auto bg-ink/55 p-4">
+      <div className="panel sheet m-auto flex max-h-full w-full max-w-xl flex-col py-3 pr-2 pl-3 text-xs">
+        <div className="min-h-0 overflow-y-auto py-1 pr-3 pl-4">
+        <h2 id="pause-title" className="shout text-3xl">Tạm dừng</h2>
+        <div className="mt-1 flex gap-3">
           <button type="button" autoFocus onClick={() => inputManager.press('KeyP')}
-            className={`rounded-lg bg-warm-yellow px-4 py-2 font-bold text-charcoal hover:bg-cream ${FOCUS}`}>
+            className={`btn btn-main px-6 py-2 text-sm ${FOCUS}`}>
             Tiếp tục (P)
           </button>
           <button type="button" onClick={() => setShowSettings(!showSettings)}
-            className={`rounded-lg bg-white/10 px-4 py-2 font-bold hover:bg-white/20 ${FOCUS}`}>
+            className={`btn px-5 py-2 text-sm ${FOCUS}`}>
             {showSettings ? 'Cách chơi' : fixedLevel ? 'Chế độ' : 'Chế độ và độ khó'}
           </button>
         </div>
         {showSettings ? <div className="mt-4"><MatchOptions /></div> : <>
-        <dl className="mt-2 grid grid-cols-[auto_1fr] items-baseline gap-x-4 gap-y-0.5">
+        <dl className="mt-4 grid grid-cols-[auto_1fr] items-baseline gap-x-4 gap-y-1">
           {CONTROLS.map(([key, action]) => (
             <div key={key} className="contents">
-              <dt><kbd className="rounded-md border border-white/20 bg-white/10 px-1.5 py-0.5 text-xs font-bold text-warm-yellow">{key}</kbd></dt>
-              <dd className="text-cream/90">{action}</dd>
+              <dt><kbd className="key inline-block min-w-5 px-1.5 text-center text-[11px]/4">{key}</kbd></dt>
+              <dd>{action}</dd>
             </div>
           ))}
         </dl>
-        <h3 className="mt-2 font-bold">Luật sân phủi</h3>
-        <ul className="mt-1 list-disc pl-5 text-cream/90">
+        <h3 className="mt-2 font-comic text-base font-black">Luật sân phủi</h3>
+        <ul className="list-disc pl-5">
           {RULES.map(rule => <li key={rule}>{rule}</li>)}
         </ul>
         </>}
+        </div>
       </div>
     </div>
   )

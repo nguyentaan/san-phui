@@ -9,6 +9,8 @@ export function fitZoom(aspect: number, halfWidth: number) {
   return DISTANCE * Math.tan(MathUtils.degToRad(cfg.fov / 2)) * aspect / halfWidth
 }
 
+const followZ = (z: number) => MathUtils.clamp(z, cfg.farFollowLimit, cfg.nearFollowLimit)
+
 /** Two cascaded filters ease into changes as well as easing out of them. */
 export class BroadcastMotion {
   readonly target = new Vector3(cfg.target.x, cfg.target.y, cfg.target.z)
@@ -67,8 +69,11 @@ export class BroadcastMotion {
     this.zoom += MathUtils.clamp(step, -cfg.zoomRate * dt, cfg.zoomRate * dt)
 
     const height = cfg.target.y + Math.max(0, ball.y - 0.25) * cfg.heightFollow
+    // The challenge aims past the ball at the goal, and keeps doing so.
+    const side = challenge ? Infinity : cfg.sideFollowLimit
+    const followX = (x: number) => MathUtils.clamp(x, -side, side)
     if (!this.ready) {
-      this.target.set(ball.x, height, Math.min(ball.z, cfg.nearFollowLimit))
+      this.target.set(followX(ball.x), height, followZ(ball.z))
       this.focus.copy(this.target)
       this.ready = true
     }
@@ -77,7 +82,7 @@ export class BroadcastMotion {
     const lookAhead = state.controllingBall ? 0.09 : 0.065
     const leadX = challenge && state.controllingBall ? 4.4 : MathUtils.clamp(velocity.x * lookAhead, -1.6, 1.6)
     const leadZ = MathUtils.clamp(velocity.z * lookAhead, -1, 1)
-    this.offset.set(ball.x + leadX, height, Math.min(ball.z + leadZ, cfg.nearFollowLimit)).sub(this.focus).multiplyScalar(alpha)
+    this.offset.set(followX(ball.x + leadX), height, followZ(ball.z + leadZ)).sub(this.focus).multiplyScalar(alpha)
     this.focus.add(this.offset.clampLength(0, cfg.maxPanSpeed * dt))
     this.target.lerp(this.focus, alpha)
   }

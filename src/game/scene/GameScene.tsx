@@ -2,6 +2,7 @@ import { useMemo } from 'react'
 import { useStore } from 'zustand'
 import { Squad } from '../systems/Squad'
 import { match } from '../systems/Match'
+import { ComicBursts } from '../entities/ComicBursts'
 import { TeammateMarker } from '../entities/TeammateMarker'
 import { FieldBot } from '../entities/FieldBot'
 import { Goalkeeper } from '../entities/Goalkeeper'
@@ -48,6 +49,7 @@ export function GameScene({ config }: { config: MapConfig }) {
         <Football squad={squad} pitch={pitch} spawn={[spawn.x + 0.75, spawn.z]} />
         {squad?.players.map(p => <FieldBot key={p.side * p.original} player={p} />)}
         {squad && <TeammateMarker squad={squad} />}
+        <ComicBursts />
         {size !== 1 && <Goalkeeper x={halfLength - 1} pitch={pitch} />}
         {size >= 2 && <Goalkeeper x={1 - halfLength} pitch={pitch} />}
       </group>
