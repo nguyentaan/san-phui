@@ -427,7 +427,7 @@ resumePlay()
 tick(60.5)
 assert.equal(match.getState().clock,120)
 score('goal')
-tick(1.7)
+tick(2.8)
 resetPlay()
 assert.equal(match.getState().clock,120)
 tick(119)
@@ -1378,7 +1378,7 @@ console.log('Small goal checks passed')
   let whistles=0
   const off=onGameEvent(event=>{ whistles+=event.kind==='fullTime' })
   const round=()=>match.getState().cup.round
-  const goal=result=>{ resumePlay(); score(result); tick(1.7); resetPlay() }
+  const goal=result=>{ resumePlay(); score(result); tick(2.8); resetPlay() }
   const timeUp=()=>{ resumePlay(); tick(200) }
 
   setMode(0)
@@ -1419,7 +1419,7 @@ console.log('Small goal checks passed')
   resetPlay()
   assert.equal(phase(),'playing','R cannot end a level match')
   resumePlay(); tick(1)
-  score('goal'); tick(1.7)
+  score('goal'); tick(2.8)
   assert.equal(whistles,0,'The celebration comes first')
   resetPlay()
   assert.equal(phase(),'fullTime')
@@ -1785,7 +1785,7 @@ const {createRig,playMatch,withSeed,DT}=await import('./match-sim.mjs')
       put(side*14.5,0.3,0)
       rig.frame()
       assert.equal(state().phase.result,side>0?'goal':'away')
-      until('restart',2)
+      until('restart',3.5)
       assert.deepEqual(restart(),['kickoff',taker])
     }
     open()
@@ -2595,6 +2595,278 @@ console.log('Blue keeper checks passed')
     } finally { rig.dispose() }
   })
   console.log('Roster and scorer attribution passed',JSON.stringify({names:[...seenNames],tags:[playerTag(1,10),playerTag(-1,9)]}))
+  setMode(0); setMode(5)
+}
+
+// F4: goal celebration timing and pure goal-camera controller.
+{
+  const {celebrationDuration,celebrationElapsed,celebrationProgress}=await import('./src/game/systems/Match.ts')
+  const {GoalCamera,impactPoint,GOAL_CAMERA_IMPACT_DURATION,GOAL_CAMERA_RETURN_DURATION}=await import('./src/game/camera/GoalCamera.ts')
+
+  // Practice/challenge keep the 1.65 s celebration; matches use 2.8 s.
+  setMode(0)
+  assert.equal(celebrationDuration(),1.65,'practice celebration stays 1.65 s')
+  score('goal',0,10)
+  assert.equal(celebrationDuration(),1.65)
+  assert.equal(celebrationElapsed(),0)
+  tick(1.6)
+  assert.ok(!celebrationOver(),'practice celebration not over at 1.6 s')
+  tick(0.05)
+  assert.ok(celebrationOver(),'practice celebration over at 1.65 s')
+  assert.equal(celebrationProgress(),1)
+  resetPlay()
+
+  setMode(5)
+  assert.equal(celebrationDuration(),2.8,'match celebration is 2.8 s')
+  tick(0.5)
+  score('goal',0,10)
+  assert.equal(match.getState().phase.result,'goal')
+  assert.equal(celebrationElapsed(),0,'celebration starts at zero')
+  assert.equal(celebrationProgress(),0)
+  const clockBefore=match.getState().clock
+  tick(0.5)
+  assert.ok(Math.abs(celebrationElapsed()-0.5)<1e-9,'celebration elapsed follows game time')
+  assert.ok(Math.abs(celebrationProgress()-0.5/2.8)<1e-9,'celebration progress follows elapsed')
+  assert.equal(match.getState().clock,clockBefore,'match clock stays frozen during result')
+  // Pause freezes the cinematic timeline; manual tick while paused does not advance it.
+  togglePause()
+  tick(1)
+  assert.equal(match.getState().paused,true)
+  assert.equal(celebrationElapsed(),0.5,'celebration elapsed frozen while paused')
+  assert.ok(Math.abs(celebrationProgress()-0.5/2.8)<1e-9)
+  togglePause()
+  tick(2.2)
+  assert.ok(!celebrationOver(),'match celebration not over at 2.7 s')
+  assert.ok(celebrationProgress()>0.95 && celebrationProgress()<1)
+  tick(0.1)
+  assert.ok(celebrationOver(),'match celebration over at 2.8 s')
+  assert.equal(celebrationProgress(),1)
+  assert.equal(resetPlay().team,-1,'kickoff after a red goal still goes to blue')
+  assert.equal(phase(),'playing')
+  assert.equal(celebrationElapsed(),0,'playing phase has no result elapsed')
+  assert.equal(celebrationProgress(),0)
+  // R/reset during the result still works before the celebration ends.
+  score('goal',0,10)
+  tick(0.4)
+  assert.ok(!celebrationOver())
+  assert.equal(resetPlay().team,-1,'early reset during result still works')
+  assert.equal(phase(),'playing')
+  // 1v1 matches also use the match cinematic length.
+  setMode(1)
+  assert.equal(celebrationDuration(),2.8,'1v1 uses match celebration duration')
+
+  // GoalCamera keyframes, bounds, side mirroring, scorer targeting and fallback.
+  const pitch={halfLength:13.6,halfWidth:8.6,goalWidth:4.4,goalHeight:2.1,goalDepth:1.5}
+  const sceneBase=(over={})=>({
+    duration:2.8, elapsed:0, goalSide:1,
+    scorer:{team:1,number:10,ownGoal:false}, controlledNumber:10,
+    playerPosition:{x:-4,z:2},
+    fieldPlayers:[{x:-4,z:2,side:1,number:10},{x:6,z:-1,side:1,number:7},{x:8,z:0,side:-1,number:9}],
+    keepers:[{team:1,x:-12.6,z:0},{team:-1,x:12.6,z:0}],
+    ballPosition:{x:13.9,y:0.8,z:1.4},
+    netImpact:{y:0.85,z:1.4,speed:18,delay:0.05},
+    pitch,
+    ...over,
+  })
+  const camera=new GoalCamera()
+  const finitePose=pose=>[
+    pose.position.x,pose.position.y,pose.position.z,pose.target.x,pose.target.y,pose.target.z,
+    pose.zoom,pose.fov,pose.progress,pose.blend,pose.shake,pose.anchor.x,pose.anchor.z,
+  ].every(Number.isFinite)
+  assert.equal(GOAL_CAMERA_IMPACT_DURATION,0.8)
+  assert.ok(GOAL_CAMERA_RETURN_DURATION>0 && GOAL_CAMERA_RETURN_DURATION<0.8)
+
+  const idle=camera.sample(sceneBase({elapsed:-0.1}))
+  assert.equal(idle.active,false); assert.equal(idle.phase,'idle'); assert.equal(idle.blend,1); assert.ok(finitePose(idle))
+  const start=camera.sample(sceneBase({elapsed:0}))
+  assert.equal(start.active,true); assert.equal(start.phase,'impact'); assert.equal(start.blend,0)
+  assert.equal(start.progress,0); assert.ok(start.shake>0); assert.ok(finitePose(start))
+  const midImpact=camera.sample(sceneBase({elapsed:0.4}))
+  assert.equal(midImpact.phase,'impact')
+  assert.ok(Math.abs(midImpact.position.x)>Math.abs(start.position.x),'impact camera pushes in toward the goal')
+  assert.ok(midImpact.zoom>start.zoom,'impact zoom pushes in')
+  assert.ok(midImpact.shake<start.shake && midImpact.shake>0,'impact shake decays')
+  const lateImpact=camera.sample(sceneBase({elapsed:0.799}))
+  const heroStart=camera.sample(sceneBase({elapsed:0.8}))
+  assert.equal(lateImpact.phase,'impact','impact lasts until 0.8 s')
+  assert.equal(heroStart.phase,'hero','hero phase starts at 0.8 s')
+  assert.ok(Math.hypot(heroStart.position.x-lateImpact.position.x,heroStart.position.y-lateImpact.position.y,heroStart.position.z-lateImpact.position.z)<0.2,'impact-to-hero boundary is continuous')
+
+  // Hero framing targets the scorer: human red, AI red, AI blue, keeper, and goalmouth fallback.
+  const heroHuman=camera.sample(sceneBase({elapsed:1.4,fieldPlayers:[{x:5,z:5,side:1,number:10},{x:6,z:-1,side:1,number:7}]}))
+  assert.ok(Math.hypot(heroHuman.target.x+4,heroHuman.target.z-2)<0.5,'human scorer position, including its 0.12 m framing offset')
+  const heroRedAi=camera.sample(sceneBase({elapsed:1.4,scorer:{team:1,number:7,ownGoal:false}}))
+  assert.ok(Math.hypot(heroRedAi.target.x-6,heroRedAi.target.z+1)<0.5,'AI red scorer framed')
+  const heroBlueAi=camera.sample(sceneBase({elapsed:1.4,goalSide:-1,scorer:{team:-1,number:9,ownGoal:false}}))
+  assert.ok(Math.hypot(heroBlueAi.target.x-8,heroBlueAi.target.z)<0.5,'AI blue scorer framed')
+  const heroKeeper=camera.sample(sceneBase({elapsed:1.4,goalSide:-1,scorer:{team:-1,number:1,ownGoal:true}}))
+  assert.ok(Math.hypot(heroKeeper.target.x-12.6,heroKeeper.target.z)<0.7,'keeper scorer framed')
+  const heroFallback=camera.sample(sceneBase({elapsed:1.4,scorer:null}))
+  assert.ok(heroFallback.anchor.fallback,'missing scorer uses fallback')
+  assert.ok(Math.abs(heroFallback.anchor.x-(13.6-2.4))<1e-6,'fallback sits in the goalmouth area')
+  assert.ok(Math.hypot(heroFallback.target.x-heroFallback.anchor.x,heroFallback.target.z-heroFallback.anchor.z)<0.5,'fallback camera targets the goalmouth')
+  const heroMissing=camera.sample(sceneBase({elapsed:1.4,scorer:{team:1,number:99,ownGoal:false}}))
+  assert.ok(heroMissing.anchor.fallback,'unknown scorer number falls back')
+
+  // Side mirroring across the YZ plane: x flips, z stays.
+  const plusHero=camera.sample(sceneBase({elapsed:1.4,goalSide:1,scorer:{team:1,number:7,ownGoal:false},fieldPlayers:[{x:7,z:1.5,side:1,number:7}]}))
+  const minusHero=camera.sample(sceneBase({elapsed:1.4,goalSide:-1,scorer:{team:-1,number:7,ownGoal:false},fieldPlayers:[{x:-7,z:1.5,side:-1,number:7}]}))
+  assert.ok(Math.abs(plusHero.position.x+minusHero.position.x)<1e-6,'hero camera mirrors in x')
+  assert.ok(Math.abs(plusHero.position.z-minusHero.position.z)<1e-6,'hero camera keeps z')
+  assert.ok(Math.abs(plusHero.target.x+minusHero.target.x)<1e-6,'hero target mirrors in x')
+  const plusImpact=camera.sample(sceneBase({elapsed:0.3,goalSide:1}))
+  const minusImpact=camera.sample(sceneBase({elapsed:0.3,goalSide:-1}))
+  assert.ok(Math.abs(plusImpact.position.x+minusImpact.position.x)<1e-6,'impact camera mirrors in x')
+  assert.ok(Math.abs(plusImpact.position.z-minusImpact.position.z)<1e-6,'impact camera keeps z')
+
+  // Every sampled keyframe is finite, grounded and inside the pitch/interval bounds.
+  for(const t of [0,0.1,0.25,0.4,0.6,0.79,0.8,0.95,1.2,1.8,2.3,2.5,2.7,2.79]){
+    const pose=camera.sample(sceneBase({elapsed:t}))
+    assert.ok(pose.active,`active at ${t}`)
+    assert.ok(finitePose(pose),`finite camera at ${t}`)
+    assert.ok(pose.position.y>=0.7&&pose.position.y<=12,`camera above ground at ${t}`)
+    assert.ok(Math.abs(pose.position.x)<=12.8,`camera inside pitch x at ${t} (${pose.position.x})`)
+    assert.ok(Math.abs(pose.position.z)<=7.72,`camera inside pitch z at ${t} (${pose.position.z})`)
+    assert.ok(pose.zoom>=0.8&&pose.zoom<=2.4,`zoom range at ${t}`)
+    assert.ok(pose.target.y>=0.1&&pose.target.y<=4.1,`target y at ${t}`)
+  }
+  const blendEarly=camera.sample(sceneBase({elapsed:2.3})).blend
+  const blendMid=camera.sample(sceneBase({elapsed:2.5})).blend
+  const blendLate=camera.sample(sceneBase({elapsed:2.7})).blend
+  const complete=camera.sample(sceneBase({elapsed:2.8}))
+  assert.equal(blendEarly,0,'no return blend before the last 0.45 s')
+  assert.ok(blendMid>0&&blendLate>blendMid&&blendLate<1,'return blend advances smoothly')
+  assert.equal(complete.active,false,'camera completes at the celebration end')
+  assert.equal(complete.phase,'idle')
+  assert.equal(complete.blend,1,'completed controller returns broadcast weight 1')
+  assert.equal(complete.progress,1)
+  assert.ok(finitePose(complete))
+  // Reduced motion stays on the broadcast framing; partial/empty scenes stay finite.
+  const reducedPose=camera.sample(sceneBase({elapsed:1.2,reducedMotion:true}))
+  assert.equal(reducedPose.active,false,'reduced motion disables the cinematic camera')
+  assert.equal(reducedPose.blend,1); assert.equal(reducedPose.shake,0); assert.equal(reducedPose.phase,'idle')
+  const bare=camera.sample({duration:2.8,elapsed:1.5,goalSide:-1})
+  assert.equal(bare.active,true); assert.ok(finitePose(bare),'partial scene stays finite')
+  const zero=camera.sample({duration:0,elapsed:0,goalSide:1})
+  assert.equal(zero.active,false); assert.ok(finitePose(zero))
+
+  // Impact framing tracks the real ball once it is inside the goal and frames it near screen centre.
+  const inGoalScene=sceneBase({elapsed:0.3,ballPosition:{x:14.2,y:0.75,z:1.7},netImpact:{y:1.1,z:1.1,speed:16,delay:0.05}})
+  const framed=impactPoint(inGoalScene)
+  assert.ok(Math.abs(framed.x-14.2)<1e-6 && Math.abs(framed.y-0.75)<1e-6 && Math.abs(framed.z-1.7)<1e-6,'impact point uses the real ball inside the goal')
+  const framedPose=camera.sample(inGoalScene)
+  assert.ok(Math.hypot(framedPose.target.x-framed.x,framedPose.target.y-framed.y,framedPose.target.z-framed.z)<1e-6,'impact camera targets the ball/impact point')
+  const flightPose=camera.sample(sceneBase({elapsed:0.3,ballPosition:{x:10,y:0.8,z:2.2},netImpact:{y:1.25,z:-1.1,speed:16,delay:0.05}}))
+  assert.ok(Math.abs(flightPose.target.z+1.1)<0.01 && Math.abs(flightPose.target.y-1.25)<0.01,'impact target uses netImpact while the ball is in flight')
+  const {PerspectiveCamera,Vector3}=await import('three')
+  const desktop=new PerspectiveCamera(44,1280/800,0.1,200)
+  desktop.zoom=framedPose.zoom
+  desktop.position.set(framedPose.position.x,framedPose.position.y,framedPose.position.z)
+  desktop.lookAt(framedPose.target.x,framedPose.target.y,framedPose.target.z)
+  desktop.updateProjectionMatrix(); desktop.updateMatrixWorld()
+  const focusNdc=new Vector3(framed.x,framed.y,framed.z).project(desktop)
+  assert.ok(Math.abs(focusNdc.x)<0.35 && Math.abs(focusNdc.y)<0.35 && focusNdc.z<1,`impact focus near centre (${focusNdc.x.toFixed(2)}, ${focusNdc.y.toFixed(2)})`)
+  const phoneView=new PerspectiveCamera(44,844/390,0.1,200)
+  phoneView.zoom=framedPose.zoom
+  phoneView.position.copy(desktop.position)
+  phoneView.lookAt(framedPose.target.x,framedPose.target.y,framedPose.target.z)
+  phoneView.updateProjectionMatrix(); phoneView.updateMatrixWorld()
+  const phoneNdc=new Vector3(framed.x,framed.y,framed.z).project(phoneView)
+  assert.ok(Math.abs(phoneNdc.x)<0.5 && Math.abs(phoneNdc.y)<0.5,'impact focus stays on screen on phone landscape')
+
+  // 1v1 uses the small goals: impact/fallback targets stay inside the small goal mouth.
+  const smallPitch={halfLength:13.6,halfWidth:8.6,goalWidth:1.6,goalHeight:1.2,goalDepth:0.9}
+  const smallBall=impactPoint(sceneBase({elapsed:0.3,pitch:smallPitch,ballPosition:{x:14.1,y:0.6,z:0.62},netImpact:{y:0.75,z:0.55,speed:14,delay:0.04}}))
+  assert.ok(Math.abs(smallBall.z)<=smallPitch.goalWidth/2+0.2 && smallBall.y<=smallPitch.goalHeight,'1v1 ball impact point stays in the small goal mouth')
+  const smallPredicted=impactPoint(sceneBase({elapsed:0.3,pitch:smallPitch,ballPosition:{x:11,y:0.6,z:2.2},netImpact:{y:2.5,z:1.4,speed:14,delay:0.04}}))
+  assert.ok(Math.abs(smallPredicted.z)<=smallPitch.goalWidth/2-0.2+1e-9,'predicted 1v1 impact z stays inside the small goal')
+  assert.ok(smallPredicted.y<=smallPitch.goalHeight-0.12+1e-9,'predicted 1v1 impact y stays below the small crossbar')
+  const smallImpact=camera.sample(sceneBase({elapsed:0.3,pitch:smallPitch,ballPosition:{x:14.1,y:0.6,z:0.62}}))
+  assert.ok(finitePose(smallImpact) && Math.abs(smallImpact.target.z)<=smallPitch.goalWidth/2+0.2,'1v1 impact camera target inside the small goal')
+  const smallHero=camera.sample(sceneBase({elapsed:1.4,pitch:smallPitch,scorer:null,fieldPlayers:[],ballPosition:{x:14,y:0.6,z:0.4}}))
+  assert.ok(smallHero.anchor.fallback && Math.abs(smallHero.anchor.z)<=smallPitch.goalWidth/2,'1v1 fallback anchor inside the small goal mouth')
+  assert.ok(smallHero.position.y>=0.7 && Math.abs(smallHero.position.x)<=12.8 && Math.abs(smallHero.position.z)<=7.72,'1v1 hero camera stays inside bounds')
+
+  // Keepers freeze while play is stopped, so result duration (1.65 s vs 2.8 s) cannot change kickoff.
+  {
+    const runtime={controllingBall:false,ballPosition:{x:8,y:0.4,z:1.0},ballVelocity:{x:13,y:2.5,z:-1.2},ballAngularVelocity:{x:0,y:0,z:0},curveTime:0,curveAngle:0,curveAcceleration:0,fieldPlayers:[],playerPosition:{x:0,y:0,z:0},playerFacing:0,keeperMove:null}
+    const m=new KeeperMotion(); m.line=line; m.halfWidth=bounds.halfWidth; m.height=p.goalHeight
+    let active=false
+    for(let i=0;i<45;i++){
+      runtime.ballPosition.x=8+i*13/60
+      runtime.ballPosition.y=0.4+runtime.ballVelocity.y*i/60-4.905*(i/60)**2
+      m.update(runtime,line-1,p.goalWidth,DT,false)
+      if(m.state!=='READY'||m.attempts>0||m.advance>0.05) active=true
+    }
+    assert.ok(active,'keeper is active before play stops')
+    const summarize=k=>JSON.stringify(Object.fromEntries(Object.entries(k).filter(([,v])=>typeof v==='number'||typeof v==='string'||typeof v==='boolean').sort()))
+    const before=summarize(m)
+    for(let i=0;i<100;i++) m.update(runtime,line-1,p.goalWidth,DT,true)
+    assert.equal(summarize(m),before,'keeper simulation freezes while play is stopped')
+    for(let i=0;i<68;i++) m.update(runtime,line-1,p.goalWidth,DT,true)
+    assert.equal(summarize(m),before,'extra result time does not change keeper state')
+    assert.equal(m.invalidTransitions,0,'frozen keeper adds no invalid transitions')
+    m.update(runtime,line-1,p.goalWidth,DT,false)
+    assert.notEqual(summarize(m),before,'keeper resumes once play restarts')
+
+    // Whole-rig check: two identical matches reach a goal; one waits 1.65 s, the other 2.8 s of result.
+    const still=()=>({move:{x:0,z:0},strike:null})
+    const runResult=(resultFrames)=>withSeed(1,()=>{
+      const sim=createRig({size:3,difficulty:'normal'})
+      const {frame,ball,keepers:simKeepers,bounds:simBounds}=sim
+      const simLine=simBounds.halfLength
+      const spawn={...ball.translation()}
+      try {
+        frame(still); resumePlay(); ball.setEnabled(true); frame(still)
+        ball.setTranslation({x:simLine-0.5,y:0.85,z:1.2},true)
+        ball.setLinvel({x:14,y:0.9,z:0.8},true)
+        let scored=false
+        for(let i=0;i<30;i++){
+          frame(still)
+          const phase=match.getState().phase
+          if(phase.kind==='result'&&(phase.result==='goal'||phase.result==='away')){ scored=true; break }
+        }
+        assert.ok(scored,'staged real shot is judged a goal through BallStep')
+        const keeperState=()=>simKeepers.map(k=>({
+          state:k.motion.state, advance:k.motion.advance, z:k.motion.z, y:k.motion.y, reach:k.motion.reach,
+          roll:k.motion.roll, ready:k.motion.ready, fatigue:k.motion.fatigue, stride:k.motion.stride,
+          forward:k.motion.forward, lateral:k.motion.lateral, locked:k.motion.locked, savePhase:k.motion.savePhase,
+          attempts:k.motion.attempts, invalid:k.motion.invalidTransitions,
+          body:[k.body.translation().x,k.body.translation().y,k.body.translation().z],
+        }))
+        for(let i=0;i<resultFrames;i++) frame(still)
+        assert.ok(playStopped(),'still inside the goal result')
+        const frozen=keeperState()
+        const kick=resetPlay().team
+        g.kickoffTeam=kick; g.resetBall=true
+        // The reset happens after physics in the real frame; clear the stale runtime ball snapshot for that frame.
+        g.ballPosition.set(spawn.x,spawn.y,spawn.z)
+        g.ballVelocity.set(0,0,0)
+        g.ballAngularVelocity.set(0,0,0)
+        for(let i=0;i<40;i++) frame(still)
+        return {
+          frozen, kick, phase:match.getState().phase.kind, keeper:keeperState(),
+          ball:[ball.translation().x,ball.translation().y,ball.translation().z],
+          player:[g.playerPosition.x,g.playerPosition.z],
+          field:g.fieldPlayers.map(p=>[p.x,p.z,p.side,p.number]),
+        }
+      } finally { sim.dispose() }
+    })
+    const shortResult=runResult(98), longResult=runResult(165)
+    assert.deepEqual(shortResult.frozen,longResult.frozen,'frozen keeper state is identical for 1.65 s and 2.8 s results')
+    assert.deepEqual(shortResult.keeper,longResult.keeper,'kickoff keeper state is independent of result duration')
+    assert.deepEqual(shortResult.ball,longResult.ball,'kickoff ball is identical')
+    assert.deepEqual(shortResult.player,longResult.player,'kickoff human position is identical')
+    assert.deepEqual(shortResult.field,longResult.field,'kickoff field players are identical')
+    assert.equal(shortResult.kick,longResult.kick)
+    console.log('Result-duration independence passed',JSON.stringify({results:[1.65,2.8],keeperStates:shortResult.keeper.map(k=>k.state),kick:shortResult.kick}))
+  }
+
+  console.log('Goal cinematic timing and camera passed',JSON.stringify({
+    matchDuration:2.8, practiceDuration:1.65, impactDuration:GOAL_CAMERA_IMPACT_DURATION,
+    returnDuration:GOAL_CAMERA_RETURN_DURATION, blend:[blendEarly,Number(blendMid.toFixed(3)),Number(blendLate.toFixed(3))],
+    focus:[Number(focusNdc.x.toFixed(3)),Number(focusNdc.y.toFixed(3))],
+  }))
   setMode(0); setMode(5)
 }
 

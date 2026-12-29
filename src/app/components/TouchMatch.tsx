@@ -81,6 +81,7 @@ export function TouchMatch() {
   const { phase, paused, clock, seconds, goals, away, power, summary, size, number } = useStore(match)
   const restart = phase.kind === 'restart' ? phase.restart : null
   const fullTime = phase.kind === 'fullTime'
+  const cinematic = size > 0 && phase.kind === 'result' && (phase.result === 'goal' || phase.result === 'away')
   const keeperControl = size >= 2 && restart?.team === 1 && (restart.kind === 'keeper' || restart.kind === 'clearance')
   const controlledTag = playerTag(1, keeperControl ? 1 : number)
   // Stays mounted through rematches, so the portrait hint is not repeated after the first match.
@@ -88,14 +89,14 @@ export function TouchMatch() {
   if (fullTime && !played) setPlayed(true)
   return (
     <>
-      <div className="absolute top-4 left-4 flex h-12 items-center gap-2 rounded-xl bg-night/90 px-3 text-sm font-bold tabular-nums">
+      <div className={`absolute top-4 left-4 flex h-12 items-center gap-2 rounded-xl bg-night/90 px-3 text-sm font-bold tabular-nums ${cinematic ? 'hidden' : ''}`}>
         <span className="text-[#ff8176]">ĐỎ</span><span className="text-lg">{goals}</span>
         <span role="timer" aria-label="Thời gian còn lại" className="text-warm-yellow">{Math.floor(clock / 60)}:{String(clock % 60).padStart(2, '0')}</span>
         <span className="text-lg">{away}</span><span className="text-sky-300">XANH</span>
         <span className="rounded-md bg-white/10 px-2 py-1 text-[11px] font-semibold text-warm-yellow">{controlledTag}</span>
       </div>
       {/* Always in the page, or a screen reader misses the first message. */}
-      <div aria-live="polite" className="absolute inset-x-4 top-19 mx-auto w-fit text-center text-sm font-bold">
+      <div aria-live="polite" className={`absolute inset-x-4 top-19 mx-auto w-fit text-center text-sm font-bold ${cinematic ? 'hidden' : ''}`}>
         {!fullTime && !paused && <>{phase.kind === 'result' ? null : power > 0 ? <div aria-hidden="true" className="w-44 rounded-xl bg-night/90 px-3 py-2 text-xs tabular-nums">
           {keeperControl ? 'Lực ném' : 'Lực'} {power}%
           <div className="mt-1 h-2.5 rounded-full bg-night outline outline-cream/60">
@@ -117,7 +118,7 @@ export function TouchMatch() {
         {summary && <p className="mt-2">Cú sút {summary.shots.red}–{summary.shots.blue} · Giữ bóng {summary.possession}%</p>}
         <button type="button" autoFocus onClick={() => inputManager.press('KeyR')}
           className={`pointer-events-auto mt-4 h-14 w-full rounded-xl bg-warm-yellow text-base font-bold text-charcoal ${FOCUS}`}>Đấu lại</button>
-      </div> : !paused && <Pad canSwitch={phase.kind === 'playing'} keeperControl={keeperControl} />}
+      </div> : !paused && !cinematic && <Pad canSwitch={phase.kind === 'playing'} keeperControl={keeperControl} />}
     </>
   )
 }

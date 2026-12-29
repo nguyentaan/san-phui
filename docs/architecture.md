@@ -45,7 +45,7 @@ Problems this document fixes:
 
 | # | Problem | Evidence |
 |---|---|---|
-| 1 | Match rules live in components | [Football.tsx](../src/game/entities/Football.tsx) detects goals and runs restarts and timeouts. [ChibiPlayer.tsx](../src/game/entities/ChibiPlayer.tsx) runs the 1.65 s pause after a goal and picks the next kickoff team. |
+| 1 | Match rules live in components | [Football.tsx](../src/game/entities/Football.tsx) detects goals and runs restarts and timeouts. [ChibiPlayer.tsx](../src/game/entities/ChibiPlayer.tsx) runs the goal pause (2.8 s in matches, 1.65 s in practice) and picks the next kickoff team. |
 | 2 | Many writers of match state | Five files write to the `duel` store: `HUD`, `Squad`, `ChibiPlayer`, `Football` (through `finish`) and `Duel`. |
 | 3 | No explicit phase | Code infers the phase from `restart` and `result`. "Full time" would add a third flag to every check. |
 | 4 | Implicit update order | Each component registers its own `useFrame`, so mount order decides what runs first. |
@@ -80,7 +80,7 @@ stateDiagram-v2
   restart --> restart: 4 s timeout, not at kickoff
   playing --> restart: ball out, foul or keeper holds
   playing --> result: goal, or save in shooting practice
-  result --> restart: after 1.65 s (kickoff)
+  result --> restart: after 2.8 s match / 1.65 s practice (kickoff)
   result --> playing: after 1.65 s (shooting practice)
   result --> fullTime: last shot of the challenge, or first bonus shot off target
   playing --> fullTime: clock reaches 0
@@ -174,6 +174,18 @@ type Phase =
 - **Binds:** HUD banners, goal moments, future F4 celebrations
 - **Prevents:** UI guessing a scorer or duplicating roster names.
 - **Rule:** `src/game/core/Roster.ts` is the single roster (team + shirt number → invented Vietnamese name, with fallback). `Squad` tracks the signed last touch id (`team * shirt number`; human uses the controlled number, keepers are `#1`; non-player bodies keep the previous toucher). `Match.score(result, goalZ, touchId?)` and `judgeBall` derive `MatchState.scorer = { team, number, ownGoal, name } | null`: same-team touch → that player, other-team touch → own goal on that player, no touch → scoring team `#10`. Scorer stays during the `result` phase and clears on reset/new play/startMatch/save/miss. Only `Match.ts` writes the store.
+
+### AD-12: Goal cinematic is a read-only visual
+
+- **Binds:** `SidelineCamera.tsx`, `GoalCamera.ts`, `GoalMoment.tsx`, `HUD.tsx`, `TouchHUD.tsx`, `TouchMatch.tsx`, `NameTag.tsx`, `index.css`
+- **Prevents:** camera/overlay code changing match state or fighting the broadcast camera, and HUD/nameplate clutter over the cinematic.
+- **Rule:** `Match.ts` owns the result duration: `celebrationDuration()` is **2.8 s** in matches/cup (size > 0) and **1.65 s** in practice/challenge; `celebrationElapsed()`, `celebrationProgress()` and `celebrationOver()` use Match's game-time `elapsed`, which pauses with `Match.tick`. `GoalCamera` is pure TS reading a scene snapshot (goal side, net impact/ball, scorer, positions, active pitch `pitchFor(DEFAULT_PITCH, size)` so 1v1 uses the small goals) and returns pose/zoom/blend; it never reads or writes the store itself. `impactPoint()` frames the real ball once it is inside the goal mouth, else the predicted `netImpact` spot; the impact close-up stays on the pitch side near the goal corner (never behind the net), tracks that point and mirrors both goals. `SidelineCamera` keeps feeding `BroadcastMotion` every non-paused frame, overrides the pose while a match goal result is active, blends back to broadcast during the last 0.45 s and eases back over 0.22 s if the result is cut short (R/reset) to avoid a snap. It projects `impactPoint()` through the live camera into `gameRuntime.goalFocusX/Y`; `GoalMoment` reads those in its DOM `requestAnimationFrame` loop (no per-frame React state) and writes `--burst-x/y` so the overlay speed lines converge on the projected ball. Both camera and overlay subscribe to `prefers-reduced-motion: reduce` live; under reduced motion the broadcast framing stays, the impact burst is skipped and a calm fade title/card is shown. `GoalMoment` sets `data-paused`/`data-phase`/`data-reduced`/`--goal-play`/`animation-play-state` and calls no Match commands or `setState`. It renders only for `size > 0` goal/away results; during that result the standard HUD/touch HUD chrome and in-world `NameTag` sprites hide (PauseMenu still works when paused); challenge/practice keep the short banner-free result.
+
+### AD-13: Result duration never changes kickoff state
+
+- **Binds:** `Goalkeeper.tsx`, `KeeperMotion.ts`, `match-sim.mjs`, `BallStep.ts`, `ChibiPlayer.tsx`
+- **Prevents:** balance drifting when the goal celebration length changes.
+- **Rule:** `Goalkeeper.tsx` and `match-sim.mjs` skip `KeeperMotion.update` while `playStopped()` (goal result or full time), so keeper state, pose, position, fatigue and timers are frozen for the whole result; `KeeperMotion.update` also early-returns when passed `finished`. On the first frame of every kickoff restart, `KeeperMotion.resetForKickoff()` sets a canonical ready stance/position directly (state `READY`, depth 1, z 0, no lock/reach/action pose) without logging an invalid transition. The squad rests during the result and the ball resets at kickoff, so 1.65 s and 2.8 s results produce identical kickoff conditions (covered by `check-duel.mjs` `Result-duration independence passed`).
 
 ## Conventions
 

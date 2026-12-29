@@ -31,7 +31,8 @@ export function Goalkeeper({ x, pitch }: { x: number; pitch: PitchConfig }) {
   useBeforePhysicsStep(world => {
     if (team === 1) gameRuntime.homeMotion = motion
     else gameRuntime.awayMotion = motion
-    motion.update(gameRuntime, Math.abs(x), pitch.goalWidth, world.timestep, playStopped(),
+    const stopped = playStopped()
+    if (!stopped) motion.update(gameRuntime, Math.abs(x), pitch.goalWidth, world.timestep, stopped,
       team === 1 ? 1 : keeperSkill(), team)
     rig.pose(motion, x)
     const hands = x < 0 ? gameRuntime.homeHands : gameRuntime.awayHands

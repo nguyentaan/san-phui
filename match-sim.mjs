@@ -215,8 +215,10 @@ export function createRig({ size = 5, arena = false, difficulty = 'normal' } = {
     time += DT
     // Physics runs first: one step a frame at 60 frames a second.
     rules.beforePhysics(ball, DT)
+    const stopped = M.playStopped()
     for (const { x, rig, body, hands, motion } of keepers) {
-      motion.update(g, Math.abs(x), goalWidth, DT, M.playStopped(), x < 0 ? 1 : M.keeperSkill(), x < 0 ? 1 : -1)
+      // Freeze keepers during the goal result/full time so kickoff state does not depend on result duration.
+      if (!stopped) motion.update(g, Math.abs(x), goalWidth, DT, stopped, x < 0 ? 1 : M.keeperSkill(), x < 0 ? 1 : -1)
       rig.pose(motion, x)
       const gloves = x < 0 ? g.homeHands : g.awayHands
       gloves.lerpVectors(rig.sides[0].hand, rig.sides[1].hand, 0.5)

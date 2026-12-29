@@ -35,7 +35,8 @@ export function HUD({ mapConfig }: { mapConfig: MapConfig }) {
   const teamGoal = size > 0 && (result === 'goal' || result === 'away')
   const message = fullTime ? !challenge : !teamGoal && !!(result || restart)
   return (<>
-    <div inert={paused} className="pointer-events-none absolute inset-0 flex flex-col justify-between p-5 text-cream">
+    {/* A match goal plays the full-screen cinematic: hide the standard HUD chrome so only the title/card show. */}
+    <div inert={paused} className={`pointer-events-none absolute inset-0 flex flex-col justify-between p-5 text-cream ${teamGoal ? 'hidden' : ''}`}>
       <header className="flex items-start justify-between gap-2">
         <div className="flex items-center overflow-hidden rounded-xl bg-[#0a1726]/95 text-xs font-black shadow-lg">
           <div className="flex items-center gap-2 border-l-4 border-[#ff574c] px-3 py-2">

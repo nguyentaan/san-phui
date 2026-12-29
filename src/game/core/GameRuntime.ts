@@ -29,13 +29,18 @@ export const gameRuntime = {
   throughPass: false,
   shotAngle: Math.PI / 2,
   defenderGap: Infinity,
-  fieldPlayers: [] as ReadonlyArray<{x: number; z: number; side: number}>,
+  fieldPlayers: [] as ReadonlyArray<{x: number; z: number; side: number; number?: number}>,
   homeMotion: null as KeeperMotion | null,
   awayMotion: null as KeeperMotion | null,
   /** Scripted/test movement override for the human-controlled red keeper while holding the ball. */
   keeperMove: null as { x: number; z: number } | null,
   /** Mounted procedural nameplate sprites (browser render telemetry/check). */
   nameTags: 0,
+  /** Whether nameplates are currently hidden for the goal cinematic (telemetry). */
+  nameTagsHidden: false,
+  /** Projected screen-space impact focus in percent, written by the goal camera for the overlay. */
+  goalFocusX: 50,
+  goalFocusY: 42,
   homeHands: new THREE.Vector3(),
   awayHands: new THREE.Vector3(),
   strikeTeam: 1,

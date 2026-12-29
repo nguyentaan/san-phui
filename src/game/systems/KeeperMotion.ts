@@ -113,6 +113,7 @@ export class KeeperMotion {
   private landingDuration = 0
   private recoveryDuration = 0
   private lastPhase: SavePhase = 'none'
+  private kickoffSeen = false
   private startY = 0.6
   private shotStart = 0
   private hasIntercept = false
@@ -156,6 +157,59 @@ export class KeeperMotion {
     if (this.forward > 1.7) return 'jog'
     if (this.forward > 0.15) return 'walk'
     return this.state === 'TRACKING' ? 'tracking' : this.state.toLowerCase()
+  }
+
+  /**
+   * Canonical ready stance at kickoff. Keepers freeze during the result, then start each kickoff
+   * from the same pose/position so the celebration length or a pre-goal dive cannot change kickoff.
+   */
+  private resetForKickoff() {
+    this.previousState = this.state
+    this.state = 'READY'
+    this.stateElapsed = 0
+    this.locked = false
+    this.savePhase = 'none'
+    this.savePhases = []
+    this.technique = null
+    this.selectedAction = null
+    this.lastSaveAction = null
+    this.animationProgress = 0
+    this.prepBlend = 0
+    this.delivery = null
+    this.windup = 0
+    this.carry = 0
+    this.follow = 0
+    this.scoop = 0
+    this.yaw = 0
+    this.z = 0
+    this.y = 0.62
+    this.roll = 0
+    this.reach = 0
+    this.high = 0
+    this.stride = 0
+    this.forward = 0
+    this.lateral = 0
+    this.ready = 0
+    this.aim = 0
+    this.targetDepth = 1
+    this.targetZ = 0
+    this.baseZ = 0
+    this.reaction = 0
+    this.delay = 0
+    this.outcome = null
+    this.catchable = false
+    this.advance = 0
+    this.diveDir = 0
+    this.diveShift = 0
+    this.bank = 0
+    this.pitch = 0
+    this.arc = 0
+    this.landBlend = 0
+    this.recoverBlend = 0
+    this.anticipate = 0
+    this.incoming = false
+    this.scan = 0
+    this.heldTime = 0
   }
 
   private transition(next: KeeperState, reason: string) {
@@ -717,13 +771,26 @@ export class KeeperMotion {
   }
 
   update(runtime: GameRuntime, x: number, width: number, dt: number, finished: boolean, skill = 1, team = -1) {
-    this.clock += dt
-    this.stateElapsed += dt
     this.skill = skill
     this.team = team
+    // A goal result or full time freezes the keeper entirely: recovery, repositioning, gait and fatigue
+    // must not depend on how long the celebration lasts, so kickoff starts from identical state.
+    if (finished) return
+    this.clock += dt
+    this.stateElapsed += dt
     this.startDepth = this.line - x
     this.view.observe(runtime, team, this.line, dt)
     const { phase } = match.getState()
+    // Reset once per kickoff in every caller (browser and match-sim) without logging an invalid transition.
+    const kickoff = phase.kind === 'restart' && phase.restart.kind === 'kickoff'
+    if (kickoff) {
+      if (!this.kickoffSeen) {
+        this.kickoffSeen = true
+        this.resetForKickoff()
+      }
+    } else {
+      this.kickoffSeen = false
+    }
     if (phase.kind === 'restart' && phase.restart.team === team && keeperRestart(phase.restart)) {
       // Red's keeper is the human player's keeper; blue's keeper keeps its AI distribution walk.
       this.hold(phase.restart, dt, width, runtime, team === 1)

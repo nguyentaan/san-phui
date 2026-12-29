@@ -62,7 +62,9 @@ export interface MatchState {
 const MATCH_LENGTH = 180
 const RESTART_LIMIT = 4
 const AWAY_RESTART_DELAY = 2.2
-const CELEBRATION = 1.65
+/** Practice and the five-shot challenge keep the short pause; matches get the goal cinematic. */
+const CELEBRATION_PRACTICE = 1.65
+const CELEBRATION_MATCH = 2.8
 
 const store = createStore<MatchState>(() => ({
   phase: { kind: 'playing' }, size: 5, difficulty: 'normal', paused: false, number: 10,
@@ -292,6 +294,7 @@ function finish() {
 
 /** Advance the timer of the current phase. The match clock runs only while the ball is in play. */
 export function tick(dt: number, lastTeam = 1) {
+  if (store.getState().paused) return
   elapsed += dt
   const { phase, seconds, size, clock, cup, goals, away } = store.getState()
   if (phase.kind === 'playing' && size) {
@@ -317,8 +320,24 @@ export function awayRestartReady() {
   return phase.kind === 'restart' && phase.restart.team < 0 && elapsed >= AWAY_RESTART_DELAY
 }
 
+/** Goal-result duration: 2.8 s in matches/cup (size > 0), 1.65 s in practice/challenge. */
+export function celebrationDuration() {
+  return store.getState().size > 0 ? CELEBRATION_MATCH : CELEBRATION_PRACTICE
+}
+
+/** Seconds spent in the current result phase, frozen while the match is paused. */
+export function celebrationElapsed() {
+  return store.getState().phase.kind === 'result' ? elapsed : 0
+}
+
+/** 0..1 progress through the current goal result, using Match's game-time clock. */
+export function celebrationProgress() {
+  if (store.getState().phase.kind !== 'result') return 0
+  return Math.min(1, Math.max(0, elapsed / celebrationDuration()))
+}
+
 export function celebrationOver() {
-  return store.getState().phase.kind === 'result' && elapsed >= CELEBRATION
+  return store.getState().phase.kind === 'result' && elapsed >= celebrationDuration()
 }
 
 /** Judge one physics step: award a goal, or return the restart if the ball went out. */

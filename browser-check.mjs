@@ -299,36 +299,292 @@ async function main() {
   await key('keyup', 'Escape', 'Escape')
   summary.checks.pauseResumed = await waitFor(() => evaluate(`!document.querySelector('[role="dialog"]')`), 4000)
 
-  // F3: a scored goal puts the roster scorer name on the goal banner/card.
+  // F4: a real-physics match goal drives the impact/hero cinematic, the rendered ball sits in the net,
+  // standard HUD/nameplates hide, pause freezes everything, reduced motion is respected live and state is restored.
   if (summary.devBridge) {
-    summary.scorer = await evaluate(`(() => {
+    // Clean 5v5 scene so the human #10 is on the pitch and the ball body handle exists.
+    await evaluate(`(async () => {
       const M = window.__sanPhuiCheckMatch
-      M.resumePlay()
-      M.score('goal', 0, 10)
-      const state = M.match.getState()
-      return { result: state.phase.kind === 'result' ? state.phase.result : null, scorer: state.scorer }
+      M.setMode(4)
+      await new Promise(resolve => setTimeout(resolve, 140))
+      M.setMode(5)
     })()`)
-    await sleep(320)
-    // Freeze the result phase so the overlay stays visible while the screenshot is captured.
-    await evaluate(`window.__sanPhuiCheckMatch.togglePause()`)
-    await evaluate(`(() => {
-      const dialog = document.querySelector('[role="dialog"]')
-      if (dialog) dialog.style.display = 'none'
-      // F4 owns the goal animation; keep the existing banner steady for this F3 screenshot.
-      const moment = document.querySelector('.goal-moment')
-      if (moment) moment.style.animation = 'none'
-    })()`)
-    await sleep(80)
-    summary.scorer.banner = await evaluate(`document.querySelector('.goal-moment')?.textContent?.includes('#10 TUẤN') ?? false`)
-    summary.scorer.moment = await evaluate(`(() => {
+    await waitFor(() => evaluate(`(window.__sanPhuiRuntime?.nameTags ?? 0) >= 10 && !!window.__sanPhuiRuntime?.homeMotion && !!window.__sanPhuiBallBody`), 6000)
+    await sleep(350)
+
+    const nextFrames = () => evaluate(`new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve(true))))`)
+    const hideDialog = () => evaluate(`(() => { const d = document.querySelector('[role="dialog"]'); if (d) d.style.display = 'none' })()`)
+    const fits = (rect, viewport) => !!rect && !!viewport && rect[0] >= -2 && rect[1] >= -2 && rect[0] + rect[2] <= viewport[0] + 2 && rect[1] + rect[3] <= viewport[1] + 2
+    const cleanScore = value => (value ?? '').replace(/\s/g, '')
+    const readMoment = () => evaluate(`(() => {
       const el = document.querySelector('.goal-moment')
       if (!el) return null
-      const cs = getComputedStyle(el), rect = el.getBoundingClientRect()
-      return { text: el.textContent, opacity: cs.opacity, display: cs.display, visibility: cs.visibility, animation: cs.animationName, playState: cs.animationPlayState, rect: [rect.x, rect.y, rect.width, rect.height], zIndex: cs.zIndex }
+      const q = selector => el.querySelector(selector)
+      const cs = selector => q(selector) ? getComputedStyle(q(selector)) : null
+      const rect = selector => { const node = q(selector); if (!node) return null; const r = node.getBoundingClientRect(); return [r.x, r.y, r.width, r.height] }
+      const runtime = window.__sanPhuiRuntime
+      const rootStyle = getComputedStyle(el)
+      return {
+        side: el.dataset.side, phase: el.dataset.phase, paused: el.dataset.paused, reduced: el.dataset.reduced,
+        role: el.getAttribute('role'), aria: el.getAttribute('aria-label'), text: el.textContent,
+        title: q('.goal-title')?.textContent ?? null, number: q('.goal-number')?.textContent ?? null,
+        player: q('.goal-identity strong')?.textContent ?? null, roleLine: q('.goal-identity span')?.textContent ?? null,
+        score: q('.goal-score')?.textContent ?? null,
+        impactOpacity: cs('.goal-impact')?.opacity ?? null, heroOpacity: cs('.goal-hero')?.opacity ?? null,
+        impactDisplay: cs('.goal-impact')?.display ?? null,
+        linesPlayState: cs('.goal-impact-lines')?.animationPlayState ?? null,
+        halftoneAnim: cs('.goal-halftone')?.animationName ?? null,
+        ballAnim: cs('.goal-ball')?.animationName ?? null,
+        shakeX: rootStyle.getPropertyValue('--shake-x').trim(),
+        burst: [rootStyle.getPropertyValue('--burst-x').trim(), rootStyle.getPropertyValue('--burst-y').trim()],
+        titleRect: rect('.goal-ribbon'), cardRect: rect('.goal-card'), viewport: [innerWidth, innerHeight],
+        hudButtonsVisible: [...document.querySelectorAll('button')].some(b => {
+          const r = b.getBoundingClientRect()
+          return r.width > 0 && r.height > 0 && /Tạm dừng|Âm thanh/.test(b.textContent)
+        }),
+        chromeTextVisible: /Tạm dừng|Góc sút|↑↓←→ Di chuyển/.test(document.body.innerText),
+        nameTagsHidden: runtime?.nameTagsHidden === true,
+      }
     })()`)
-    await shot('07-goal-scorer.png')
+    const readBall = () => evaluate(`(() => {
+      const M = window.__sanPhuiCheckMatch, g = window.__sanPhuiRuntime, body = window.__sanPhuiBallBody
+      const st = M.match.getState(), bt = body ? body.translation() : null
+      return {
+        hasBody: !!body, ball: bt ? [bt.x, bt.y, bt.z] : null,
+        runtimeBall: [g.ballPosition.x, g.ballPosition.y, g.ballPosition.z],
+        netImpact: { ...g.netImpact }, focus: [g.goalFocusX, g.goalFocusY],
+        nameTagsHidden: g.nameTagsHidden === true,
+        phase: st.phase.kind, result: st.phase.kind === 'result' ? st.phase.result : null,
+        elapsed: M.celebrationElapsed(), duration: M.celebrationDuration(),
+        goals: st.goals, away: st.away, scorer: st.scorer,
+      }
+    })()`)
+    // Place the real Rapier ball at a close-range corner and let real physics/BallStep/judgeBall score it.
+    const stageRealGoal = async (side = 1, minElapsed = 0.2) => {
+      const staged = await evaluate(`(() => {
+        const M = window.__sanPhuiCheckMatch, g = window.__sanPhuiRuntime, body = window.__sanPhuiBallBody
+        if (!body) return { ok: false, reason: 'no ball body' }
+        if (M.match.getState().paused) M.togglePause()
+        if (M.match.getState().phase.kind === 'result' || M.match.getState().phase.kind === 'fullTime') M.resetPlay()
+        if (M.match.getState().phase.kind === 'restart') M.resumePlay()
+        if (M.match.getState().phase.kind !== 'playing') return { ok: false, reason: M.match.getState().phase.kind }
+        const side = ${side}
+        body.setEnabled(true)
+        body.setTranslation({ x: side * 13.25, y: 0.9, z: side * 1.45 }, true)
+        body.setLinvel({ x: side * 5, y: 0.45, z: side * 0.4 }, true)
+        body.setAngvel({ x: 0, y: 0, z: 0 }, true)
+        g.netImpact.speed = 0; g.netImpact.y = 0; g.netImpact.z = 0; g.netImpact.delay = 0
+        return { ok: true, phase: M.match.getState().phase.kind }
+      })()`)
+      if (!staged.ok) return { staged, seen: false }
+      const capture = await evaluate(`(async () => {
+        const M = window.__sanPhuiCheckMatch, g = window.__sanPhuiRuntime, body = window.__sanPhuiBallBody
+        const raf = () => new Promise(resolve => requestAnimationFrame(() => resolve()))
+        let seen = false
+        for (let i = 0; i < 1500; i++) {
+          const phase = M.match.getState().phase
+          if (phase.kind === 'result' && (phase.result === 'goal' || phase.result === 'away')) { seen = true; break }
+          await raf()
+        }
+        if (!seen) return { seen: false }
+        for (let i = 0; i < 1500; i++) {
+          if (M.celebrationElapsed() >= ${minElapsed}) break
+          await raf()
+        }
+        if (!M.match.getState().paused) M.togglePause()
+        await raf(); await raf()
+        const st = M.match.getState(), bt = body.translation(), bv = body.linvel()
+        return { seen: true, paused: st.paused, result: st.phase.kind === 'result' ? st.phase.result : null,
+          elapsed: M.celebrationElapsed(), duration: M.celebrationDuration(), scorer: st.scorer,
+          goals: st.goals, away: st.away, ball: [bt.x, bt.y, bt.z], ballVel: [bv.x, bv.y, bv.z],
+          runtimeBall: [g.ballPosition.x, g.ballPosition.y, g.ballPosition.z],
+          netImpact: { ...g.netImpact }, focus: [g.goalFocusX, g.goalFocusY], nameTagsHidden: g.nameTagsHidden === true }
+      })()`)
+      // The pause dialog appears after pausing; hide it so screenshots show the cinematic, then read the overlay.
+      await hideDialog()
+      await sleep(70)
+      return { staged, ...capture }
+    }
+
+    // 1) Impact beat at ~0.3 s driven by a real physics goal (ball rendered in the net).
+    const impactCapture = await stageRealGoal(1, 0.2)
+    const impactArrived = await waitFor(() => evaluate(`(() => {
+      const el = document.querySelector('.goal-moment')
+      if (!el) return false
+      const impact = el.querySelector('.goal-impact'), hero = el.querySelector('.goal-hero')
+      return el.dataset.paused === 'true' && el.dataset.phase === 'impact' &&
+        parseFloat(getComputedStyle(impact).opacity) > 0.4 && parseFloat(getComputedStyle(hero).opacity) < 0.1
+    })()`), 8000)
+    await hideDialog()
+    await sleep(80)
+    const impact = { elapsed: await evaluate(`window.__sanPhuiCheckMatch.celebrationElapsed()`), state: await readMoment() }
+    await sleep(240)
+    const impactLater = { elapsed: await evaluate(`window.__sanPhuiCheckMatch.celebrationElapsed()`), state: await readMoment() }
+    await shot('08-goal-impact.png')
+    const impactFrozen = Math.abs(impactLater.elapsed - impact.elapsed) < 1e-6 &&
+      impactLater.state?.phase === impact.state?.phase && impactLater.state?.impactOpacity === impact.state?.impactOpacity &&
+      impact.state?.linesPlayState === 'paused'
+    // The rendered ball must physically be inside the goal, with real net-impact data (catches missing-ball staging).
+    const ball = impactCapture.ball ?? null
+    const ballOk = !!(impactCapture.seen && impactCapture.staged?.ok && impactCapture.hasOwnProperty('ball') &&
+      ball && ball[0] > 13.7 && ball[0] < 17 && Math.abs(ball[2]) < 2.8 && ball[1] < 2.5 &&
+      Math.hypot(impactCapture.runtimeBall[0] - ball[0], impactCapture.runtimeBall[2] - ball[2]) < 0.7 &&
+      impactCapture.netImpact.speed > 3 && Math.abs(impactCapture.netImpact.z) < 2.6 && impactCapture.netImpact.y < 2.4 &&
+      impactCapture.nameTagsHidden === true)
+    const impactFocus = impactCapture.focus ?? [0, 0]
+    const burstParsed = (impact.state?.burst ?? []).map(value => parseFloat(value))
+    const focusAligned = impactFocus.every(value => value >= 0 && value <= 100) &&
+      burstParsed.length === 2 && burstParsed.every(Number.isFinite) &&
+      Math.abs(burstParsed[0] - impactFocus[0]) < 0.6 && Math.abs(burstParsed[1] - impactFocus[1]) < 0.6
+    const impactOk = impactCapture.seen && impactArrived && impact.state?.side === 'red' && impact.state?.phase === 'impact' &&
+      impact.state?.title === 'VÀO!!!' && impact.state?.number === '10' && impact.state?.player === 'TUẤN' &&
+      cleanScore(impact.state?.score) === '1–0' && Number(impact.state?.impactOpacity) > 0.4 &&
+      impact.state?.role === 'status' && String(impact.state?.aria).includes('#10 TUẤN') && String(impact.state?.aria).includes('1 – 0') &&
+      focusAligned && impactFrozen
+
+    // 2) Hero beat at ~1.4 s: clean frame (HUD and nameplates hidden) plus settled scorer card.
+    await evaluate(`(() => {
+      const M = window.__sanPhuiCheckMatch
+      const current = M.celebrationElapsed()
+      M.togglePause()
+      M.tick(Math.max(0.01, 1.4 - current))
+    })()`)
+    await nextFrames()
     await evaluate(`window.__sanPhuiCheckMatch.togglePause()`)
-    summary.checks.scorerName = summary.scorer.result === 'goal' && summary.scorer.scorer?.name === 'Tuấn' && summary.scorer.scorer?.ownGoal === false && summary.scorer.banner === true
+    const heroArrived = await waitFor(() => evaluate(`(() => {
+      const el = document.querySelector('.goal-moment')
+      if (!el) return false
+      const impact = el.querySelector('.goal-impact'), hero = el.querySelector('.goal-hero')
+      return el.dataset.paused === 'true' && el.dataset.phase === 'hero' &&
+        parseFloat(getComputedStyle(hero).opacity) > 0.85 && parseFloat(getComputedStyle(impact).opacity) < 0.05
+    })()`), 8000)
+    await sleep(80)
+    await hideDialog()
+    await sleep(50)
+    const hero = { elapsed: await evaluate(`window.__sanPhuiCheckMatch.celebrationElapsed()`), state: await readMoment() }
+    const heroBall = await readBall()
+    await sleep(200)
+    const heroLater = await readMoment()
+    await shot('08-goal-hero.png')
+    const heroFrozen = hero.state?.heroOpacity === heroLater?.heroOpacity && hero.state?.paused === 'true' && heroLater?.linesPlayState === 'paused'
+    const heroClean = hero.state && !hero.state.hudButtonsVisible && !hero.state.chromeTextVisible && hero.state.nameTagsHidden === true
+    // Phone landscape layout at the hero phase.
+    await send('Emulation.setDeviceMetricsOverride', { width: 844, height: 390, deviceScaleFactor: 1, mobile: false })
+    await sleep(380)
+    const phoneHero = await readMoment()
+    await shot('08-goal-hero-phone.png')
+    await send('Emulation.setDeviceMetricsOverride', { width: 1280, height: 800, deviceScaleFactor: 1, mobile: false })
+    await sleep(200)
+    const phoneOk = phoneHero?.phase === 'hero' && fits(phoneHero?.titleRect, phoneHero?.viewport) &&
+      fits(phoneHero?.cardRect, phoneHero?.viewport) && cleanScore(phoneHero?.score) === '1–0' &&
+      !phoneHero?.hudButtonsVisible && !phoneHero?.chromeTextVisible && phoneHero?.nameTagsHidden === true
+
+    const heroOk = heroArrived && hero.state?.side === 'red' && hero.state?.phase === 'hero' &&
+      hero.state?.title === 'VÀO!!!' && hero.state?.number === '10' && hero.state?.player === 'TUẤN' &&
+      String(hero.state?.roleLine).includes('Ghi bàn') && String(hero.state?.roleLine).includes('Đội đỏ') &&
+      cleanScore(hero.state?.score) === '1–0' && Number(hero.state?.heroOpacity) > 0.85 && Number(hero.state?.impactOpacity) < 0.05 &&
+      fits(hero.state?.titleRect, hero.state?.viewport) && fits(hero.state?.cardRect, hero.state?.viewport) && heroClean
+
+    // 3) Own-goal copy check (blue scores from a red #4 touch) while paused at impact.
+    await evaluate(`(() => {
+      const M = window.__sanPhuiCheckMatch
+      if (M.match.getState().paused) M.togglePause()
+      M.resetPlay()
+      M.score('away', 0, 4)
+      M.tick(0.3)
+    })()`)
+    await nextFrames()
+    await evaluate(`(() => { const M = window.__sanPhuiCheckMatch; if (!M.match.getState().paused) M.togglePause() })()`)
+    const ownGoalArrived = await waitFor(() => evaluate(`document.querySelector('.goal-moment')?.dataset.side === 'blue' && document.querySelector('.goal-moment')?.dataset.paused === 'true'`), 5000)
+    await hideDialog()
+    await sleep(90)
+    const ownGoalState = await readMoment()
+    // Advance the pause to the hero card so the blue/own-goal styling is captured too.
+    await evaluate(`(() => {
+      const M = window.__sanPhuiCheckMatch
+      if (M.match.getState().paused) M.togglePause()
+      M.tick(Math.max(0.01, 1.4 - M.celebrationElapsed()))
+    })()`)
+    await nextFrames()
+    await evaluate(`(() => { const M = window.__sanPhuiCheckMatch; if (!M.match.getState().paused) M.togglePause() })()`)
+    await hideDialog()
+    await waitFor(() => evaluate(`document.querySelector('.goal-moment')?.dataset.phase === 'hero' && document.querySelector('.goal-moment')?.dataset.paused === 'true'`), 5000)
+    await sleep(80)
+    const ownGoalHero = await readMoment()
+    await shot('08-goal-own-goal.png')
+    const ownGoalOk = ownGoalArrived && ownGoalState?.side === 'blue' && ownGoalState?.number === '4' && ownGoalState?.player === 'HÙNG' &&
+      String(ownGoalState?.roleLine).includes('Phản lưới') && cleanScore(ownGoalState?.score) === '1–1' &&
+      String(ownGoalState?.aria).includes('Phản lưới') && String(ownGoalState?.aria).includes('#4 HÙNG') &&
+      ownGoalHero?.side === 'blue' && ownGoalHero?.phase === 'hero' && String(ownGoalHero?.roleLine).includes('Phản lưới')
+
+    // 4) Reduced motion: emulate the feature live, stage a real goal, verify calm title/card and broadcast camera.
+    await send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'reduce' }] })
+    const reducedActive = await waitFor(() => evaluate(`window.matchMedia('(prefers-reduced-motion: reduce)').matches === true`), 2500)
+    await sleep(120)
+    const reducedGoal = await stageRealGoal(1, 0.5)
+    await waitFor(() => evaluate(`document.querySelector('.goal-moment')?.dataset.reduced === 'true'`), 3000)
+    await sleep(70)
+    await hideDialog()
+    await sleep(50)
+    const reducedMoment = await readMoment()
+    const reducedBall = await readBall()
+    await shot('08-goal-reduced.png')
+    const reducedOk = reducedActive && reducedGoal.seen && reducedGoal.paused && reducedMoment?.reduced === 'true' &&
+      reducedMoment?.side === 'red' && reducedMoment?.impactDisplay === 'none' &&
+      Number(reducedMoment?.heroOpacity) > 0.85 && reducedMoment?.halftoneAnim === 'none' && reducedMoment?.ballAnim === 'none' &&
+      Math.abs(parseFloat(reducedMoment?.shakeX || '0')) < 1e-6 &&
+      reducedBall?.focus?.[0] === 50 && reducedBall?.focus?.[1] === 42 &&
+      reducedMoment?.title === 'VÀO!!!' && reducedMoment?.player === 'TUẤN' && cleanScore(reducedMoment?.score) === '2–1'
+    // Clearing the emulated feature must update the live matchMedia listener while the result is still open.
+    await send('Emulation.setEmulatedMedia', { media: '', features: [] })
+    const reducedCleared = await waitFor(() => evaluate(
+      `window.matchMedia('(prefers-reduced-motion: reduce)').matches === false && document.querySelector('.goal-moment')?.dataset.reduced === 'false'`
+    ), 3000)
+
+    // 5) Restore a clean unpaused 5v5 state and default media/viewport for the next run.
+    await send('Emulation.setEmulatedMedia', { media: '', features: [] })
+    await evaluate(`(() => {
+      const M = window.__sanPhuiCheckMatch, g = window.__sanPhuiRuntime
+      if (M.match.getState().paused) M.togglePause()
+      M.resetPlay()
+      g.kickoffTeam = 1
+      g.resetBall = true
+    })()`)
+    await nextFrames()
+    await evaluate(`(() => { const M = window.__sanPhuiCheckMatch; if (M.match.getState().phase.kind === 'restart') M.resumePlay() })()`)
+    await nextFrames()
+    await hideDialog()
+    await sleep(80)
+    const cleaned = await evaluate(`(() => {
+      const M = window.__sanPhuiCheckMatch
+      const st = M.match.getState()
+      return { paused: st.paused, phase: st.phase.kind, goalMoment: !!document.querySelector('.goal-moment'),
+        dialog: !!document.querySelector('[role="dialog"]') }
+    })()`)
+
+    summary.goalCinematic = {
+      staged: impactCapture.staged, result: impactCapture.result, scorer: impactCapture.scorer,
+      duration: impactCapture.duration, elapsed: impactCapture.elapsed,
+      impactArrived, heroArrived, impactFrozen, heroFrozen,
+      impact: { elapsed: impact.elapsed, ball, runtimeBall: impactCapture.runtimeBall, netImpact: impactCapture.netImpact,
+        focus: impactCapture.focus, state: impact.state },
+      hero: { elapsed: hero.elapsed, state: hero.state, ball: heroBall },
+      phoneHero, ownGoal: ownGoalState, ownGoalHero,
+      reduced: { activated: reducedActive, goal: reducedGoal, moment: reducedMoment, ball: reducedBall, cleared: reducedCleared },
+      cleaned,
+    }
+    summary.checks.goalCinematicBall = !!ballOk
+    summary.checks.goalCinematicImpact = !!impactOk
+    summary.checks.goalCinematicHero = !!heroOk
+    summary.checks.goalCinematicHud = !!(heroClean && phoneHero?.nameTagsHidden && !phoneHero?.hudButtonsVisible)
+    summary.checks.goalCinematicPaused = !!(impactFrozen && heroFrozen)
+    summary.checks.goalCinematicPhone = !!phoneOk
+    summary.checks.goalCinematicOwnGoal = !!ownGoalOk
+    summary.checks.goalCinematicReduced = !!reducedOk
+    summary.checks.goalCinematicReducedLive = !!reducedCleared
+    summary.checks.goalCinematicCleanup = !!(cleaned.paused === false && cleaned.phase !== 'result' && cleaned.goalMoment === false)
+    summary.checks.scorerName = !!(summary.goalCinematic.result === 'goal' && summary.goalCinematic.scorer?.name === 'Tuấn' &&
+      summary.goalCinematic.scorer?.ownGoal === false && impactOk && heroOk && ballOk)
   }
 
   summary.checks.webgl = summary.page.webgl && summary.page.contextLost === false
