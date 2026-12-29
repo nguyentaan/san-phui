@@ -1,4 +1,5 @@
 import * as THREE from 'three'
+import { BODY, HEAD_CENTER } from './PlayerRig'
 import type { PlayerAnimation } from '../../../shared/types/animation'
 
 export const ACTION_DURATION = { kick: 0.65, pass: 0.5, tackle: 0.85, fall: 1.3, celebrate: 1.8 } as const
@@ -6,7 +7,7 @@ const joints = ['Hips', 'Spine', 'Head', 'LeftArm', 'RightArm', 'LeftForearm', '
 type Joint = typeof joints[number]
 type Vec3 = [number, number, number]
 /** Joint rotations, squash of the hips and spine (volume kept), and height off the ground. */
-type Pose = Partial<Record<Joint, Vec3>> & { squash?: number; stretch?: number; air?: number; reach?: number }
+type Pose = Partial<Record<Joint, Vec3>> & { squash?: number; stretch?: number; air?: number }
 /** Extra clips that only the view uses: other ways to celebrate, and losing. */
 export type ClipName = PlayerAnimation | 'celebrate2' | 'celebrate3' | 'dejected'
 
@@ -23,26 +24,29 @@ function pose(name: ClipName, t: number, duration: number): Pose {
   const wave = Math.sin(t * Math.PI * 2), double = Math.cos(t * Math.PI * 4)
   const p: Pose = { LeftArm: [0, 0, -0.2], RightArm: [0, 0, 0.2] }
   if (name === 'idle') {
-    // Breathing, a shift of weight and a look around.
-    p.stretch = 0.035 * double
-    p.Hips = [0, 0, 0.04 * wave]
-    p.Spine = [0.04 + 0.03 * double, 0.08 * wave, -0.04 * wave]
-    p.Head = [-0.03 * double, 0.22 * wave, 0.07 * wave]
-    p.LeftArm = [0.05 * wave, 0, -0.24 - 0.06 * double]
-    p.RightArm = [-0.05 * wave, 0, 0.24 + 0.06 * double]
-    p.LeftForearm = p.RightForearm = [-0.3 - 0.1 * double, 0, 0]
-    p.LeftThigh = [-0.06, 0, -0.05]
-    p.RightThigh = [-0.06, 0, 0.05]
-    p.LeftShin = p.RightShin = [0.12 + 0.06 * double, 0, 0]
+    // A confident ready stance: feet apart, knees loose, chin down, fists held off the hips.
+    p.stretch = 0.025 * double
+    p.Hips = [0, 0, 0.025 * wave]
+    p.Spine = [0.07 + 0.02 * double, 0.07 * wave, -0.025 * wave]
+    p.Head = [0.04 - 0.02 * double, 0.2 * wave, 0.04 * wave]
+    p.LeftArm = [0.07 + 0.04 * wave, 0, -0.26 - 0.04 * double]
+    p.RightArm = [0.07 - 0.04 * wave, 0, 0.26 + 0.04 * double]
+    p.LeftForearm = p.RightForearm = [-0.42 - 0.08 * double, 0, 0]
+    p.LeftThigh = [-0.3, 0, -0.13]
+    p.RightThigh = [0.08, 0, 0.13]
+    p.LeftShin = [0.36 + 0.05 * double, 0, 0]
+    p.RightShin = [0.14 + 0.05 * double, 0, 0]
   } else if (name === 'walk' || name === 'run' || name === 'sprint') {
-    const [a, lean, bounce, flight, elbow] = name === 'walk' ? [0.45, 0.07, 0.03, 0, 0.5] : name === 'run' ? [0.82, 0.2, 0.07, 0.055, 1.15] : [1.12, 0.48, 0.08, 0.085, 1.5]
+    const [a, lean, bounce, flight, elbow] = name === 'walk' ? [0.45, 0.08, 0.02, 0, 0.55] : name === 'run' ? [0.85, 0.28, 0.05, 0.06, 1.4] : [1.12, 0.62, 0.05, 0.1, 1.75]
     // Feet strike at 0 and half way, fly in between.
     p.air = flight * (1 - double) / 2
     p.squash = bounce * double
     p.Spine = [lean, 0.16 * wave, 0.05 * wave]
     p.Head = [-lean * 0.7, -0.12 * wave, 0]
-    p.LeftThigh = [a * wave - lean * 0.35, 0, 0]
-    p.RightThigh = [-a * wave - lean * 0.35, 0, 0]
+    // The knee drives higher in front than the leg trails behind.
+    const leg = (swing: number) => swing * (swing < 0 ? 1.2 : 0.9) - lean * 0.45
+    p.LeftThigh = [leg(a * wave), 0, 0]
+    p.RightThigh = [leg(-a * wave), 0, 0]
     p.LeftShin = [Math.max(0, -Math.sin(t * Math.PI * 2 + 0.65)) * a * 1.7 + 0.12, 0, 0]
     p.RightShin = [Math.max(0, Math.sin(t * Math.PI * 2 + 0.65)) * a * 1.7 + 0.12, 0, 0]
     p.LeftArm = [-a * 1.1 * wave, 0, -0.2 - a * 0.12]
@@ -53,14 +57,14 @@ function pose(name: ClipName, t: number, duration: number): Pose {
     // Wind up, snap through the ball at 0.25 s, follow through, recover.
     const s = t * duration, size = name === 'kick' ? 1 : 0.6
     const curve = (wind: number, hit: number, follow: number) => size * keys(s, [[0, 0], [0.14, wind], [0.25, hit], [0.34, follow], [duration, 0]])
-    p.RightThigh = [curve(1.25, -0.65, -1.85), name === 'pass' ? curve(-0.4, -1.1, -1.2) : 0, 0]
-    p.RightShin = [curve(1.9, 0.2, 0.1), 0, 0]
+    p.RightThigh = [curve(1.5, -0.65, -2.1), name === 'pass' ? curve(-0.4, -1.1, -1.2) : 0, 0]
+    p.RightShin = [curve(2.3, 0.2, 0.05), 0, 0]
     p.LeftThigh = [curve(-0.35, -0.25, 0.1), 0, curve(-0.15, -0.2, -0.1)]
     p.LeftShin = [curve(0.55, 0.45, 0.2), 0, 0]
-    p.Spine = [curve(0.2, 0.05, -0.32), curve(0.55, -0.1, -0.6), curve(0.05, -0.2, -0.15)]
+    p.Spine = [curve(0.32, 0.08, -0.4), curve(0.75, -0.1, -0.75), curve(0.05, -0.25, -0.18)]
     p.Head = [curve(0.1, 0.3, 0.1), curve(-0.4, 0.05, 0.4), 0]
-    p.LeftArm = [curve(-0.9, -0.5, 0.5), 0, -0.2 + curve(-1.3, -1.2, -0.9)]
-    p.RightArm = [curve(0.7, 0.2, -0.8), 0, 0.2 + curve(0.5, 1, 1.1)]
+    p.LeftArm = [curve(-1.2, -0.6, 0.6), 0, -0.2 + curve(-1.4, -1.3, -0.9)]
+    p.RightArm = [curve(0.95, 0.25, -1), 0, 0.2 + curve(0.7, 1.1, 1.1)]
     p.LeftForearm = p.RightForearm = [curve(-0.5, -0.4, -0.3), 0, 0]
     p.squash = curve(0.1, -0.04, -0.09)
     p.air = Math.max(0, curve(-0.05, 0, 0.06))
@@ -103,46 +107,44 @@ function pose(name: ClipName, t: number, duration: number): Pose {
     const up = keys(t, [[0, 0], [0.14, 1], [0.84, 1], [1, 0.55]])
     const hop = Math.max(0, Math.sin((t - 0.08) * Math.PI * 4.4)) * (t > 0.08 && t < 0.99 ? 1 : 0)
     const land = keys(t, [[0, 0], [0.07, 0.14], [0.18, -0.1], [0.3, 0], [0.5, 0.1], [0.64, -0.08], [1, 0]])
-    p.squash = land
-    // Short chibi arms stretch, or the hands would never clear the big head.
-    p.reach = 0.4 * up
+    p.squash = land * 0.6
     p.LeftShin = p.RightShin = [Math.max(0, land) * 4, 0, 0]
     p.LeftThigh = [-Math.max(0, land) * 2, 0, -0.1 * up]
     p.RightThigh = [-Math.max(0, land) * 2, 0, 0.1 * up]
     if (name === 'celebrate') {
-      // Jumping for joy, both arms in a V.
-      p.air = 0.3 * hop
-      p.LeftArm = [-0.95 * up, 0, -0.2 - 2.15 * up]
-      p.RightArm = [-0.95 * up, 0, 0.2 + 2.15 * up]
-      p.LeftForearm = [0, 0, -0.25 * up]
-      p.RightForearm = [0, 0, 0.25 * up]
-      p.LeftShin = [p.LeftShin[0] + 1.3 * hop, 0, 0]
-      p.RightShin = [p.RightShin[0] + 0.7 * hop, 0, 0]
-      p.Spine = [-0.2 * up, 0, 0]
-      p.Head = [-0.25 * up, 0.2 * wave, 0]
+      // A leap, one fist to the sky and the other cocked, a knee driven up.
+      p.air = 0.34 * hop
+      p.RightArm = [-2.95 * up, 0, 0.2 + 0.2 * up]
+      p.RightForearm = [-0.08 * up, 0, 0]
+      p.LeftArm = [0.45 * up, 0, -0.2 - 0.45 * up]
+      p.LeftForearm = [-2 * up, 0, 0]
+      p.LeftThigh = [p.LeftThigh[0] - 1.35 * hop, 0, -0.14 * up]
+      p.LeftShin = [p.LeftShin[0] + 1.9 * hop, 0, 0]
+      p.RightShin = [p.RightShin[0] + 0.45 * hop, 0, 0]
+      p.Spine = [-0.16 * up, -0.3 * up, -0.08 * up]
+      p.Head = [-0.3 * up, 0.25 * up, 0.08 * up]
     } else if (name === 'celebrate2') {
-      // Pumping one fist, knee up.
-      const pump = Math.sin(t * Math.PI * 8) * up
-      p.RightArm = [-2.45 * up + 0.4 * pump, 0, 0.2 + 0.55 * up]
-      p.RightForearm = [-0.55 * up - 0.45 * pump, 0, 0]
-      p.LeftArm = [0.5 * up, 0, -0.2 - 0.6 * up]
-      p.LeftForearm = [-1.3 * up, 0, 0]
-      p.LeftThigh = [-1.5 * up, 0, -0.1]
-      p.LeftShin = [1.8 * up, 0, 0]
-      p.Spine = [0.2 * up + 0.12 * pump, -0.35 * up, 0]
-      p.Head = [-0.2 * up, 0.2 * up, 0]
-      p.air = 0.12 * hop
+      // Down on both knees, leaning back, fists clenched in a roar.
+      const down = keys(t, [[0, 0], [0.22, 1], [0.84, 1], [1, 0.5]]), shake = Math.sin(t * Math.PI * 12) * down
+      p.LeftThigh = [-0.12 * down, 0, -0.1 - 0.16 * down]
+      p.RightThigh = [-0.12 * down, 0, 0.1 + 0.16 * down]
+      p.LeftShin = p.RightShin = [1.75 * down, 0, 0]
+      p.Spine = [-0.4 * down, 0.04 * shake, 0]
+      p.Head = [-0.3 * down, 0, 0.03 * shake]
+      p.LeftArm = [0.25 * down, 0, -0.2 - 0.75 * down - 0.05 * shake]
+      p.RightArm = [0.25 * down, 0, 0.2 + 0.75 * down + 0.05 * shake]
+      p.LeftForearm = p.RightForearm = [-1.75 * down, 0, 0]
+      p.squash = 0
     } else {
-      // Aeroplane: arms out, swooping from side to side.
-      const bank = Math.sin(t * Math.PI * 4) * up
-      p.LeftArm = [0, 0, -0.2 - 1.4 * up]
-      p.RightArm = [0, 0, 0.2 + 1.4 * up]
-      p.Spine = [0.32 * up, 0.35 * bank, 0.4 * bank]
-      p.Head = [-0.35 * up, -0.2 * bank, -0.2 * bank]
-      p.LeftThigh = [-0.3 * up + 0.7 * bank, 0, 0]
-      p.RightThigh = [-0.3 * up - 0.7 * bank, 0, 0]
-      p.LeftShin = [0.3 + 0.8 * Math.max(0, -bank), 0, 0]
-      p.RightShin = [0.3 + 0.8 * Math.max(0, bank), 0, 0]
+      // Chest out, arms flung wide, head back.
+      const sway = Math.sin(t * Math.PI * 4) * up
+      p.LeftArm = [0.3 * up, 0, -0.2 - 1.3 * up]
+      p.RightArm = [0.3 * up, 0, 0.2 + 1.3 * up]
+      p.LeftForearm = p.RightForearm = [-0.3 * up, 0, 0]
+      p.Spine = [-0.3 * up, 0.18 * sway, 0.07 * sway]
+      p.Head = [-0.35 * up, -0.12 * sway, 0]
+      p.LeftThigh = [p.LeftThigh[0] + 0.05 * up, 0, -0.1 - 0.24 * up]
+      p.RightThigh = [p.RightThigh[0] - 0.2 * up, 0, 0.1 + 0.24 * up]
     }
   }
   return p
@@ -156,16 +158,17 @@ function createGauge() {
     parent.add(o)
     return o
   }
-  const hips = joint(new THREE.Object3D(), 0, 0), spine = joint(hips, 0, 0.12), head = joint(spine, 0, 0.57)
+  const size = BODY.field
+  const hips = joint(new THREE.Object3D(), 0, 0), spine = joint(hips, 0, size.spine), head = joint(spine, 0, size.head)
   const legs = [-1, 1].map(s => {
-    const thigh = joint(hips, s * 0.125, -0.03)
-    return { thigh, shin: joint(thigh, 0, -0.25) }
+    const thigh = joint(hips, s * size.hip, -0.03)
+    return { thigh, shin: joint(thigh, 0, -size.knee) }
   })
   const limbs: Partial<Record<Joint, THREE.Object3D>> = { Hips: hips, Spine: spine, Head: head, LeftThigh: legs[0].thigh, RightThigh: legs[1].thigh, LeftShin: legs[0].shin, RightShin: legs[1].shin }
   // Points that can touch the ground, with the radius around them: soles, knees, seat, back and head.
   const touching: [THREE.Object3D, number, number, number, number][] = [
-    ...legs.flatMap(({ shin }) => [[shin, -0.08, -0.35, 0, 0], [shin, 0.17, -0.35, 0, 0], [shin, 0, 0, 0, 0.07]] as [THREE.Object3D, number, number, number, number][]),
-    [hips, 0, 0, 0, 0.14], [spine, 0, 0.2, 0, 0.16], [head, 0, 0.06, 0, 0.3],
+    ...legs.flatMap(({ shin }) => [[shin, -0.085, -size.sole, 0, 0], [shin, 0.17, -size.sole, 0, 0], [shin, 0, 0, 0, 0.055]] as [THREE.Object3D, number, number, number, number][]),
+    [hips, 0, 0, 0, 0.11], [spine, 0, 0.22, 0, 0.14], [head, 0, HEAD_CENTER.y, 0, 0.19],
   ]
   const point = new THREE.Vector3()
   return { limbs, spine, hips, lowest: () => {
@@ -182,7 +185,7 @@ export function createPlayerClips(): Record<ClipName, THREE.AnimationClip> {
     const name = key as ClipName
     const times = Array.from({ length: 41 }, (_, i) => i * duration / 40)
     const rotations = joints.map((): number[] => [])
-    const heights: number[] = [], hipScales: number[] = [], spineScales: number[] = [], armScales: number[] = []
+    const heights: number[] = [], hipScales: number[] = [], spineScales: number[] = []
     times.forEach((_, i) => {
       const p = pose(name, i / 40, duration)
       const wide = (y: number) => [1 / Math.sqrt(y), y, 1 / Math.sqrt(y)]
@@ -198,15 +201,12 @@ export function createPlayerClips(): Record<ClipName, THREE.AnimationClip> {
       heights.push((p.air ?? 0) - gauge.lowest())
       hipScales.push(...hips)
       spineScales.push(...spine)
-      armScales.push(1, 1 + (p.reach ?? 0), 1)
     })
     return [name, new THREE.AnimationClip(name, duration, [
       ...joints.map((joint, j) => new THREE.QuaternionKeyframeTrack(`${joint}.quaternion`, times, rotations[j])),
       new THREE.NumberKeyframeTrack('Hips.position[y]', times, heights),
       new THREE.VectorKeyframeTrack('Hips.scale', times, hipScales),
       new THREE.VectorKeyframeTrack('Spine.scale', times, spineScales),
-      new THREE.VectorKeyframeTrack('LeftArm.scale', times, armScales),
-      new THREE.VectorKeyframeTrack('RightArm.scale', times, armScales),
     ])]
   })) as Record<ClipName, THREE.AnimationClip>
 }

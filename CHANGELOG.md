@@ -1,5 +1,14 @@
 # SÂN PHỦI · Version history
 
+## v0.36.0 · Sports-anime players
+
+- Players are redrawn in a sports-anime style: about five heads tall, slim long legs, a real neck, loose sleeves, wide shorts and slim boots.
+- New faces with sharp lash lines, tall layered eyes, slanted brows and a pointed chin, in seven expressions.
+- Every named player has a new hairstyle of a few large locks with one band of light: swept spikes with a crimson streak (red 10), a high knot and tail with a silver streak (blue 10), bowl, side sweep, crop in a headband, bob, curls and a shaggy cut with teal tips.
+- Characters have one crisp step of shadow and a finer ink line. New ready stance, sprint, kick and three goal celebrations. Kick and tackle timing is unchanged.
+- The neighbours share the new faces, about four heads tall.
+- Keeper saves are unchanged: the joints that drive the contact zones did not move.
+
 ## v0.35.0 · Notebook panels and comic effects
 
 Fourth step of the visual redesign ([art direction](docs/art-direction.md)). Rules, physics, AI, camera, wording and keys are unchanged.

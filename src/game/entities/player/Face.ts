@@ -21,7 +21,7 @@ export function expressionFor(animation: PlayerAnimation, feeling: 'joy' | 'dism
   return feeling ?? busy[animation] ?? 'neutral'
 }
 
-const TURN = 0.6
+const TURN = 0.75
 
 /** Shows one of the face patches and blinks at irregular moments. Presentation only, nothing reads it back. */
 export function createFace(root: THREE.Object3D) {
