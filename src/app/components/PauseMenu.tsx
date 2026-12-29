@@ -1,6 +1,8 @@
 import { useState } from 'react'
+import { useStore } from 'zustand'
 import { MatchOptions } from './MatchOptions'
 import { inputManager } from '../../game/controls/InputManager'
+import { match } from '../../game/systems/Match'
 
 const CONTROLS = [
   ['← ↑ ↓ →', 'Di chuyển và chọn hướng'],
@@ -20,7 +22,7 @@ const CONTROLS = [
 ]
 
 const RULES = [
-  'Thử thách 5 cú sút. Vào lưới được 1 điểm, đúng góc được 2 điểm.',
+  'Thử thách 5 cú sút. Vào lưới được 1 điểm, đúng góc được 2 điểm. Đủ 10 điểm thì sút tiếp tới khi trượt góc. Chỉ dùng cú sút thường.',
   'Trận đấu kéo dài 3 phút. Đồng hồ dừng khi bóng ngoài cuộc.',
   'Xoạc trúng bóng thì cướp được bóng. Xoạc hụt thì nằm sân.',
   'Khi đối thủ đá, dùng phím mũi tên để chọn vị trí phòng thủ.',
@@ -31,6 +33,7 @@ const RULES = [
 
 export function PauseMenu() {
   const [showSettings, setShowSettings] = useState(false)
+  const challenge = useStore(match, state => !!state.challenge)
   return (
     <div role="dialog" aria-modal="true" aria-labelledby="pause-title"
       className="pointer-events-auto absolute inset-0 z-10 flex items-center justify-center overflow-y-auto bg-charcoal/60 p-4">
@@ -43,7 +46,7 @@ export function PauseMenu() {
           </button>
           <button type="button" onClick={() => setShowSettings(!showSettings)}
             className="rounded-lg bg-white/10 px-4 py-2 font-bold hover:bg-white/20">
-            {showSettings ? 'Cách chơi' : 'Chế độ và độ khó'}
+            {showSettings ? 'Cách chơi' : challenge ? 'Chế độ' : 'Chế độ và độ khó'}
           </button>
         </div>
         {showSettings ? <div className="mt-4"><MatchOptions /></div> : <>

@@ -1,6 +1,6 @@
 # SÂN PHỦI · Lộ trình phát triển
 
-Bản v0.24.0 có chế độ tập sút, thử thách 5 cú sút chơi được bằng cảm ứng, thi đấu 1v1 đến 5v5, ba mức khó và bảng thống kê cuối trận. Vòng tròn giữa sân dùng bán kính 3 m. Vạch khu phạt đền và luật dùng chung cung 6 m tính từ hai cột dọc.
+Bản v0.25.0 có chế độ tập sút, thử thách 5 cú sút chơi được bằng cảm ứng và gửi được kèo cho bạn bè, thi đấu 1v1 đến 5v5, ba mức khó và bảng thống kê cuối trận. Vòng tròn giữa sân dùng bán kính 3 m. Vạch khu phạt đền và luật dùng chung cung 6 m tính từ hai cột dọc.
 
 ## Việc cần sửa
 
@@ -19,7 +19,7 @@ Bản v0.24.0 có chế độ tập sút, thử thách 5 cú sút chơi được
 
 ## Kiểm tra trước khi phát hành
 
-Chạy `node check-duel.mjs`, `npm run lint -- src` và `npm run build`. Chơi thử Tập sút, 5 cú sút, 1v1 và 5v5. Kiểm tra kỷ lục sau khi tải lại trang. Kiểm tra giao bóng sau bàn thắng, tạm dừng khi rời cửa sổ, kết thúc trận và đá lại.
+Chạy `node check-duel.mjs`, `npm run lint -- src` và `npm run build`. Chơi thử Tập sút, 5 cú sút, 1v1 và 5v5. Kiểm tra kỷ lục sau khi tải lại trang. Gửi thử một đường dẫn thách bạn giữa hai điện thoại. Kiểm tra giao bóng sau bàn thắng, tạm dừng khi rời cửa sổ, kết thúc trận và đá lại.
 
 Mỗi trận hiện kéo dài 3 phút. Giao bóng mặc định chuyền về sân nhà theo lựa chọn của dự án. Khi bổ sung luật, đối chiếu [bản luật bóng đá 5 người năm 1998 do VFF đăng](https://vff.org.vn/luat-van-ban/luat-bong-da-5-nguoi-do-uy-ban-the-duc-the-thao-ban-hanh/).
 

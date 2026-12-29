@@ -1,5 +1,15 @@
 # SÂN PHỦI · Version history
 
+## v0.25.0 · Challenge a friend
+
+- After a perfect 10 the five-shot challenge goes on until the first shot that misses the marked corner. The keeper gets better with each bonus shot.
+- On a touch screen, the good power range on the bar is narrower during bonus shots.
+- `THÁCH BẠN BÈ` on the end card shares a link with your score. If the browser cannot share, the link is copied, or shown so you can copy it by hand.
+- A friend's link opens the challenge with their score as the target. The end card says who won, and `Thử lại` keeps the target.
+- The challenge now uses normal shots only and the same keeper at every difficulty level, so scores can be compared. Curl (Z + D) and low shots (D twice) still work in matches and shooting practice.
+- The best score can go above 10. It is saved during the bonus run too.
+- Links to the game show a title, a description and a picture.
+
 ## v0.24.0 · The five-shot challenge by touch
 
 - On a touch device the game opens in the five-shot challenge. Tap `Trái`, `Giữa` or `Phải` to aim, then hold `SÚT` and release to shoot.
