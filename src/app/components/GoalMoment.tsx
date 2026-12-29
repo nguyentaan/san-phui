@@ -11,10 +11,10 @@ export function GoalMoment() {
   const team = home ? 'Đội đỏ' : cup ? CUP[cup.round].name : 'Đội xanh'
   return <div className="goal-moment" data-side={home ? 'red' : 'blue'} role="status"
     style={{ animationPlayState: paused ? 'paused' : 'running' }}>
-    <div className="goal-slash">
-      <strong>VÀOOO!</strong>
-      <span>{team} ghi bàn</span>
+    <div className="goal-lines" aria-hidden="true" style={{ animationPlayState: 'inherit' }} />
+    <div className="goal-card" style={{ animationPlayState: 'inherit' }}>
+      <strong className="strip"><span className="shout">VÀOOO!</span></strong>
+      <span className="panel">{team} ghi bàn <b>{goals} – {away}</b></span>
     </div>
-    <b>{goals} – {away}</b>
   </div>
 }

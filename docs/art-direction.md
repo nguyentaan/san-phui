@@ -45,6 +45,26 @@ Painted on a canvas at load: broad soft patches, short brush strokes, hard-edged
 - Signs are hand lettered, with full diacritics and invented shop names: no brands, no phone numbers. New sign text also goes into `TEXT` in `signs.ts`, so the web font loads its letters.
 - Neighbours share the players' proportions and faces, wear pastels and are one skinned mesh with an ink line ([Supporters.tsx](../src/game/scene/environment/Supporters.tsx)).
 
+## Panels, lettering and effects
+
+School-yard things drawn with the street's ink line ([index.css](../src/index.css)).
+
+| Class | Look | Used for |
+|---|---|---|
+| `.board` | green chalkboard, wooden frame | score, radar |
+| `.panel`, `.sheet` | torn squared paper; `.sheet` adds the red margin line | messages; menus and end cards |
+| `.btn` | brush stroke with an ink edge; `.btn-main` is red, `.btn-yellow` yellow | buttons |
+| `.chip.on` | yellow with ink edge | the selected choice |
+| `.key`, `.say` | round dark key; white outlined words | key help, touch pad |
+| `.strip` + `.shout` | torn strip in team colour, slanted triple-outlined lettering | big messages |
+
+- Font: Grandstander 800/900 for scores, buttons, titles and calls. Long hints, rules and tables stay in Be Vietnam Pro.
+- `.shout` is for 24 px and up. Smaller lettering is plain: the outlines close up the Vietnamese marks.
+- Text on paper uses ink, `team-red` or `team-blue`. Yellow is a fill, never small text on paper.
+- A side is always named, never shown by colour alone.
+- Effects are flat shapes with an ink edge ([comic.ts](../src/game/entities/comic.ts)): sharp straight ticks and dust puffs, no glow. They listen to game events and never change the match. `prefers-reduced-motion` drops the bursts, speed lines and slam.
+- Paper, chalk and wood are CSS. No image files.
+
 ## Budget
 
 - At a 5v5 kickoff, outlines and shadows included: at most 200 draw calls and 200,000 triangles. Today about 93 and 180,000.

@@ -12,10 +12,10 @@ export function MatchOptions() {
     window.confirm('Kết thúc lượt chơi hiện tại để đổi chế độ?')
   return (
     <div className="flex flex-wrap gap-2">
-      <nav aria-label="Chế độ chơi" className="flex flex-wrap gap-1 rounded-xl bg-night/90 p-1 shadow-lg">
+      <nav aria-label="Chế độ chơi" className="flex flex-wrap gap-1 panel p-0.5">
         {MODES.map((label, index) => (
           <button key={label} type="button" aria-pressed={size === index && !challenge && !cup}
-            className={`cursor-pointer ${FOCUS} rounded-lg px-2.5 py-1.5 text-xs font-bold transition-colors ${size === index && !challenge && !cup ? 'bg-warm-yellow text-charcoal' : 'text-cream hover:bg-white/15'}`}
+            className={`chip ${FOCUS} px-2 py-1 text-xs ${size === index && !challenge && !cup ? 'on' : 'hover:bg-ink/10'}`}
             onClick={event => {
               dropFocus(event)
               if ((index !== size || challenge || cup) && confirmChange()) setMode(index)
@@ -24,20 +24,20 @@ export function MatchOptions() {
         <button type="button" aria-pressed={!!challenge} onClick={event => {
           dropFocus(event)
           if (!challenge && confirmChange()) startChallenge()
-        }} className={`${FOCUS} rounded-lg px-2.5 py-1.5 text-xs font-bold ${challenge ? 'bg-warm-yellow text-charcoal' : 'hover:bg-white/15'}`}>
+        }} className={`chip ${FOCUS} px-2 py-1 text-xs ${challenge ? 'on' : 'hover:bg-ink/10'}`}>
           5 cú sút
         </button>
         <button type="button" aria-pressed={!!cup} onClick={event => {
           dropFocus(event)
           if (!cup && confirmChange()) startCup()
-        }} className={`${FOCUS} rounded-lg px-2.5 py-1.5 text-xs font-bold ${cup ? 'bg-warm-yellow text-charcoal' : 'hover:bg-white/15'}`}>
+        }} className={`chip ${FOCUS} px-2 py-1 text-xs ${cup ? 'on' : 'hover:bg-ink/10'}`}>
           Giải khu phố
         </button>
       </nav>
-      {!challenge && !cup && <div role="group" aria-label="Độ khó" className="flex flex-wrap gap-1 rounded-xl bg-night/90 p-1 shadow-lg">
+      {!challenge && !cup && <div role="group" aria-label="Độ khó" className="flex flex-wrap gap-1 panel p-0.5">
         {LEVELS.map(([level, label]) => (
           <button key={level} type="button" aria-pressed={difficulty === level}
-            className={`cursor-pointer ${FOCUS} rounded-lg px-2.5 py-1.5 text-xs font-bold transition-colors ${difficulty === level ? 'bg-warm-yellow text-charcoal' : 'text-cream hover:bg-white/15'}`}
+            className={`chip ${FOCUS} px-2 py-1 text-xs ${difficulty === level ? 'on' : 'hover:bg-ink/10'}`}
             onClick={event => {
               dropFocus(event)
               setDifficulty(level)

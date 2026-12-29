@@ -4,6 +4,7 @@ export type GameEvent =
   | { kind: 'goal'; team: number }
   | { kind: 'save' }
   | { kind: 'post' }
+  | { kind: 'tackle' }
   | { kind: 'whistle' }
   | { kind: 'fullTime' }
 

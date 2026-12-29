@@ -31,8 +31,9 @@ export function MatchPage() {
   return (
     <GameLayout>
       <GameCanvas mapConfig={mapConfig} />
-      {isTouch ? <TouchHUD /> : <HUD mapConfig={mapConfig} />}
+      {/* Under the HUD, so the splash never runs over the score. */}
       <GoalMoment />
+      {isTouch ? <TouchHUD /> : <HUD mapConfig={mapConfig} />}
       {showFps && <FrameMeter />}
     </GameLayout>
   )

@@ -14,7 +14,7 @@ export function Radar({ pitch }: { pitch: PitchConfig }) {
     const scale = 128 / halfLength
     const dx = halfLength * scale, dz = halfWidth * scale
     let frame = 0, last = -Infinity
-    const dot = (p: Vec2, color: string, radius: number, outline = '#0c1522') => {
+    const dot = (p: Vec2, color: string, radius: number, outline = '#35170f') => {
       ctx.beginPath()
       ctx.arc(p.x * scale, p.z * scale, radius, 0, Math.PI * 2)
       ctx.fillStyle = color
@@ -55,5 +55,5 @@ export function Radar({ pitch }: { pitch: PitchConfig }) {
     return () => cancelAnimationFrame(frame)
   }, [pitch])
   return <canvas ref={canvas} width={280} height={180} aria-label="Sơ đồ vị trí hai đội"
-    className="w-28 rounded-xl bg-[#0a1927]/75 p-1 shadow-md sm:w-36" />
+    className="board w-28 sm:w-36" />
 }

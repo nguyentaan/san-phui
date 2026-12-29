@@ -6,7 +6,7 @@ import { challengeUrl, readRival, shareText } from './challengeLink'
 import { endText } from './challengeText'
 import { FOCUS, isTouch } from './touch'
 
-const BUTTON = `pointer-events-auto h-14 cursor-pointer rounded-xl font-bold ${FOCUS}`
+const BUTTON = `btn pointer-events-auto h-14 text-base ${FOCUS}`
 
 /** End card of the challenge, for keyboard and touch. */
 export function ChallengeEnd() {
@@ -31,24 +31,24 @@ export function ChallengeEnd() {
     }
   }
   return (
-    <div aria-live="polite" className="absolute left-1/2 top-1/2 w-[300px] -translate-1/2 rounded-2xl bg-charcoal p-6 text-center text-sm font-semibold shadow-lg wide:w-[340px]">
-      <p className="font-extrabold text-warm-yellow">{title}</p>
-      <p className="mt-1 text-4xl font-extrabold">{score}</p>
-      <p className="mt-2">{detail}</p>
+    <div aria-live="polite" className="panel sheet absolute! left-1/2 top-1/2 w-[300px] -translate-1/2 py-4 pr-5 pl-7 text-center text-sm font-semibold wide:w-[340px]">
+      <p className="pop"><span className="strip px-5! font-comic text-lg font-black text-balance text-paper!">{title}</span></p>
+      <p className="my-1 font-comic text-4xl/12 font-black"><span className="circled text-team-red">{score}</span></p>
+      <p>{detail}</p>
       <p>{note}</p>
       <div className="mt-4 grid gap-2 wide:grid-cols-2">
         <button type="button" autoFocus={isTouch} onClick={() => inputManager.press('KeyR')}
-          className={`${BUTTON} bg-warm-yellow text-charcoal`}>Thử lại{!isTouch && ' (R)'}</button>
-        <button type="button" onClick={share} className={`${BUTTON} bg-white/15`}>THÁCH BẠN BÈ</button>
+          className={`${BUTTON} btn-main`}>Thử lại{!isTouch && ' (R)'}</button>
+        <button type="button" onClick={share} className={BUTTON}>THÁCH BẠN BÈ</button>
         {isTouch && <button type="button" onClick={() => setMode(3)}
-          className={`pointer-events-auto col-span-full h-12 rounded-xl font-bold text-warm-yellow underline underline-offset-4 ${FOCUS}`}>Đá trận 3v3</button>}
+          className={`pointer-events-auto col-span-full h-12 rounded-xl font-comic font-black text-team-blue underline underline-offset-4 ${FOCUS}`}>Đá trận 3v3</button>}
       </div>
       {shared === 'copied' && <p className="mt-3 text-xs">Đã chép. Dán vào tin nhắn cho bạn bè nhé!</p>}
       {shared === 'link' && <label className="mt-3 block text-xs">Chép đường dẫn này gửi bạn bè:
         <input readOnly value={url} onFocus={event => event.currentTarget.select()}
           // The touch screen blocks long-press menus, but here that menu is how you copy.
           onContextMenu={event => event.stopPropagation()}
-          className="pointer-events-auto mt-1 h-12 w-full touch-auto select-text rounded-lg bg-night px-3 text-base [-webkit-touch-callout:default]" />
+          className="pointer-events-auto mt-1 h-12 w-full touch-auto select-text rounded-lg border-2 border-ink bg-white px-3 text-base [-webkit-touch-callout:default]" />
       </label>}
     </div>
   )
