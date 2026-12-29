@@ -4,7 +4,7 @@ import { inArea } from './Restarts'
 import { SquadRestarts } from './SquadRestarts'
 import type { RapierRigidBody } from '@react-three/rapier'
 import { match } from './Match'
-import { DIFFICULTY_CONFIG } from '../core/GameConfig'
+import { DIFFICULTY_CONFIG, SMALL_GOAL_AIM } from '../core/GameConfig'
 import { gameRuntime as game } from '../core/GameRuntime'
 import type { FieldBounds } from '../core/FieldBounds'
 import type { Vec2 } from '../../shared/types/game'
@@ -165,7 +165,9 @@ export class Squad extends SquadRestarts {
       // An empty goal in 1v1 is worth a longer shot.
       const range = skill.shotRange * (this.hasKeepers ? 1 : 1.4)
       const shoot = goalDistance < range * (0.65 + Math.random()*0.35) && Math.abs(ball.z) < 5.6
-      let target: Vec2 = { x: p.side*length, z: shoot ? (Math.random() < 0.5 ? -1.48 : 1.48) + (Math.random()*2-1)*skill.shotError : 0 }
+      const corner = this.hasKeepers ? 1.48 : SMALL_GOAL_AIM.corner
+      const error = skill.shotError * (this.hasKeepers ? 1 : SMALL_GOAL_AIM.error)
+      let target: Vec2 = { x: p.side*length, z: shoot ? (Math.random() < 0.5 ? -corner : corner) + (Math.random()*2-1)*error : 0 }
       const rivals = [human, ...this.players.filter(q => q.side !== p.side)]
       this.receiver = undefined
       const pressure = Math.min(...rivals.map(q => distance(q,ball)))

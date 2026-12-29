@@ -1,5 +1,13 @@
 # SÂN PHỦI · Version history
 
+## v0.26.0 · Small goals in 1v1
+
+- 1v1 is now `1v1 gôn tôm`, with goals 1.6 m wide and 1.2 m high.
+- In 1v1 the shot goes where the player faces. Nothing corrects the aim, and keys 1, 2 and 3 do not matter there.
+- Blue aims at the small posts.
+- Kicking off with D in 1v1 is a short tap, because the goal is empty.
+- Other modes are unchanged.
+
 ## v0.25.0 · Challenge a friend
 
 - After a perfect 10 the five-shot challenge goes on until the first shot that misses the marked corner. The keeper gets better with each bonus shot.

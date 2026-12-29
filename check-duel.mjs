@@ -1306,3 +1306,51 @@ console.log('Touch input, record, framing and frame time checks passed')
   }
 }
 console.log('Bonus run, keeper skill and challenge link checks passed')
+
+// 1v1: small goals, and the shot goes where the player faces.
+{
+  const {pitchFor,DIFFICULTY_CONFIG}=await import('./src/game/core/GameConfig.ts')
+  const {crossesGoal}=await import('./src/game/systems/Match.ts')
+  for(const size of [0,2,3,4,5]) assert.equal(pitchFor(p,size),p,'Only 1v1 changes the goals')
+  const small=pitchFor(p,1)
+  assert.equal(p.goalWidth,4.4)
+  assert.deepEqual([small.length,small.width],[p.length,p.width])
+  const goal=(pitch,y,z,side=1)=>crossesGoal({x:side*(line-0.2),y,z},{x:side*(line+0.4),y,z},pitch,b.radius,side)
+  for(const side of [1,-1]) {
+    assert.ok(goal(small,b.radius,0.5,side))
+    assert.ok(!goal(small,b.radius,0.8,side) && goal(p,b.radius,0.8,side),'Wide of a small goal')
+    assert.ok(!goal(small,1.2,0,side) && goal(p,1.2,0,side),'Over a small goal')
+  }
+  for(const facing of [Math.PI/2,0.4,-2]) {
+    aimAtGoal({x:3,z:4},line,small.goalWidth,1,facing)
+    assert.equal(g.shotAngle,facing,'Nothing corrects a shot in 1v1')
+    assert.ok(g.shotDistance>0)
+  }
+  // Blue aims inside the posts before its error is added.
+  const shoot=(size,roll)=>{
+    setMode(0)
+    setMode(size)
+    setDifficulty('hard')
+    const squad=new Squad(size),world=new R.World({x:0,y:0,z:0}),random=Math.random
+    const ball=world.createRigidBody(R.RigidBodyDesc.dynamic().setTranslation(-9,b.radius,0))
+    squad.players.filter(q=>q.side<0).forEach((q,i)=>Object.assign(q,i?{x:12,z:-6+i}:{x:-8.4,z:0}))
+    Object.assign(g,{controllingBall:false,strikeKind:null})
+    g.playerPosition.set(5,0,5)
+    squad.active=true
+    // The third roll is the error: one half means none.
+    let n=0
+    Math.random=()=>[0.5,roll,0.5][n++]??0.5
+    try { squad.update(ball,bounds,1/60) } finally { Math.random=random }
+    const v=ball.linvel()
+    assert.equal(g.strikeKind,'kick')
+    world.free()
+    return v.z*(line-9)/-v.x
+  }
+  for(const roll of [0.1,0.9]) {
+    assert.ok(Math.abs(shoot(1,roll))<small.goalWidth/2-b.radius)
+    assert.ok(Math.abs(Math.abs(shoot(5,roll))-1.48)<0.01,'Bigger matches keep their corners')
+  }
+  assert.ok(DIFFICULTY_CONFIG.hard.shotError<DIFFICULTY_CONFIG.easy.shotError)
+  setMode(0)
+}
+console.log('Small goal checks passed')

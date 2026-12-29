@@ -87,3 +87,11 @@ export const DEFAULT_PITCH: PitchConfig = {
   goalDepth: 1.5,
   lineWidth: 0.1,
 }
+
+/** 1v1 has no goalkeepers, so it uses small goals. Blue's error shrinks with them. */
+export const SMALL_GOAL = { goalWidth: 1.6, goalHeight: 1.2, goalDepth: 0.9 }
+export const SMALL_GOAL_AIM = { corner: 0.42, error: 0.5 }
+
+export function pitchFor(pitch: PitchConfig, size: number): PitchConfig {
+  return size === 1 ? { ...pitch, ...SMALL_GOAL } : pitch
+}
