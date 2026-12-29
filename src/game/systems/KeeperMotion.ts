@@ -1,9 +1,10 @@
 import type { Outcome } from './KeeperHandling'
 import { MathUtils } from 'three'
-import { DEFAULT_PITCH } from '../core/GameConfig'
+import { DEFAULT_PITCH, KEEPER_CARRY_CONFIG } from '../core/GameConfig'
 import { getFieldBounds } from '../core/FieldBounds'
 import { PLAYER_ASSET_CONFIG } from '../core/AssetConfig'
 import type { GameRuntime } from '../core/GameRuntime'
+import { inputManager } from '../controls/InputManager'
 import { match } from './Match'
 import { keeperRestart, type Restart } from './Restarts'
 import {
@@ -370,6 +371,12 @@ export class KeeperMotion {
   }
 
   private commit(action: Technique, offset: number, height: number, timeToTarget: number) {
+    // Refuse an illegal state transition before touching any lock/timeline fields.
+    const from = this.state
+    if (!this.transition('PREPARE_SAVE', `${action}: ${this.decisionReason || 'committed save'}`)) {
+      this.decisionReason = `cannot commit ${action} from ${from}`
+      return
+    }
     const cfgSave = cfg.save
     const dive = action.startsWith('dive')
     const dir = offset < 0 ? -1 : 1
@@ -422,7 +429,6 @@ export class KeeperMotion {
     } else {
       this.lift = 0
     }
-    this.transition('PREPARE_SAVE', `${action}: ${this.decisionReason || 'committed save'}`)
   }
 
   private phaseAt(t: number): SavePhase {
@@ -579,7 +585,11 @@ export class KeeperMotion {
     this.landBlend = damp(this.landBlend, 0, 14, dt)
     this.recoverBlend = damp(this.recoverBlend, 0, 14, dt)
     this.anticipate = damp(this.anticipate, 0, 16, dt)
-    this.advance = clamp(this.advance + dt * this.forward, 0.28 - this.startDepth, 4.55 - this.startDepth)
+    // Allow the full own-half range so a keeper who carried the ball forward walks back
+    // to his goal area instead of snapping to the old shot-stopping depth clamp.
+    const minDepth = Math.min(0.28, KEEPER_CARRY_CONFIG.goalMargin)
+    const maxDepth = Math.max(4.55, this.line - KEEPER_CARRY_CONFIG.centreMargin)
+    this.advance = clamp(this.advance + dt * this.forward, minDepth - this.startDepth, maxDepth - this.startDepth)
     this.z += dt * this.lateral
     const gait = Math.hypot(this.forward, this.lateral)
     this.gait += gait * dt * 7
@@ -601,7 +611,82 @@ export class KeeperMotion {
       : (this.stateElapsed * 0.5) % 1
   }
 
-  private hold(r: Restart, dt: number, width: number) {
+  /** Human-controlled carry: accelerate, clamp to the pitch/own half, face and walk with the ball. */
+  private carryStep(dt: number, ix: number, iz: number) {
+    const c = KEEPER_CARRY_CONFIG
+    const team = this.team || 1
+    const mag = Math.hypot(ix, iz)
+    const scale = mag > 1 ? 1 / mag : 1
+    // World input maps to keeper-local depth (+depth toward the opposite goal) and lateral (+local z).
+    const wantDepth = team * ix * scale * c.speed
+    const wantLateral = -team * iz * scale * c.speed
+    const limit = (mag > 0.001 ? c.acceleration : c.stopAcceleration) * dt
+    const dd = wantDepth - this.forward
+    const dl = wantLateral - this.lateral
+    const gap = Math.hypot(dd, dl)
+    if (gap > 0) {
+      const step = Math.min(1, limit / gap)
+      this.forward += dd * step
+      this.lateral += dl * step
+    }
+    const depthNow = this.startDepth + this.advance
+    const minDepth = c.goalMargin
+    const maxDepth = Math.max(minDepth + 0.05, this.line - c.centreMargin)
+    // A keeper who collected the ball shallower than the carry margin keeps his current spot and can only walk out;
+    // never snap forward on the first hold frame. Once above the margin the normal floor applies.
+    const floor = Math.min(minDepth, depthNow)
+    const nextDepth = depthNow + this.forward * dt
+    if (nextDepth <= floor) {
+      this.advance = floor - this.startDepth
+      if (this.forward < 0) this.forward = 0
+    } else if (nextDepth >= maxDepth) {
+      this.advance = maxDepth - this.startDepth
+      if (this.forward > 0) this.forward = 0
+    } else {
+      this.advance = nextDepth - this.startDepth
+    }
+    const lateralBound = Math.max(0.2, this.halfWidth - c.touchMargin)
+    const nextZ = this.z + this.lateral * dt
+    if (nextZ <= -lateralBound) {
+      this.z = -lateralBound
+      if (this.lateral < 0) this.lateral = 0
+    } else if (nextZ >= lateralBound) {
+      this.z = lateralBound
+      if (this.lateral > 0) this.lateral = 0
+    } else {
+      this.z = nextZ
+    }
+    const forwardAccel = (this.forward - this.prevForward) / Math.max(0.001, dt)
+    const lateralAccel = (this.lateral - this.prevLateral) / Math.max(0.001, dt)
+    this.bank = damp(this.bank, clamp(this.lateral / c.speed * 0.85 + lateralAccel / c.acceleration * 0.25, -1.15, 1.15), 10, dt)
+    this.pitch = damp(this.pitch, clamp(this.forward / c.speed * 0.7 + forwardAccel / c.acceleration * 0.25, -1.15, 1.15), 9, dt)
+    this.prevForward = this.forward
+    this.prevLateral = this.lateral
+    const speed = Math.hypot(this.forward, this.lateral)
+    this.gait += speed * dt * 7
+    this.stride = damp(this.stride, Math.sin(this.gait) * Math.min(1, speed / c.speed), 16, dt)
+    if (speed > 0.35) {
+      const target = Math.atan2(this.lateral, this.forward)
+      const diff = Math.atan2(Math.sin(target - this.yaw), Math.cos(target - this.yaw))
+      this.yaw += clamp(diff * (1 - Math.exp(-10 * dt)), -cfg.turn * dt, cfg.turn * dt)
+    }
+    this.breath = Math.sin(this.clock * 2.1)
+    this.arc = damp(this.arc, 0, 14, dt)
+    this.landBlend = damp(this.landBlend, 0, 14, dt)
+    this.recoverBlend = damp(this.recoverBlend, 0, 14, dt)
+    this.anticipate = damp(this.anticipate, 0, 16, dt)
+    this.ready = damp(this.ready, 0, 10, dt)
+    this.roll = damp(this.roll, 0, 12, dt)
+    this.reach = damp(this.reach, 0, 12, dt)
+    this.scoop = damp(this.scoop, 0, 18, dt)
+    this.y = damp(this.y, 0.62 - 0.035 * Math.abs(this.stride), 15, dt)
+    this.fatigue = clamp(this.fatigue + dt * (speed * 0.013 * (1.3 - this.ratings.stamina / 100) - 0.009), 0, 1)
+    this.animationProgress = speed > 0.05
+      ? ((this.gait / (Math.PI * 2)) % 1 + 1) % 1
+      : (this.stateElapsed * 0.5) % 1
+  }
+
+  private hold(r: Restart, dt: number, width: number, runtime: GameRuntime, controlled: boolean) {
     this.heldTime += dt
     this.incoming = false
     if (this.locked) {
@@ -618,11 +703,17 @@ export class KeeperMotion {
     this.reach = damp(this.reach, 0, 12, dt)
     this.roll = damp(this.roll, 0, 9, dt)
     this.scoop = damp(this.scoop, 0, 18, dt)
-    const walk = smoothstep(this.heldTime, 0.22, 1.45)
-    this.targetDepth = this.line - Math.abs(r.x) - 0.53 + 1.18 * walk
-    this.targetZ = -r.team * r.z * (1 - 0.32 * walk)
-    this.move(dt, width)
-    this.animationProgress = this.state === 'HOLDING_BALL' ? clamp(this.heldTime / 0.32, 0, 1) : this.windup
+    if (controlled) {
+      const input = runtime.keeperMove ?? inputManager.getMoveDirection()
+      this.carryStep(dt, input.x, input.z)
+      if (this.state === 'DISTRIBUTION') this.animationProgress = this.windup
+    } else {
+      const walk = smoothstep(this.heldTime, 0.22, 1.45)
+      this.targetDepth = this.line - Math.abs(r.x) - 0.53 + 1.18 * walk
+      this.targetZ = -r.team * r.z * (1 - 0.32 * walk)
+      this.move(dt, width)
+      this.animationProgress = this.state === 'HOLDING_BALL' ? clamp(this.heldTime / 0.32, 0, 1) : this.windup
+    }
   }
 
   update(runtime: GameRuntime, x: number, width: number, dt: number, finished: boolean, skill = 1, team = -1) {
@@ -634,7 +725,8 @@ export class KeeperMotion {
     this.view.observe(runtime, team, this.line, dt)
     const { phase } = match.getState()
     if (phase.kind === 'restart' && phase.restart.team === team && keeperRestart(phase.restart)) {
-      this.hold(phase.restart, dt, width)
+      // Red's keeper is the human player's keeper; blue's keeper keeps its AI distribution walk.
+      this.hold(phase.restart, dt, width, runtime, team === 1)
       return
     }
     this.catchable = false
@@ -670,7 +762,8 @@ export class KeeperMotion {
       return
     }
     this.stanceReady = 1
-    if (this.state === 'HOLDING_BALL') this.transition('READY', 'possession released')
+    // Release must always leave both hold/distribution states immediately, before a quick rebound or shot is read.
+    if (this.state === 'HOLDING_BALL' || this.state === 'DISTRIBUTION') this.transition('READY', 'possession released')
     if (this.incoming) {
       if (this.state === 'READY' || this.state === 'POSITIONING') this.transition('TRACKING', 'incoming shot')
       else if (this.state === 'TRACKING' && this.scan <= 0) this.transition('TRACKING', 'reading shot')

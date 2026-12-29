@@ -1804,8 +1804,17 @@ const {createRig,playMatch,withSeed,DT}=await import('./match-sim.mjs')
     for (let i=0;i<20;i++) rig.frame()
     const firstHold = rig.ball.translation().x
     for (let i=0;i<75;i++) rig.frame()
-    assert.ok(rig.ball.translation().x > firstHold + 0.55, 'Red advances while carrying the ball')
+    assert.ok(Math.abs(rig.ball.translation().x - firstHold) < 0.02, 'Red keeper stands still without input')
     assert.ok(Math.abs(rig.ball.translation().y-g.homeHands.y) < 0.02)
+    inputManager.hold('ArrowRight')
+    for (let i=0;i<60;i++) rig.frame()
+    assert.ok(rig.ball.translation().x > firstHold + 1.5, 'Human input moves the red keeper while carrying')
+    assert.ok(Math.abs(rig.ball.translation().y-g.homeHands.y) < 0.02)
+    inputManager.release('ArrowRight')
+    for (let i=0;i<20;i++) rig.frame()
+    const stopped = rig.ball.translation().x
+    for (let i=0;i<20;i++) rig.frame()
+    assert.ok(Math.abs(rig.ball.translation().x - stopped) < 0.02, 'Releasing input stops the keeper')
 
 
     open()
@@ -2005,6 +2014,471 @@ console.log('Blue keeper checks passed')
   assert.ok(peak > 0.85, 'The keeper leaves the ground to intercept a high central shot')
   assert.equal(high.invalidTransitions, 0, 'Jump catch uses legal state transitions')
   console.log('Keeper footwork, catches, throws and jumps passed')
+}
+
+// F2: the human controls the red goalkeeper while he holds the ball.
+{
+  const {KEEPER_CARRY_CONFIG:carry}=await import('./src/game/core/GameConfig.ts')
+  const {keeperConfig}=await import('./src/game/systems/KeeperConfig.ts')
+  const {onGameEvent}=await import('./src/game/core/GameEvents.ts')
+  const {chargeKick}=await import('./src/game/systems/KickControl.ts')
+  const {runInPlayer}=await import('./match-sim.mjs')
+  const {Quaternion}=await import('three')
+  const resetRuntime=()=>{
+    inputManager.clearHeld()
+    g.keeperMove=null
+    g.ballPosition.set(0,0,0); g.ballVelocity.set(0,0,0); g.ballAngularVelocity.set(0,0,0)
+    g.controllingBall=false; g.curveTime=0; g.playerVelocity.set(0,0,0); g.fieldPlayers=[]
+  }
+  const fakeRuntime=()=>({
+    ballPosition:{x:-(line-1.85),y:0.94,z:0}, ballVelocity:{x:0,y:0,z:0}, ballAngularVelocity:{x:0,y:0,z:0},
+    controllingBall:false, curveTime:0, curveAngle:0, curveAcceleration:0,
+    fieldPlayers:[], playerPosition:{x:-line,y:0,z:0}, playerFacing:Math.PI/2, keeperMove:null,
+  })
+  const fresh=()=>{
+    const m=new KeeperMotion()
+    m.line=line; m.halfWidth=bounds.halfWidth; m.height=p.goalHeight
+    return m
+  }
+  const redRestart={kind:'keeper',team:1,x:-(line-1.85),z:0}
+  const worldX=m=>-(line-1)+m.advance, worldZ=m=>-m.z
+
+  // Direct carry motion: all four directions, acceleration, stop, facing and own-half clamps.
+  setMode(0); setMode(5); resumePlay(); beginRestart(redRestart)
+  {
+    const idle=fresh(), rt=fakeRuntime()
+    for(let i=0;i<60;i++) idle.update(rt,line-1,p.goalWidth,DT,false,1,1)
+    assert.equal(idle.state,'HOLDING_BALL','Red keeper holds the ball')
+    assert.ok(Math.abs(idle.advance)<1e-9 && Math.abs(idle.z)<1e-9,'No-input red keeper stays put (no auto-walk)')
+    assert.equal(idle.invalidTransitions,0,'No invalid transitions while holding')
+  }
+  const startX=-(line-1)+4
+  const runDir=(dir,frames)=>{ const m=fresh(), rt=fakeRuntime(); m.advance=4; rt.keeperMove=dir; for(let i=0;i<frames;i++) m.update(rt,line-1,p.goalWidth,DT,false,1,1); return m }
+  const right=runDir({x:1,z:0},60), left=runDir({x:-1,z:0},60), up=runDir({x:0,z:-1},60), down=runDir({x:0,z:1},60)
+  assert.ok(worldX(right)>startX+2.5 && Math.abs(worldZ(right))<0.05,'Right input moves red keeper toward +X')
+  assert.ok(worldX(left)<startX-2.5 && Math.abs(worldZ(left))<0.05,'Left input moves red keeper toward -X')
+  assert.ok(worldZ(up)<-2.5 && Math.abs(worldX(up)-startX)<0.05,'Up input moves red keeper toward -Z')
+  assert.ok(worldZ(down)>2.5 && Math.abs(worldX(down)-startX)<0.05,'Down input moves red keeper toward +Z')
+  const wrap=a=>Math.atan2(Math.sin(a),Math.cos(a))
+  assert.ok(Math.abs(wrap(right.yaw))<0.05,'Right movement faces +X')
+  assert.ok(Math.abs(Math.abs(wrap(left.yaw))-Math.PI)<0.05,'Left movement faces -X')
+  assert.ok(Math.abs(up.yaw-Math.PI/2)<0.05,'Up movement faces -Z')
+  assert.ok(Math.abs(down.yaw+Math.PI/2)<0.05,'Down movement faces +Z')
+  for(const m of [right,left,up,down]) {
+    assert.ok(Math.abs(Math.hypot(m.forward,m.lateral)-carry.speed)<0.02,`Carry speed is ${carry.speed} m/s`)
+    assert.ok(carry.speed>=3 && carry.speed<=4 && carry.acceleration>=14,'Carry tuning in the F2 window')
+    assert.equal(m.invalidTransitions,0,'Carry direction transitions stay legal')
+  }
+  {
+    const m=fresh(), rt=fakeRuntime()
+    const v=[]
+    for(let i=0;i<30;i++){ rt.keeperMove={x:1,z:0}; m.update(rt,line-1,p.goalWidth,DT,false,1,1); v.push(m.forward) }
+    const accel=Math.max(...v.map((value,i)=>i?(value-v[i-1])/DT:value/DT))
+    assert.ok(accel>=14 && accel<=carry.acceleration+1,`Carry acceleration ${accel}`)
+    assert.ok(Math.abs(v.at(-1)-carry.speed)<0.01,'Carry reaches steady speed')
+    rt.keeperMove={x:0,z:0}
+    let frames=0
+    while(Math.hypot(m.forward,m.lateral)>=0.05 && frames<30){ m.update(rt,line-1,p.goalWidth,DT,false,1,1); frames++ }
+    assert.ok(frames<=15,'Carry stops quickly when input is released')
+  }
+  {
+    const m=fresh(), rt=fakeRuntime(); rt.keeperMove={x:1,z:1}
+    const speeds=[]
+    for(let i=0;i<60;i++){ m.update(rt,line-1,p.goalWidth,DT,false,1,1); if(i>30) speeds.push(Math.hypot(m.forward,m.lateral)) }
+    assert.ok(speeds.every(s=>Math.abs(s-carry.speed)<0.05),'Diagonal carry is normalized to carry speed')
+    assert.ok(Math.abs(Math.abs(m.forward)-Math.SQRT1_2*carry.speed)<0.05 && Math.abs(Math.abs(m.lateral)-Math.SQRT1_2*carry.speed)<0.05,'Diagonal components share speed')
+  }
+  // Clamps: never behind the goal line, never across the centre line, never outside the touchlines.
+  const centre=runDir({x:1,z:0},400), behind=runDir({x:-1,z:0},400), sideUp=runDir({x:0,z:-1},400), sideDown=runDir({x:0,z:1},400)
+  assert.ok(worldX(centre)<=-carry.centreMargin+1e-6 && worldX(centre)<0 && worldX(centre)>-carry.centreMargin-0.05,'Keeper never crosses the centre line')
+  assert.ok(worldX(behind)>=-line+carry.goalMargin-1e-6 && worldX(behind)>-line,'Keeper never goes behind the own goal line')
+  for(const m of [sideUp,sideDown]) {
+    assert.ok(Math.abs(m.z)<=bounds.halfWidth-carry.touchMargin+1e-6 && Math.abs(worldZ(m))<=bounds.halfWidth,'Keeper stays inside the touchlines')
+    assert.ok(Math.abs(m.lateral)<1e-6,'Clamped lateral speed is zero')
+  }
+  assert.ok(Math.abs(centre.forward)<1e-6 && Math.abs(behind.forward)<1e-6,'Clamped depth speed is zero')
+  for(const m of [centre,behind,sideUp,sideDown]) assert.equal(m.invalidTransitions,0,'Clamped carry transitions stay legal')
+  // Shallow collect below the carry margin: no first-frame snap, no retreat behind the floor, can walk out.
+  let shallowReport=null
+  {
+    const m=fresh(), rt=fakeRuntime()
+    m.advance=(carry.goalMargin-0.35)-(1) // depth = goalMargin - 0.35, shallower than carry goalMargin
+    const beforeDepth=1+m.advance
+    m.update(rt,line-1,p.goalWidth,DT,false,1,1)
+    const firstJump=Math.abs((1+m.advance)-beforeDepth)
+    assert.ok(firstJump<=carry.speed*DT+1e-9,`Hold entry does not snap the keeper (${beforeDepth} -> ${1+m.advance})`)
+    rt.keeperMove={x:-1,z:0}
+    m.update(rt,line-1,p.goalWidth,DT,false,1,1)
+    assert.ok(Math.abs((1+m.advance)-beforeDepth)<=carry.speed*DT+1e-9,'A shallow keeper cannot retreat further')
+    assert.ok(1+m.advance>0,'A shallow keeper stays in front of the goal line')
+    rt.keeperMove={x:1,z:0}
+    for(let i=0;i<40;i++) m.update(rt,line-1,p.goalWidth,DT,false,1,1)
+    assert.ok(1+m.advance>=carry.goalMargin,'A shallow keeper walks forward out of the carry margin')
+    assert.equal(m.invalidTransitions,0,'Shallow hold entry transitions stay legal')
+    shallowReport={beforeDepth:Number(beforeDepth.toFixed(3)),firstJump:Number(firstJump.toFixed(4)),after:Number((1+m.advance).toFixed(3)),invalidTransitions:m.invalidTransitions}
+  }
+  // Blue keeper AI hold still walks the ball out on its own.
+  resumePlay(); beginRestart({kind:'keeper',team:-1,x:line-1.85,z:0})
+  {
+    const blue=fresh(), rt=fakeRuntime()
+    for(let i=0;i<60;i++) blue.update(rt,line-1,p.goalWidth,DT,false,1,-1)
+    assert.ok(blue.advance>0.5,'Blue keeper AI still advances while holding')
+    assert.equal(blue.invalidTransitions,0,'Blue AI hold transitions stay legal')
+  }
+  // Ring selection and pass angle use the keeper's current position once he has moved.
+  {
+    setMode(0); setMode(5)
+    const squad=new Squad(5)
+    const r={kind:'keeper',team:1,x:-(line-1.85),z:0}
+    const reds=squad.players.filter(p=>p.side===1)
+    for(const p of squad.players){ p.x=p.side*8; p.z=p.number*0.5 }
+    const near=reds[0], far=reds[1], third=reds[2]
+    near.x=r.x+5.25; near.z=0
+    far.x=-1; far.z=2
+    if(third){ third.x=5; third.z=-6 }
+    const moved={x:-6,z:0}
+    const movedAngle=squad.aimRestart(r,{x:0,z:0},false,false,moved)
+    assert.equal(squad.restartMate,far,'Ring selection uses the current keeper position')
+    assert.ok(Math.abs(movedAngle-Math.atan2(far.x-moved.x,far.z-moved.z))<1e-9,'Pass angle uses the current keeper position')
+    const oldAngle=squad.aimRestart(r,{x:0,z:0},false,false)
+    assert.equal(squad.restartMate,near,'The stale restart spot would ring the near mate')
+    assert.ok(Math.abs(oldAngle-Math.atan2(near.x-r.x,near.z-r.z))<1e-9)
+  }
+  // Defensive state guard: commit() never locks from an illegal state.
+  {
+    const guard=fresh()
+    guard.state='RECOVERY'
+    guard.locked=false; guard.attempts=0; guard.technique=null; guard.selectedAction=null
+    guard.commit('diveLowLeft',0.4,0.6,0.2)
+    assert.equal(guard.state,'RECOVERY','Illegal commit keeps the previous state')
+    assert.equal(guard.locked,false,'Illegal commit does not lock the keeper')
+    assert.equal(guard.attempts,0,'Illegal commit does not count an attempt')
+    assert.equal(guard.technique,null,'Illegal commit does not set a technique')
+    assert.equal(guard.selectedAction,null,'Illegal commit does not set an action')
+    assert.equal(guard.saveElapsed,0,'Illegal commit does not start a save timeline')
+  }
+
+  const captureRed=(size=3,difficulty='normal')=>withSeed(1,()=>{
+    resetRuntime()
+    const rig=createRig({size,difficulty})
+    const {ball,bounds:field,frame}=rig
+    const half=field.halfLength
+    g.ballPosition.copy(ball.translation()); g.ballVelocity.set(0,0,0); g.controllingBall=false
+    frame()
+    resumePlay()
+    ball.setEnabled(true)
+    ball.setTranslation({x:-(half-1.85),y:0.8,z:0},true)
+    ball.setLinvel({x:-1,y:0,z:0},true)
+    g.ballPosition.copy(ball.translation()); g.ballVelocity.copy(ball.linvel())
+    frame(undefined,['home-glove'])
+    assert.deepEqual([match.getState().phase.kind,match.getState().phase.restart?.kind,match.getState().phase.restart?.team],['restart','keeper',1],'Red keeper catches and holds')
+    return rig
+  })
+  const holdRig=(size=3)=>{
+    resetRuntime()
+    const rig=createRig({arena:true,size,difficulty:'normal'})
+    const {ball,frame,keepers}=rig
+    const half=rig.bounds.halfLength
+    g.ballPosition.copy(ball.translation()); g.ballVelocity.set(0,0,0); g.controllingBall=false
+    frame()
+    resumePlay()
+    ball.setEnabled(false)
+    beginRestart({kind:'keeper',team:1,x:-(half-1.85),z:0})
+    const red=keepers.find(k=>k.x<0)
+    red.motion.advance=4 // start away from the goal line so every direction has room
+    for(let i=0;i<12;i++) frame()
+    return {...rig, red}
+  }
+
+  // Rig/ball/collider integration with the touch stick path, gait naturalness and error bounds.
+  const dirs=[
+    {name:'right',stick:{x:1,z:0},axis:'x',sign:1,yaw:0},
+    {name:'left',stick:{x:-1,z:0},axis:'x',sign:-1,yaw:Math.PI},
+    {name:'up',stick:{x:0,z:-1},axis:'z',sign:-1,yaw:Math.PI/2},
+    {name:'down',stick:{x:0,z:1},axis:'z',sign:1,yaw:-Math.PI/2},
+  ]
+  const jointNames=['Hips','Spine','Head','LeftArm','RightArm','LeftForearm','RightForearm','LeftThigh','RightThigh','LeftShin','RightShin']
+  const gaitReport={}
+  for(const dir of dirs) withSeed(1,()=>{
+    const rig=holdRig(3)
+    const {ball,frame,red}=rig
+    const {motion,rig:model}=red
+    inputManager.setStick(dir.stick)
+    const start={x:model.root.position.x,z:model.root.position.z}
+    let targetErr=0, handsErr=0, bodyErr=0, maxGlove=0, maxPelvis=0, maxJoint=0, maxYawStep=0, roll=0
+    let strideMin=Infinity, strideMax=-Infinity, bankMin=Infinity, bankMax=-Infinity, pitchMin=Infinity, pitchMax=-Infinity
+    const feet=model.proxies.filter(p=>p.part==='foot')
+    const foot=feet.map(()=>({min:Infinity,max:-Infinity}))
+    const joints=jointNames.map(name=>model.root.getObjectByName(name))
+    const prevQ=joints.map(j=>j.getWorldQuaternion(new Quaternion()).clone())
+    const q=new Quaternion(), prevGlove=model.sides.map(s=>s.hand.clone()), prevPelvis=model.root.position.clone()
+    let prevYaw=motion.yaw
+    try {
+      for(let i=0;i<45;i++){
+        frame()
+        const p=ball.translation(), hands=g.homeHands
+        targetErr=Math.max(targetErr,Math.hypot(p.x-(hands.x+carry.holdOffset),p.y-hands.y,p.z-hands.z))
+        handsErr=Math.max(handsErr,Math.hypot(p.x-hands.x,p.y-hands.y,p.z-hands.z))
+        const bodyAt=red.body.translation(), centre=model.center
+        bodyErr=Math.max(bodyErr,Math.hypot(bodyAt.x-centre.x,bodyAt.y-centre.y,bodyAt.z-centre.z))
+        const gloveJump=Math.max(prevGlove[0].distanceTo(model.sides[0].hand),prevGlove[1].distanceTo(model.sides[1].hand))
+        const pelvisJump=prevPelvis.distanceTo(model.root.position)
+        maxGlove=Math.max(maxGlove,gloveJump); maxPelvis=Math.max(maxPelvis,pelvisJump)
+        for(let j=0;j<joints.length;j++){ joints[j].getWorldQuaternion(q); maxJoint=Math.max(maxJoint,prevQ[j].angleTo(q)); prevQ[j].copy(q) }
+        model.sides.forEach((s,k)=>prevGlove[k].copy(s.hand)); prevPelvis.copy(model.root.position)
+        maxYawStep=Math.max(maxYawStep,Math.abs(motion.yaw-prevYaw)); prevYaw=motion.yaw
+        roll=Math.max(roll,Math.abs(model.root.rotation.x),Math.abs(model.root.rotation.z))
+        strideMin=Math.min(strideMin,motion.stride); strideMax=Math.max(strideMax,motion.stride)
+        bankMin=Math.min(bankMin,motion.bank); bankMax=Math.max(bankMax,motion.bank)
+        pitchMin=Math.min(pitchMin,motion.pitch); pitchMax=Math.max(pitchMax,motion.pitch)
+        feet.forEach((proxy,k)=>{ foot[k].min=Math.min(foot[k].min,proxy.at.y-proxy.radius); foot[k].max=Math.max(foot[k].max,proxy.at.y-proxy.radius) })
+      }
+      const moved=model.root.position
+      const travel=dir.axis==='x'?moved.x-start.x:moved.z-start.z
+      const sideways=dir.axis==='x'?moved.z-start.z:moved.x-start.x
+      assert.ok(travel*dir.sign>1.0,`${dir.name}: keeper translates while carrying (${travel})`)
+      assert.ok(Math.abs(sideways)<0.12,`${dir.name}: movement stays on its axis`)
+      assert.ok(targetErr<=0.05,`${dir.name}: held ball tracks the hands (${targetErr})`)
+      assert.ok(handsErr<=0.05,`${dir.name}: held ball stays at the hands (${handsErr})`)
+      assert.ok(bodyErr<0.2,`${dir.name}: collider follows the carried keeper (${bodyErr})`)
+      assert.ok(Math.abs(wrap(motion.yaw-dir.yaw))<0.2,`${dir.name}: keeper faces movement`)
+      assert.ok(maxYawStep<=keeperConfig.turn*DT+1e-4,`${dir.name}: yaw turn stays capped`)
+      assert.ok(maxGlove<=0.7 && maxPelvis<=0.7 && maxJoint<=0.9,`${dir.name}: carry pose continuity glove ${maxGlove} pelvis ${maxPelvis} joint ${maxJoint}`)
+      assert.ok(roll<1e-9,`${dir.name}: root stays upright`)
+      assert.ok(strideMax-strideMin>0.5,`${dir.name}: stride advances while walking (${strideMax-strideMin})`)
+      assert.ok(Math.max(...foot.map(f=>f.max-f.min))>0.03,`${dir.name}: foot lifts while walking`)
+      assert.ok(dir.axis==='z'?bankMax-bankMin>0.1:pitchMax-pitchMin>0.1,`${dir.name}: weight shifts into the carry`)
+      gaitReport[dir.name]={travel:Number(travel.toFixed(2)),stride:Number((strideMax-strideMin).toFixed(2)),footLift:Number(Math.max(...foot.map(f=>f.max-f.min)).toFixed(3)),bank:Number((bankMax-bankMin).toFixed(3)),pitch:Number((pitchMax-pitchMin).toFixed(3)),targetErr:Number(targetErr.toFixed(4)),handsErr:Number(handsErr.toFixed(4)),bodyErr:Number(bodyErr.toFixed(3))}
+    } finally { inputManager.clearHeld(); rig.dispose() }
+  })
+
+  // 3v3 touch path: stick moves the keeper, S charges/releases a short pass from the moved spot,
+  // the outfield human stays parked and controls play again after release; D long throw fires once.
+  withSeed(1,()=>{
+    const rig=captureRed(3)
+    const {ball,frame,keepers,squad}=rig
+    const red=keepers.find(k=>k.x<0)
+    const mate=squad.players.find(p=>p.side===1)
+    for(let i=0;i<10;i++) frame(()=>({move:{x:0,z:0},strike:null}))
+    const parked={x:g.playerPosition.x,z:g.playerPosition.z}
+    const keeperStartX=ball.translation().x
+    inputManager.setStick({x:1,z:0})
+    let kicks=0
+    const off=onGameEvent(e=>{ if(e.kind==='kick') kicks++ })
+    const control=()=>{
+      const charge=inputManager.readCharge()
+      const s=chargeKick(charge,true,false,DT)
+      return { move:inputManager.getMoveDirection(), strike:s }
+    }
+    try {
+      for(let i=0;i<60;i++) frame(control)
+      assert.ok(ball.translation().x>keeperStartX+2.5,'Touch stick moves red keeper toward +X')
+      assert.ok(Math.hypot(g.playerPosition.x-parked.x,g.playerPosition.z-parked.z)<1e-6,'Outfield human stays parked while keeper carries')
+      inputManager.setStick({x:0,z:0})
+      for(let i=0;i<10;i++) frame(control)
+      // Place a red outlet 8.4 m ahead of the moved keeper: underarm range from the current spot.
+      const ballAt=ball.translation()
+      mate.x=ballAt.x+8.4; mate.z=ballAt.z
+      for(const other of squad.players) if(other!==mate){ other.x=line-4; other.z=other.side*3 }
+      const strikeStartX=ballAt.x
+      inputManager.hold('KeyS')
+      let released=false, delivery=null
+      for(let i=0;i<90;i++){
+        if(i===20) inputManager.release('KeyS')
+        frame(control)
+        if(red.motion.delivery) delivery=red.motion.delivery
+        if(match.getState().phase.kind==='playing'){ released=true; break }
+      }
+      assert.ok(released,'S release resumes play from the moved keeper')
+      assert.equal(kicks,1,'Release strikes the ball exactly once')
+      assert.equal(delivery,'underarm','Delivery range is chosen from the keeper current position')
+      assert.ok(ball.translation().x>strikeStartX-0.5 && g.strikeOrigin.x>strikeStartX-1.2,'Pass leaves from the moved keeper position, not the old restart spot')
+      assert.ok(Math.hypot(ball.linvel().x,ball.linvel().z)>6,'Short pass leaves with pass speed')
+      // The human regains the outfield avatar and can move it again.
+      inputManager.setStick({x:1,z:0})
+      for(let i=0;i<30;i++) frame(control)
+      assert.ok(Math.hypot(g.playerPosition.x-parked.x,g.playerPosition.z-parked.z)>0.4,'Outfield control returns after release')
+      assert.notEqual(red.motion.state,'DISTRIBUTION','S release leaves DISTRIBUTION')
+      assert.equal(red.motion.invalidTransitions,0,'S release has no invalid state transitions')
+    } finally { off(); inputManager.clearHeld(); rig.dispose() }
+  })
+  withSeed(1,()=>{
+    const rig=captureRed(3)
+    const {ball,frame,keepers}=rig
+    const red=keepers.find(k=>k.x<0)
+    for(let i=0;i<10;i++) frame(()=>({move:{x:0,z:0},strike:null}))
+    inputManager.setStick({x:1,z:0})
+    let kicks=0
+    const off=onGameEvent(e=>{ if(e.kind==='kick') kicks++ })
+    const control=()=>{
+      const charge=inputManager.readCharge()
+      const s=chargeKick(charge,true,false,DT)
+      return { move:inputManager.getMoveDirection(), strike:s }
+    }
+    try {
+      for(let i=0;i<30;i++) frame(control)
+      const movedX=ball.translation().x
+      inputManager.setStick({x:0,z:0})
+      inputManager.hold('KeyD')
+      let released=false, delivery=null
+      for(let i=0;i<90;i++){
+        if(i===18) inputManager.release('KeyD')
+        frame(control)
+        if(red.motion.delivery) delivery=red.motion.delivery
+        if(match.getState().phase.kind==='playing'){ released=true; break }
+      }
+      assert.ok(released,'D release resumes play')
+      assert.equal(kicks,1,'Long throw strikes exactly once')
+      assert.equal(delivery,'punt','D long throw from the moved keeper is a punt')
+      assert.ok(ball.translation().x>movedX-0.5 && Math.hypot(ball.linvel().x,ball.linvel().z)>14,'Punt leaves from the moved spot at long range')
+      let postState=null
+      for(let i=0;i<4;i++){ frame(control); if(i===0) postState=red.motion.state }
+      assert.notEqual(postState,'DISTRIBUTION','D release leaves DISTRIBUTION immediately')
+      assert.equal(red.motion.invalidTransitions,0,'D release has no invalid state transitions')
+    } finally { off(); inputManager.clearHeld(); rig.dispose() }
+  })
+
+  // Close deflection/rebound returns on target in the first frames after S/D release:
+  // the keeper must leave DISTRIBUTION immediately and stay able to react and save.
+  const deflectionReport=[]
+  const deflectionScene = (key) => withSeed(1,()=>{
+    const rig=captureRed(3)
+    const {ball,bounds,frame,keepers,squad}=rig
+    const line=bounds.halfLength
+    const red=keepers.find(k=>k.x<0)
+    const motion=red.motion
+    const control=()=>{
+      const charge=inputManager.readCharge()
+      const s=chargeKick(charge,true,false,DT)
+      return { move:inputManager.getMoveDirection(), strike:s }
+    }
+    try {
+      // Park the outfield human and freeze squad AI so the trajectory is deterministic.
+      squad.update=()=>{}
+      squad.handoff={x:line-2,z:7,facing:Math.PI/2}
+      frame(control)
+      g.fieldPlayers=[]
+      for(let i=0;i<10;i++) frame(control)
+      inputManager.setStick({x:1,z:0})
+      for(let i=0;i<55;i++) frame(control)
+      inputManager.setStick({x:0,z:0})
+      for(let i=0;i<5;i++) frame(control)
+      let delivery=null, released=false
+      inputManager.hold(key)
+      for(let i=0;i<100;i++){
+        if(i===18) inputManager.release(key)
+        const before=match.getState().phase
+        frame(control)
+        if(motion.delivery) delivery=motion.delivery
+        const now=match.getState().phase
+        if(before.kind==='restart' && now.kind==='playing'){
+          released=true
+          break
+        }
+      }
+      assert.ok(released,`${key}: released from the moved keeper`)
+      assert.ok(delivery,`${key}: delivery selected`)
+      assert.equal(motion.state,'DISTRIBUTION',`${key}: release frame is still in DISTRIBUTION wind-up`)
+      const p=ball.translation()
+      // A nearby parked opponent deflects the ball back toward the red goal on target.
+      const opp=squad.players.find(q=>q.side===-1)
+      for(const q of squad.players){ q.cooldown=9; q.x=line-2; q.z=q.side*7 }
+      opp.x=p.x+2.75; opp.z=0
+      // Ball has just rebounded off the parked opponent: it is at the contact side moving back on target.
+      ball.setTranslation({x:p.x+2.25,y:0.78,z:0},true)
+      ball.setLinvel({x:-9,y:1.2,z:0},true)
+      g.ballPosition.copy(ball.translation()); g.ballVelocity.copy(ball.linvel()); g.ballAngularVelocity.set(0,0,0)
+      g.controllingBall=false
+      const beforeAttempts=motion.attempts
+      let firstState=null, sawAttempt=false, sawSaveState=false, lockedEver=false, maxInvalid=0
+      for(let i=0;i<90;i++){
+        frame(control)
+        if(i===0) firstState=motion.state
+        maxInvalid=Math.max(maxInvalid,motion.invalidTransitions)
+        if(motion.state==='PREPARE_SAVE'||motion.attempts>beforeAttempts) sawAttempt=true
+        if(motion.technique||motion.selectedAction) sawSaveState=true
+        if(motion.locked) lockedEver=true
+      }
+      assert.notEqual(firstState,'DISTRIBUTION',`${key}: keeper leaves DISTRIBUTION on the first release frame`)
+      assert.ok(firstState==='READY'||firstState==='TRACKING'||firstState==='POSITIONING',`${key}: first post-release state is legal (${firstState})`)
+      assert.equal(motion.invalidTransitions,0,`${key}: no invalid transitions after deflection`)
+      assert.equal(maxInvalid,0,`${key}: no invalid transitions during deflection`)
+      assert.ok(sawAttempt&&motion.attempts>beforeAttempts,`${key}: keeper reacts and attempts the return`)
+      assert.ok(sawSaveState&&lockedEver,`${key}: return triggers a committed save`)
+      assert.equal(motion.locked,false,`${key}: keeper is not left locked`)
+      assert.notEqual(motion.state,'DISTRIBUTION',`${key}: keeper is not stuck in DISTRIBUTION`)
+      deflectionReport.push({key,delivery,firstState,attemptsBefore:beforeAttempts,attemptsAfter:motion.attempts,saveState:motion.state,locked:motion.locked,invalidTransitions:motion.invalidTransitions})
+    } finally { inputManager.clearHeld(); rig.dispose() }
+  })
+  deflectionScene('KeyS')
+  deflectionScene('KeyD')
+
+  // 4 s limit, timeout position and scripted/headless release.
+  withSeed(1,()=>{
+    const rig=captureRed(5)
+    const {ball,frame,keepers}=rig
+    const redMotion=keepers.find(k=>k.x<0).motion
+    let frames=0, timeout=null
+    inputManager.setStick({x:1,z:0})
+    try {
+      for(let i=0;i<260;i++){
+        if(i===150) inputManager.clearHeld()
+        frame()
+        frames++
+        const phase=match.getState().phase
+        if(phase.kind!=='restart' || phase.restart.kind!=='keeper' || phase.restart.team!==1){
+          timeout={phase,frames,ballX:ball.translation().x}
+          break
+        }
+      }
+    } finally { inputManager.clearHeld(); rig.dispose() }
+    assert.ok(timeout,'Restart limit ends the keeper hold')
+    assert.equal(timeout.phase.kind,'restart','Timeout turns over to a restart')
+    assert.equal(timeout.phase.restart.kind,'indirect','Timeout becomes an indirect restart')
+    assert.equal(timeout.phase.restart.team,-1,'Timeout turns over to the opponent')
+    assert.equal(timeout.phase.restart.reason,'late','Timeout reason is late')
+    assert.ok(timeout.frames>=235 && timeout.frames<=245,`Timeout fires at 4 s (${timeout.frames} frames)`)
+    assert.ok(timeout.phase.restart.x>timeout.ballX-1.2 && timeout.phase.restart.x>-6.2,'Timeout restart uses the keeper current position')
+    assert.equal(redMotion.invalidTransitions,0,'Red keeper carry/timeout has no invalid transitions')
+  })
+  withSeed(1,()=>{
+    const rig=captureRed(3)
+    const {frame}=rig
+    const player=runInPlayer(), before=g.strikeId
+    let playing=false
+    try {
+      for(let i=0;i<140;i++){ frame(player); if(match.getState().phase.kind==='playing'){ playing=true; break } }
+    } finally { inputManager.clearHeld(); rig.dispose() }
+    assert.ok(playing,'Scripted red player releases the keeper hold')
+    assert.ok(g.strikeId>before,'Scripted release goes through strikeBall')
+  })
+
+  // Pause/blur drop held movement keys and charges.
+  {
+    assert.match(readFileSync('src/game/core/GameLoop.ts','utf8'),/clearHeld\(\)/,'Paused loop clears held movement keys')
+    inputManager.hold('ArrowRight'); inputManager.setStick({x:1,z:0}); inputManager.hold('KeyD')
+    assert.ok(inputManager.getMoveDirection().x>0)
+    assert.ok(chargeKick(inputManager.readCharge(),true,false,0.1)===null && match.getState().power>0.05)
+    inputManager.clearHeld()
+    assert.deepEqual(inputManager.getMoveDirection(),{x:0,z:0},'Pause drops held movement')
+    assert.equal(inputManager.readCharge().key,null,'Pause drops held charge')
+    assert.equal(chargeKick(inputManager.readCharge(),true,false,0.1),null)
+    assert.equal(match.getState().power,0,'Dropped charge shows no power')
+    // Blur and visibility loss drop the same held movement and charge.
+    const detach=inputManager.attach()
+    inputManager.hold('ArrowRight'); inputManager.setStick({x:0,z:1}); inputManager.hold('KeyD')
+    assert.ok(inputManager.getMoveDirection().z>0 && inputManager.readCharge().key==='KeyD')
+    window.dispatchEvent(new Event('blur'))
+    assert.deepEqual(inputManager.getMoveDirection(),{x:0,z:0},'Blur drops held movement')
+    assert.equal(inputManager.readCharge().key,null,'Blur drops held charge')
+    inputManager.hold('ArrowLeft'); inputManager.setStick({x:1,z:0}); inputManager.hold('KeyS')
+    window.dispatchEvent(new Event('visibilitychange'))
+    assert.deepEqual(inputManager.getMoveDirection(),{x:0,z:0},'Hidden page drops held movement')
+    assert.equal(inputManager.readCharge().key,null,'Hidden page drops held charge')
+    detach()
+  }
+  console.log('Keeper hold control checks passed',JSON.stringify({gait:gaitReport,shallow:shallowReport,deflections:deflectionReport}))
+  setMode(0); setMode(5)
 }
 
 // 60 FPS pose continuity through idle/dribble → save → landing → recovery → hold.

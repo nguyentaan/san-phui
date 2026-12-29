@@ -135,6 +135,7 @@ type Phase =
 - **Where:** `src/game/core/GameLoop.ts`. Components register a step with `useGameStep`.
 - **Rejected:** `useFrame` priorities. They spread the order across files, and a positive priority turns off React Three Fiber's automatic rendering.
 - **Note:** Rapier's step stays outside this loop and runs first in the frame, as today.
+- **Keeper hold control (v0.35.0):** while the red keeper holds the ball, the keeper's pre-physics motion reads the scripted `gameRuntime.keeperMove` override when present, otherwise `InputManager.getMoveDirection()` directly (arrow keys or touch stick), so the carried keeper does not wait for another game step. The `player` step keeps the outfield avatar parked and passes the current keeper/ball spot to `Squad.aimRestart`; `ChibiPlayer` clears the scripted override every frame. Blue keeper AI, 1v1 and the challenge do not use this path.
 
 ### AD-6: One way to strike the ball
 

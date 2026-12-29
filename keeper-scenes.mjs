@@ -550,6 +550,7 @@ function runDistribution(expected, distance) {
       expected, distance, delivery, releaseFrame, maxWindup: Number(maxWindup.toFixed(2)), states: [...states],
       transitions, releaseVel: Number(Math.hypot(ball.linvel().x, ball.linvel().y, ball.linvel().z).toFixed(2)),
       maxJump: Number(maxJump.toFixed(3)), rootRoll: Number(rootRoll.toFixed(6)), minProxy: Number(minProxy.toFixed(3)),
+      invalidTransitions: motion.invalidTransitions,
     }
   } finally { rig.dispose() }
   return result
@@ -565,6 +566,7 @@ for (const d of distributions) {
   assert.ok(d.releaseFrame >= 0 && d.releaseVel > 1, `${d.expected}: no release`)
   assert.ok(d.maxJump <= 0.7, `${d.expected}: distribution pose pop ${d.maxJump}`)
   assert.ok(d.rootRoll < 1e-9 && d.minProxy >= -0.25, `${d.expected}: distribution grounded/root check`)
+  assert.equal(d.invalidTransitions, 0, `${d.expected}: distribution invalid transitions`)
 }
 
 // Keeper hold timeout (no release input): the 4 s rule turns the ball over.
@@ -596,9 +598,10 @@ for (const d of distributions) {
         timedOut = tick; break
       }
     }
-    var timeoutScene = { timedOutFrame: timedOut, seconds: Number((timedOut * DT).toFixed(2)), states: [...states], phases: [...phases], maxJump: Number(maxJump.toFixed(3)), rootRoll }
+    var timeoutScene = { timedOutFrame: timedOut, seconds: Number((timedOut * DT).toFixed(2)), states: [...states], phases: [...phases], maxJump: Number(maxJump.toFixed(3)), rootRoll, invalidTransitions: motion.invalidTransitions }
     assert.ok(timedOut > 220 && timedOut < 275, `keeper hold timeout did not fire near 4 s (frame ${timedOut})`)
     assert.ok(timeoutScene.maxJump <= 0.7 && rootRoll < 1e-9, 'timeout pose continuity')
+    assert.equal(motion.invalidTransitions, 0, 'red keeper carry/timeout invalid transitions')
   } finally { rig.dispose() }
 }
 

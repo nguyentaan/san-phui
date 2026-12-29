@@ -14,6 +14,31 @@ export const PLAYER_CONFIG = {
 /** Seconds a high pass takes to come down on the teammate it is meant for. */
 export const LOB_FLIGHT = 1.06
 
+/**
+ * Human-controlled goalkeeper carrying the ball during a keeper restart.
+ * Local depth is measured from the keeper's own goal line; margins keep the
+ * keeper inside the pitch and own half.
+ */
+export const KEEPER_CARRY_CONFIG = {
+  speed: 3.6,
+  acceleration: 18,
+  stopAcceleration: 30,
+  goalMargin: 0.75,
+  centreMargin: 0.8,
+  touchMargin: 0.75,
+  /** Ball offset in front of the glove midpoint for the human-controlled red carry. */
+  holdOffset: 0.01,
+  windupOffset: 0.36,
+  /** Exponential tracking rates that keep the held ball attached at carry speed. */
+  holdFollow: 120,
+  windupFollow: 120,
+  /** Blue AI keeper keeps its original hold release placement and smoothing. */
+  aiHoldOffset: 0.09,
+  aiWindupOffset: 0.36,
+  aiHoldFollow: 23,
+  aiWindupFollow: 58,
+} as const
+
 /** Times are seconds from the key press. A miss costs the whole tackle animation. */
 export const TACKLE_CONFIG = {
   slideSpeed: 10,

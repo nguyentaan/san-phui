@@ -59,7 +59,7 @@ function Stick() {
 const BUTTON = `pointer-events-auto grid size-18 place-items-center rounded-full text-center text-sm/4 font-bold active:bg-cream active:text-charcoal ${FOCUS}`
 
 /** Unmounts whenever play cannot use it, so nothing stays pressed under a menu or a card. */
-function Pad({ canSwitch }: { canSwitch: boolean }) {
+function Pad({ canSwitch, keeperControl }: { canSwitch: boolean; keeperControl: boolean }) {
   // A removed button never hears its finger lift.
   useEffect(() => () => ['KeyQ', 'KeyA', 'KeyS', 'KeyD'].forEach(code => inputManager.cancel(code)), [])
   return (
@@ -69,7 +69,7 @@ function Pad({ canSwitch }: { canSwitch: boolean }) {
         <button type="button" {...holdButton('KeyQ')} className={`${BUTTON} bg-night/90 ${canSwitch ? '' : 'invisible'}`}>Đổi người</button>
         <button type="button" {...holdButton('KeyA')} className={`${BUTTON} bg-night/90`}>Xoạc / Bổng</button>
         <button type="button" {...holdButton('KeyS')} className={`${BUTTON} bg-night/90`}>Chuyền</button>
-        <button type="button" {...holdButton('KeyD')} className={`${BUTTON} bg-warm-yellow text-lg text-charcoal`}>SÚT</button>
+        <button type="button" {...holdButton('KeyD')} className={`${BUTTON} bg-warm-yellow text-charcoal ${keeperControl ? 'text-base' : 'text-lg'}`}>{keeperControl ? 'NÉM XA' : 'SÚT'}</button>
       </div>
     </div>
   )
@@ -77,9 +77,10 @@ function Pad({ canSwitch }: { canSwitch: boolean }) {
 
 /** Score, messages and controls for a match on a touch device. */
 export function TouchMatch() {
-  const { phase, paused, clock, seconds, goals, away, power, summary } = useStore(match)
+  const { phase, paused, clock, seconds, goals, away, power, summary, size } = useStore(match)
   const restart = phase.kind === 'restart' ? phase.restart : null
   const fullTime = phase.kind === 'fullTime'
+  const keeperControl = size >= 2 && restart?.team === 1 && (restart.kind === 'keeper' || restart.kind === 'clearance')
   // Stays mounted through rematches, so the portrait hint is not repeated after the first match.
   const [played, setPlayed] = useState(false)
   if (fullTime && !played) setPlayed(true)
@@ -93,14 +94,16 @@ export function TouchMatch() {
       {/* Always in the page, or a screen reader misses the first message. */}
       <div aria-live="polite" className="absolute inset-x-4 top-19 mx-auto w-fit text-center text-sm font-bold">
         {!fullTime && !paused && <>{phase.kind === 'result' ? null : power > 0 ? <div aria-hidden="true" className="w-44 rounded-xl bg-night/90 px-3 py-2 text-xs tabular-nums">
-          Lực {power}%
+          {keeperControl ? 'Lực ném' : 'Lực'} {power}%
           <div className="mt-1 h-2.5 rounded-full bg-night outline outline-cream/60">
             <div className={`h-full rounded-full ${power > 85 ? 'bg-coral' : 'bg-warm-yellow'}`} style={{ width: power + '%' }} />
           </div>
         </div> : restart && <span className="block rounded-xl bg-night/90 px-4 py-2">
           {restart.reason && <span className="block">{REASONS[restart.reason]}</span>}
-          {restart.team === 1 ? 'ĐỎ' : 'XANH'} · {RESTARTS[restart.kind]}{restart.kind !== 'kickoff' && ` · ${seconds}s`}
-          <span className="block text-xs text-warm-yellow">{restart.team === 1 ? 'Đẩy cần chọn hướng, giữ nút rồi thả' : 'Đẩy cần để chọn vị trí'}</span>
+          {restart.team === 1 ? (keeperControl ? 'ĐỎ #1' : 'ĐỎ') : 'XANH'} · {RESTARTS[restart.kind]}{restart.kind !== 'kickoff' && ` · ${seconds}s`}
+          <span className="block text-xs text-warm-yellow">{restart.team === 1
+            ? keeperControl ? 'Cần di chuyển thủ môn · S chuyền · D ném xa' : 'Đẩy cần chọn hướng, giữ nút rồi thả'
+            : 'Đẩy cần để chọn vị trí'}</span>
           {/* Only the kickoff that opens a match. */}
           {restart.kind === 'kickoff' && !played && !goals && !away && clock === 180 && <span className="block text-xs font-medium landscape:hidden">Xoay ngang máy để dễ đá hơn</span>}
         </span>}</>}
@@ -111,7 +114,7 @@ export function TouchMatch() {
         {summary && <p className="mt-2">Cú sút {summary.shots.red}–{summary.shots.blue} · Giữ bóng {summary.possession}%</p>}
         <button type="button" autoFocus onClick={() => inputManager.press('KeyR')}
           className={`pointer-events-auto mt-4 h-14 w-full rounded-xl bg-warm-yellow text-base font-bold text-charcoal ${FOCUS}`}>Đấu lại</button>
-      </div> : !paused && <Pad canSwitch={phase.kind === 'playing'} />}
+      </div> : !paused && <Pad canSwitch={phase.kind === 'playing'} keeperControl={keeperControl} />}
     </>
   )
 }

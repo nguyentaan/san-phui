@@ -19,6 +19,7 @@ const { KeeperMotion } = await load('systems/KeeperMotion.ts')
 const { createKeeper } = await load('entities/player/KeeperRig.ts')
 const { aimAtGoal } = await load('systems/BallControlSystem.ts')
 const { updateMovement, separatePlayers, defendRestart } = await load('systems/MovementSystem.ts')
+const { keeperRestart } = await load('systems/Restarts.ts')
 const { gameRuntime: g } = await load('core/GameRuntime.ts')
 const { DEFAULT_PITCH, PLAYER_CONFIG, pitchFor } = await load('core/GameConfig.ts')
 const { BALL_CONFIG: b } = await load('core/AssetConfig.ts')
@@ -138,6 +139,8 @@ export function createRig({ size = 5, arena = false, difficulty = 'normal' } = {
     const result = phase.kind === 'result'
     const reset = initial
     initial = false
+    // Clear the previous frame's scripted keeper direction before recording this frame's input.
+    g.keeperMove = null
     if (squad?.handoff && !reset) {
       const next = squad.takeHandoff()
       Object.assign(state, { position: { x: next.x, z: next.z }, facing: next.facing, velocity: { x: 0, z: 0 } })
@@ -160,7 +163,10 @@ export function createRig({ size = 5, arena = false, difficulty = 'normal' } = {
       if (restart.team < 0) {
         defendRestart(state, input.move, true, DT, bounds, restart, squad.players)
       } else {
-        const angle = squad.aimRestart(restart, input.move, false, input.strike === 'kick')
+        const keeperHold = squad.hasKeepers && keeperRestart(restart)
+        if (keeperHold && (input.move?.x || input.move?.z)) g.keeperMove = { x: input.move.x, z: input.move.z }
+        const origin = keeperHold ? { x: g.ballPosition.x, z: g.ballPosition.z } : restart
+        const angle = squad.aimRestart(restart, input.move, false, input.strike === 'kick', origin)
         state.velocity = { x: 0, z: 0 }
         if (!squad.hasKeepers || (restart.kind !== 'keeper' && restart.kind !== 'clearance')) state.facing = angle
         g.shotAngle = angle

@@ -167,6 +167,47 @@ async function main() {
   })()`)
   await shot('01-initial.png')
 
+  const waitFor = async (check, timeout = 6000) => {
+    const end = Date.now() + timeout
+    while (Date.now() < end) {
+      if (await check()) return true
+      await sleep(100)
+    }
+    return false
+  }
+
+  // Dev-only module bridge: import the same Match module the app loaded so we can stage a keeper hold.
+  summary.devBridge = await evaluate(`(async () => {
+    const url = performance.getEntriesByType('resource').map(entry => entry.name).find(name => name.includes('/systems/Match.ts'))
+    if (!url) return null
+    window.__sanPhuiCheckMatch = await import(url)
+    return url
+  })()`)
+
+  // Switch to 1v1 through the real UI while the mode buttons are visible, then return for 5v5.
+  const click = label => evaluate(`(() => {
+    const button = [...document.querySelectorAll('button')].find(b => b.textContent.includes(${JSON.stringify(label)}))
+    button?.click()
+    return !!button
+  })()`)
+  summary.modes.oneVsOneClicked = await click('1v1')
+  await waitFor(() => evaluate(`!window.__sanPhuiRuntime.homeMotion && !window.__sanPhuiRuntime.awayMotion`), 5000)
+  summary.modes.oneVsOne = await evaluate(`(() => {
+    const pressed = [...document.querySelectorAll('button')].filter(b => b.getAttribute('aria-pressed') === 'true').map(b => b.textContent.trim())
+    const runtime = window.__sanPhuiRuntime
+    return { pressed, keepers: [!!runtime?.homeMotion, !!runtime?.awayMotion] }
+  })()`)
+  await shot('03-1v1.png')
+  summary.modes.fiveVsFiveClicked = await click('5v5')
+  await waitFor(() => evaluate(`!!window.__sanPhuiRuntime.homeMotion && !!window.__sanPhuiRuntime.awayMotion`), 5000)
+  summary.modes.fiveVsFive = await evaluate(`(() => {
+    const pressed = [...document.querySelectorAll('button')].filter(b => b.getAttribute('aria-pressed') === 'true').map(b => b.textContent.trim())
+    const runtime = window.__sanPhuiRuntime
+    return { pressed, keepers: [!!runtime?.homeMotion, !!runtime?.awayMotion] }
+  })()`)
+  await shot('04-5v5-again.png')
+  summary.checks.modeSwitch = summary.modes.oneVsOne.keepers.every(value => !value) && summary.modes.fiveVsFive.keepers.some(Boolean)
+
   // A charged normal shot from the kickoff should make the blue keeper react and commit.
   await sleep(350)
   const before = await keeper()
@@ -188,49 +229,53 @@ async function main() {
     }
     if (captured >= 2 && states.some(entry => !['READY', 'TRACKING', 'POSITIONING', 'HOLDING_BALL'].includes(entry.state))) break
   }
-  summary.keeper.before = before
   summary.keeper.after = await keeper()
   summary.keeper.states = states
   summary.checks.shotReacted = states.some(entry => !['READY', 'TRACKING', 'POSITIONING', 'HOLDING_BALL'].includes(entry.state))
   summary.checks.keeperCommitted = states.some(entry => ['PREPARE_SAVE', 'STANDING_CATCH', 'JUMP_CATCH', 'SPREAD_BLOCK', 'PARRY',
     'DIVING_LOW_LEFT', 'DIVING_LOW_RIGHT', 'DIVING_HIGH_LEFT', 'DIVING_HIGH_RIGHT'].includes(entry.state))
 
-  // Switch to 1v1 through the real UI; keepers must unmount, then return for 5v5.
-  const click = label => evaluate(`(() => {
-    const button = [...document.querySelectorAll('button')].find(b => b.textContent.includes(${JSON.stringify(label)}))
-    button?.click()
-    return !!button
-  })()`)
-  await sleep(250)
-  summary.modes.oneVsOneClicked = await click('1v1')
-  await sleep(500)
-  summary.modes.oneVsOne = await evaluate(`(() => {
-    const pressed = [...document.querySelectorAll('button')].filter(b => b.getAttribute('aria-pressed') === 'true').map(b => b.textContent.trim())
-    const runtime = window.__sanPhuiRuntime
-    return { pressed, keepers: [!!runtime?.homeMotion, !!runtime?.awayMotion] }
-  })()`)
-  await shot('03-1v1.png')
-  summary.modes.fiveVsFiveClicked = await click('5v5')
-  await sleep(600)
-  summary.modes.fiveVsFive = await evaluate(`(() => {
-    const pressed = [...document.querySelectorAll('button')].filter(b => b.getAttribute('aria-pressed') === 'true').map(b => b.textContent.trim())
-    const runtime = window.__sanPhuiRuntime
-    return { pressed, keepers: [!!runtime?.homeMotion, !!runtime?.awayMotion] }
-  })()`)
-  await shot('04-5v5-again.png')
-  summary.checks.modeSwitch = summary.modes.oneVsOne.keepers.every(value => !value) && summary.modes.fiveVsFive.keepers.some(Boolean)
+  // F2: stage a red keeper hold, move the keeper with ArrowRight, keep the ball in hand, then release with S.
+  if (summary.devBridge) {
+    const readHold = () => evaluate(`(() => {
+      const runtime = window.__sanPhuiRuntime, motion = runtime.homeMotion
+      const ball = runtime.ballPosition, hands = runtime.homeHands
+      return motion ? { state: motion.state, advance: motion.advance, z: motion.z,
+        ball: [ball.x, ball.y, ball.z], keeperX: runtime.homeKeeperPosition.x, keeperZ: runtime.homeKeeperPosition.z,
+        handDistance: Math.hypot(ball.x - hands.x, ball.y - hands.y, ball.z - hands.z) } : null
+    })()`)
+    await evaluate(`(() => { const M = window.__sanPhuiCheckMatch; M.resetPlay(); M.resumePlay(); M.beginRestart({ kind: 'keeper', team: 1, x: -12, z: 0 }) })()`)
+    await waitFor(async () => (await readHold())?.state === 'HOLDING_BALL', 4000)
+    const holdBefore = await readHold()
+    await key('keydown', 'ArrowRight', 'ArrowRight')
+    await waitFor(async () => {
+      const current = await readHold()
+      return !!current && !!holdBefore && Math.abs(current.advance - holdBefore.advance) > 1
+    }, 3000)
+    await key('keyup', 'ArrowRight', 'ArrowRight')
+    await sleep(120)
+    const holdAfter = await readHold()
+    await key('keydown', 'KeyS', 's')
+    await sleep(350)
+    await key('keyup', 'KeyS', 's')
+    const releasedOk = await waitFor(() => evaluate(`window.__sanPhuiCheckMatch.match.getState().phase.kind === 'playing'`), 8000)
+    const released = await evaluate(`(() => { const M = window.__sanPhuiCheckMatch; return { phase: M.match.getState().phase.kind,
+      keeper: window.__sanPhuiRuntime.homeMotion?.state } })()`)
+    summary.keeperHold = { before: holdBefore, after: holdAfter, released, releasedOk }
+    summary.checks.keeperHoldMoved = !!holdAfter && !!holdBefore && Math.abs(holdAfter.advance - holdBefore.advance) > 0.5
+    summary.checks.keeperHoldBallInHand = !!holdAfter && holdAfter.handDistance <= 0.15
+    summary.checks.keeperHoldReleased = released.phase === 'playing'
+  }
 
   // Pause / resume through the real keyboard path.
   await sleep(200)
   await key('keydown', 'Escape', 'Escape')
   await key('keyup', 'Escape', 'Escape')
-  await sleep(250)
-  summary.checks.pauseShown = await evaluate(`!!document.querySelector('[role="dialog"]')`)
+  summary.checks.pauseShown = await waitFor(() => evaluate(`!!document.querySelector('[role="dialog"]')`), 4000)
   await shot('05-paused.png')
   await key('keydown', 'Escape', 'Escape')
   await key('keyup', 'Escape', 'Escape')
-  await sleep(250)
-  summary.checks.pauseResumed = await evaluate(`!document.querySelector('[role="dialog"]')`)
+  summary.checks.pauseResumed = await waitFor(() => evaluate(`!document.querySelector('[role="dialog"]')`), 4000)
 
   summary.checks.webgl = summary.page.webgl && summary.page.contextLost === false
   summary.checks.noErrors = summary.errors.length === 0

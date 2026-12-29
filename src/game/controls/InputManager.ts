@@ -135,6 +135,13 @@ class InputManager {
     this.pressed.delete('KeyS')
   }
 
+  /** Drop every held key, stick and charge, for example when the match pauses. */
+  clearHeld() {
+    this.pressed.clear()
+    this.stick = null
+    this.clearQueue()
+  }
+
   setAim(aim: number) {
     this.aim = aim
   }

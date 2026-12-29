@@ -28,6 +28,7 @@ export function HUD({ mapConfig }: { mapConfig: MapConfig }) {
   const blueTeam = opponent ? opponent.toUpperCase() : 'ĐỘI XANH'
   const champion = cup?.round === CUP.length - 1 && goals > away
   const distributing = size >= 2 && (restart?.kind === 'keeper' || restart?.kind === 'clearance')
+  const keeperControl = distributing && restart?.team === 1
   const teamGoal = size > 0 && (result === 'goal' || result === 'away')
   const message = fullTime ? !challenge : !teamGoal && !!(result || restart)
   return (<>
@@ -110,11 +111,11 @@ export function HUD({ mapConfig }: { mapConfig: MapConfig }) {
         </div>
         {restart && <span className="text-warm-yellow">
           {restart.kind !== 'kickoff' && ` · ${seconds}s`}
-          {restart.team < 0 ? ' · ↑↓←→ Chọn vị trí' : distributing ? ' · S chuyền / D ném xa' : power > 0 ? ' · Thả phím để đá' :
+          {restart.team < 0 ? ' · ↑↓←→ Chọn vị trí' : keeperControl ? ' · ↑↓←→ Di chuyển · S chuyền / D ném xa' : distributing ? ' · S chuyền / D ném xa' : power > 0 ? ' · Thả phím để đá' :
             ` · Giữ S chuyền / D ${canScoreDirect(restart, 1) ? 'sút' : 'đá mạnh'}`}
         </span>}
         {power > 0 && <div aria-hidden="true" className="mt-1 text-xs tabular-nums">
-          {distributing ? 'Lực ném' : chargingPass ? 'Lực chuyền' : 'Lực sút'} · {power}%
+          {keeperControl || distributing ? 'Lực ném' : chargingPass ? 'Lực chuyền' : 'Lực sút'} · {power}%
           <div className="mt-1.5 h-2 w-48 overflow-hidden rounded-full bg-white/20">
             <div className={`h-full ${power > 85 ? 'bg-coral' : 'bg-warm-yellow'}`} style={{ width: power + '%' }} />
           </div>
@@ -125,11 +126,14 @@ export function HUD({ mapConfig }: { mapConfig: MapConfig }) {
           <div className="text-sm font-black text-white">#{restart?.team === 1 && size >= 2 && (restart.kind === 'keeper' || restart.kind === 'clearance') ? 1 : number}
             <span className="ml-2 text-xs font-bold text-warm-yellow">{challenge ? '5 cú sút' : cup ? `Trận ${cup.round + 1}/${CUP.length}` : MODES[size]}</span>
           </div>
-          <div className="mt-1 text-[11px] text-white/80">{size === 1 ? 'Sút theo hướng mặt' : <>Góc sút · {aim < 0 ? 'Trái' : aim > 0 ? 'Phải' : 'Giữa'}</>}</div>
+          <div className="mt-1 text-[11px] text-white/80">{keeperControl ? 'Thủ môn · ↑↓←→ di chuyển' : size === 1 ? 'Sút theo hướng mặt' : <>Góc sút · {aim < 0 ? 'Trái' : aim > 0 ? 'Phải' : 'Giữa'}</>}</div>
         </div>
         {size > 0 && <div className="absolute bottom-4 left-1/2 hidden -translate-x-1/2 sm:block"><Radar pitch={pitch} /></div>}
         <div className="rounded-xl bg-[#0a1726]/85 px-3 py-2 text-right text-[11px] font-semibold text-cream shadow-md">
-          {challenge ? <div>1 / 2 / 3 Chọn góc · D Sút</div> : <>
+          {keeperControl ? <>
+          <div>↑↓←→ Di chuyển thủ môn</div>
+          <div className="mt-1">S Chuyền · D Ném xa</div>
+          </> : challenge ? <div>1 / 2 / 3 Chọn góc · D Sút</div> : <>
           <div>↑↓←→ Di chuyển · E Chạy</div>
           <div className="mt-1">S Chuyền · D Sút · A {size ? 'Xoạc / Bổng' : 'Bổng'}</div>
           {size >= 3 && <div className="mt-1">W Chọc khe · Q Đổi người</div>}
