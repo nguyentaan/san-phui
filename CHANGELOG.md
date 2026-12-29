@@ -1,5 +1,12 @@
 # SÂN PHỦI · Version history
 
+## v0.38.0 · The goalkeeper keeps closing down a loose dribble
+
+- A dribble that rolls loose is no longer read as a shot. The blue and red keepers keep closing it down instead of waiting on their line for a strike that never came.
+- The keeper now starts closing down a carrier when the ball is within 3 units in front of him instead of 4.2, then comes up to 2.5 units off the line instead of 2.05.
+- A player who never shoots and only runs the ball in wins less: over 340 simulated matches per level, 3v3 about 72% to 62% on Dễ, 48% to 36% on Vừa and 19% to 21% (no real change) on Khó; 2v2 Vừa 98% to 70%. It still wins too often.
+- Saves against struck balls are unchanged.
+
 ## v0.37.1 · New share picture and clear end cards
 
 Rules, physics, AI, camera and controls are unchanged.

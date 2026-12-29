@@ -83,6 +83,7 @@ export class KeeperMotion {
   private start = 0
   private lift = 0
   private incoming = false
+  private dribbled = false
   private error = 0
   private strike = -1
   private heldTime = 0
@@ -161,7 +162,10 @@ export class KeeperMotion {
   private observeShot(id: number, dt: number) {
     const v = this.view.velocity
     const direction = Math.atan2(v.z, -v.x)
-    const moving = !this.view.controlled && v.x < -1 && this.view.ball.x > 0
+    // A dribble knocked ahead is not a shot: keep closing it down until someone strikes it.
+    if (this.view.controlled) this.dribbled = true
+    else if (id !== this.strike) this.dribbled = false
+    const moving = !this.view.controlled && !this.dribbled && v.x < -1 && this.view.ball.x > 0
     const deflected = this.incoming && (Math.abs(direction - this.lastDirection) > 0.28 || Math.abs(v.x - this.lastSpeed) > 4)
     if (moving && (!this.incoming || deflected || this.strike !== id)) {
       const a = this.ratings, level = profile(this.skill)
@@ -210,12 +214,12 @@ export class KeeperMotion {
     const loose = !view.controlled && view.ball.y < 0.55 && view.attacker > 1.25
     const race = distance / (cfg.sprint * a.sprintSpeed / 75) + 0.13 < view.attacker / Math.max(4, view.approachSpeed)
     const rush = !this.incoming && loose && race && !view.cover && gap > 0 && view.ball.x < 4.8 && Math.abs(view.ball.z) < width * 0.83
-    if (view.opponent && gap > 0 && gap < 4.2 && view.ball.y < 0.52) {
+    if (view.opponent && gap > 0 && gap < 3 && view.ball.y < 0.52) {
       // Meet the next touch, allowing for a diagonal run across the goal.
       const lead = Math.min(0.24, gap / Math.max(4, -view.velocity.x))
       const lane = view.ball.z + clamp(view.velocity.z * lead, -1.25, 1.25)
       this.targetZ = clamp(lane, -width / 2, width / 2)
-      this.targetDepth = clamp(view.ball.x - 0.48, 0.45, view.cover ? 1.45 : 2.05)
+      this.targetDepth = clamp(view.ball.x - 0.48, 0.45, view.cover ? 1.45 : 2.5)
       this.position('POSITIONING', distance < 2.2 ? 'collect loose ball' : 'close down attacker')
     } else if (rush || (target.danger && distance < 1.5)) {
       this.targetDepth = Math.min(4.4, Math.max(0.36, view.ball.x - 0.32))
