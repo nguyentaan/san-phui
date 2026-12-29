@@ -26,9 +26,20 @@ Three tones (shade, half, sun) from one gradient map. Every lit surface uses `to
 
 Painted on a canvas at load: broad soft patches, short brush strokes, hard-edged leaf shade. No photos and no per-pixel noise. Leaf shade stays on the corners and sides and never covers lines, ball or bodies.
 
+## Characters
+
+- Semi-chibi, about three heads tall: big round head, small body, chunky boots and hands. Original neighbourhood players, never a real footballer, a known character or a real club crest.
+- Team colour, back number and facing direction must read at the match camera, on a phone too. Boots are dark so the ball stands out.
+- Hair, skin and eyes come from team and number (`looks` in [PlayerRig.ts](../src/game/entities/player/PlayerRig.ts)). Hair is sculpted clumps with a light ring.
+- Faces are painted in code ([PlayerArt.ts](../src/game/entities/player/PlayerArt.ts)): one patch per expression, each on its own bone, and only one has a size at a time.
+- Most of the time a player is seen from the side: eyes sit well round the head, and running along the touchline the head turns up to 35 degrees towards the camera (`Look` bone, [Face.ts](../src/game/entities/player/Face.ts)). Body, feet and nose show the true direction.
+- Outline: dark warm ink, the same width on screen at any distance and thinner on phone-sized views ([outline.ts](../src/game/scene/outline.ts)). It casts no shadow.
+- Exaggerate: wind up, snap, follow through, squash and stretch. The keeper's arm and spine joints drive physics, so restyle the meshes and leave the joints.
+
 ## Budget
 
-- At a 5v5 kickoff: aim for 300 draw calls and 200,000 triangles. Today about 345 and 227,000, most of it the player rig (ten bodies and their shadows: about 280 and 160,000).
+- At a 5v5 kickoff, outlines and shadows included: at most 200 draw calls and 200,000 triangles. Today about 104 and 196,000, so there is little room for more triangles.
+- A player is about 4,000 triangles and three draws: body, outline and shadow.
 - One shadowed light. No post-processing.
 - Static scenery goes inside `<Baked>` ([Baked.tsx](../src/game/scene/environment/Baked.tsx)). Anything that moves stays outside it.
 

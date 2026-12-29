@@ -9,8 +9,8 @@ registerHooks({resolve(id,ctx,next) {
   if (url.endsWith('/GameRuntime.ts')) return {...module,source:module.source.toString().replace('import.meta.env.DEV','false')}
   return module
 }})
-// The keeper rig needs jersey canvases only for their dimensions.
-globalThis.document ??= { createElement: () => ({ getContext: () => ({ fillText(){}, fillRect(){}, strokeRect(){}, lineTo(){}, fill(){} }) }) }
+// The keeper rig only needs a canvas that accepts drawing calls.
+globalThis.document ??= { createElement: () => ({ getContext: () => new Proxy({}, { get: () => () => {}, set: () => true }) }) }
 const load = path => import('./src/game/' + path)
 const M = await load('systems/Match.ts')
 const { BallStep } = await load('systems/BallStep.ts')
@@ -29,6 +29,7 @@ const { Vector3 } = await import('three')
 await R.init()
 
 export const DT = 1 / 60
+const random = Math.random
 const BODY_Y = PLAYER_CONFIG.height / 2
 const still = () => ({ move: { x: 0, z: 0 }, strike: null })
 const fresh = Object.entries(g).map(([key, value]) => [key, value?.isVector3 ? value.clone() : value])
@@ -95,7 +96,11 @@ export function createRig({ size = 5, difficulty = 'normal' } = {}) {
     return body
   })
   const keepers = [size !== 1 && halfLength - 1, size >= 2 && 1 - halfLength].filter(Boolean).map(x => {
+    // Three.js draws object ids from Math.random: keep the model's size out of the match's seed.
+    const seeded = Math.random
+    Math.random = random
     const rig = createKeeper(), body = kinematic(x, 0.77, 0)
+    Math.random = seeded
     add(body, R.ColliderDesc.capsule(0.49, 0.275), x < 0 ? 'home-keeper' : 'goalkeeper')
     const hands = [-0.4, 0.4].map(z => {
       const hand = kinematic(x, 0.7, z)
