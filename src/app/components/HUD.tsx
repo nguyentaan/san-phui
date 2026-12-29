@@ -81,15 +81,17 @@ export function HUD({ mapConfig }: { mapConfig: MapConfig }) {
         {!result && <div className="mt-1">Nhắm {targetFor(challenge.attempt) === -1 ? 'góc trái (1)' : 'góc phải (3)'} · Giữ D rồi thả</div>}
       </div>}
       {fullTime && challenge && <ChallengeEnd />}
-      <div className={`absolute left-1/2 -translate-x-1/2 text-center text-sm font-bold ${fullTime ? challenge ? '' : 'panel sheet absolute! top-1/2 -translate-y-1/2 py-5 pr-10 pl-12' :
-        `bottom-32 max-w-[85vw] ${restart || power > 0 ? 'panel absolute! px-5 py-2' : ''}`}`}>
+      {/* Always there, so the live region inside is never remounted. */}
+      <div className={fullTime && !challenge ? 'end-stage' : 'contents'}>
+      <div className={`text-center text-sm font-bold ${fullTime && !challenge ? 'panel sheet py-5 pr-10 pl-12' :
+        `absolute left-1/2 -translate-x-1/2 ${fullTime ? '' : `bottom-32 max-w-[85vw] ${restart || power > 0 ? 'panel absolute! px-5 py-2' : ''}`}`}`}>
         {/* Always mounted so each new message is announced. Ticking numbers and hints stay outside it. */}
-        <div aria-live="polite" className="inline">
+        <div aria-live="polite" className={`inline ${fullTime ? 'low:grid low:grid-cols-[auto_auto] low:items-center low:gap-x-8' : ''}`}>
         {message && (fullTime ? <>
-          <p className="pop"><span className="strip [--strip:var(--color-ink)] text-4xl"><span className="shout">HẾT GIỜ</span></span></p>
-          <p className={`mt-1 font-comic text-3xl/10 font-black ${goals > away ? 'text-team-red' : goals < away ? 'text-team-blue' : ''}`}>{champion ? 'VÔ ĐỊCH KHU PHỐ!' : goals > away ? 'ĐỘI ĐỎ THẮNG!' : goals < away ? `${blueTeam} THẮNG!` : 'HÒA!'}</p>
-          <p className="font-comic text-5xl/14 font-black tabular-nums"><span className="circled"><span className="text-team-red">{goals}</span> – <span className="text-team-blue">{away}</span></span></p>
-          {summary && <table className="mx-auto mt-2 tabular-nums">
+          <p className="pop low:col-start-1"><span className="strip [--strip:var(--color-ink)] text-4xl"><span className="shout">HẾT GIỜ</span></span></p>
+          <p className={`low:col-start-1 mt-1 font-comic text-3xl/10 font-black ${goals > away ? 'text-team-red' : goals < away ? 'text-team-blue' : ''}`}>{champion ? 'VÔ ĐỊCH KHU PHỐ!' : goals > away ? 'ĐỘI ĐỎ THẮNG!' : goals < away ? `${blueTeam} THẮNG!` : 'HÒA!'}</p>
+          <p className="low:col-start-1 font-comic text-5xl/14 font-black tabular-nums"><span className="circled"><span className="text-team-red">{goals}</span> – <span className="text-team-blue">{away}</span></span></p>
+          {summary && <table className="low:col-start-2 low:row-start-1 low:row-span-2 mx-auto mt-2 tabular-nums">
             <thead>
               <tr className="font-comic text-xs font-black">
                 <th scope="col" className="text-right text-team-red">ĐỎ</th>
@@ -110,7 +112,7 @@ export function HUD({ mapConfig }: { mapConfig: MapConfig }) {
             </tbody>
           </table>}
           <button type="button" onClick={() => inputManager.press('KeyR')}
-            className={`btn btn-main pointer-events-auto mt-4 px-8 py-2.5 text-lg ${FOCUS}`}>
+            className={`btn btn-main low:col-start-2 low:row-start-3 pointer-events-auto mt-4 low:mt-0 low:justify-self-center px-8 py-2.5 text-lg ${FOCUS}`}>
             {!cup ? 'Đấu lại (R)' : goals > away && !champion ? 'Trận tiếp (R)' : 'Đá lại (R)'}
           </button>
         </> : restart ? <span className="font-comic text-base font-black">
@@ -131,6 +133,7 @@ export function HUD({ mapConfig }: { mapConfig: MapConfig }) {
             <div className={`h-full ${power > 85 ? 'bg-team-red' : 'bg-shout'}`} style={{ width: power + '%' }} />
           </div>
         </div>}
+      </div>
       </div>
       <footer className="flex items-end justify-between gap-2">
         <div className="panel px-4 py-2">

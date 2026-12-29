@@ -30,13 +30,18 @@ export function ChallengeEnd() {
       setShared('link')
     }
   }
-  return (
-    <div aria-live="polite" className="panel sheet absolute! left-1/2 top-1/2 w-[300px] -translate-1/2 py-4 pr-5 pl-7 text-center text-sm font-semibold wide:w-[340px]">
+  // A short keyboard window puts the result and the buttons side by side.
+  return (<div className={isTouch ? 'contents' : 'end-stage'}>
+    <div aria-live="polite" className={`panel sheet py-4 pr-5 pl-7 text-center text-sm font-semibold w-[300px] wide:w-[340px] ${isTouch ?
+      'absolute! left-1/2 top-1/2 -translate-1/2' : 'low:grid low:w-[600px] low:max-w-[95vw] low:grid-cols-[3fr_2fr] low:items-center low:gap-x-5'}`}>
+      <div>
       <p className="pop"><span className="strip px-5! font-comic text-lg font-black text-balance text-paper!">{title}</span></p>
       <p className="my-1 font-comic text-4xl/12 font-black"><span className="circled text-team-red">{score}</span></p>
       <p>{detail}</p>
       <p>{note}</p>
-      <div className="mt-4 grid gap-2 wide:grid-cols-2">
+      </div>
+      <div>
+      <div className={`mt-4 grid gap-2 wide:grid-cols-2 ${isTouch ? '' : 'low:mt-0 low:grid-cols-1'}`}>
         <button type="button" autoFocus={isTouch} onClick={() => inputManager.press('KeyR')}
           className={`${BUTTON} btn-main`}>Thử lại{!isTouch && ' (R)'}</button>
         <button type="button" onClick={share} className={BUTTON}>THÁCH BẠN BÈ</button>
@@ -50,6 +55,7 @@ export function ChallengeEnd() {
           onContextMenu={event => event.stopPropagation()}
           className="pointer-events-auto mt-1 h-12 w-full touch-auto select-text rounded-lg border-2 border-ink bg-white px-3 text-base [-webkit-touch-callout:default]" />
       </label>}
+      </div>
     </div>
-  )
+  </div>)
 }
