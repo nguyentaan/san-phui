@@ -1,11 +1,23 @@
 import { atlas, cellPlane, INK, SIGN, stroke, type Ctx, type Rect } from './paint'
 import { random } from './Turf'
 
-const SIZE = 1024
+const SIZE = 2048
 const FONT = '"Be Vietnam Pro", "Segoe UI", Tahoma, sans-serif'
 
+/** Painted boards at the foot of the far fence: neighbourhood lines, in muted mid tones: quieter than the shirts, darker than the ball. */
+export const SLOGANS: Array<[string, string]> = [
+  ['ĐÁ XONG TRÀ ĐÁ', '#4F7A62'],
+  ['XÓM MÌNH VUI LÀ CHÍNH', '#5B7391'],
+  ['CHUYỀN ĐI ĐỪNG NGẠI', '#9A7640'],
+  ['THUA THÌ BAO CHÈ', '#7C6A90'],
+  ['ĐÁ ĐẸP KHÔNG ĐÁ ĐAU', '#9C6A58'],
+  ['NHẸ CHÂN KÍNH CÔ BA', '#557E8C'],
+  ['CHIỀU NAY RA SÂN NHÉ', '#6E7F48'],
+  ['MẸ GỌI VỀ ĂN CƠM', '#8F6277'],
+]
+
 /** Every sign of the street in one atlas. Shop names are invented. */
-const CELLS = {
+const FIXED = {
   banner: [0, 0, 1024, 256],
   grocery: [0, 256, 512, 144],
   barber: [512, 256, 512, 144],
@@ -19,6 +31,12 @@ const CELLS = {
   glass: [0, 816, 448, 208],
   parking: [448, 816, 384, 144],
 } satisfies Record<string, Rect>
+
+/** The low boards along the far fence take one column at the right of the atlas. */
+const CELLS = {
+  ...FIXED,
+  ...Object.fromEntries(SLOGANS.map((_, i) => [`board${i}`, [1024, i * 96, 512, 92]])),
+} as typeof FIXED & { [name: `board${number}`]: Rect }
 
 export type SignName = keyof typeof CELLS
 
@@ -194,6 +212,12 @@ function paint(c: Ctx, next: () => number) {
   words(c, 'GIỮ XE', kx + kw / 2 + 40, ky + kh / 2, 72, 240, '#C25B45', '#FFF6E0')
   icon(c, next, 'bike', kx + 62, ky + kh / 2, 82, '#3E4A6B')
 
+  SLOGANS.forEach(([text, ground], i) => {
+    const cell = CELLS[`board${i}`], [x, y, w, h] = cell
+    board(c, next, cell, ground, '#E9D8B0')
+    words(c, text, x + w / 2, y + h * 0.56, 50, w - 40, '#FFF3D6')
+  })
+
   const [mx, my, mw] = CELLS.menu
   board(c, next, CELLS.menu, '#33494A', '#B58A58')
   words(c, 'THỰC ĐƠN', mx + mw / 2, my + 36, 30, mw - 36, '#FFD564')
@@ -201,7 +225,7 @@ function paint(c: Ctx, next: () => number) {
   icon(c, next, 'cup', mx + mw / 2, my + 224, 40, '#F4EEDC')
 }
 
-const TEXT = 'SÂN BÓNG MINI SÀI GÒN TẠP HÓA HỚT TÓC TRÀ SỮA PHỞ BÒ SỬA XE CÀ PHÊ CÔ TƯ BÁNH MÌ GIỮ XE THỰC ĐƠN cà phê sữa đá bạc xỉu trà nước mía chua'
+const TEXT = 'SÂN BÓNG MINI SÀI GÒN TẠP HÓA HỚT TÓC TRÀ SỮA PHỞ BÒ SỬA XE CÀ PHÊ CÔ TƯ BÁNH MÌ GIỮ XE THỰC ĐƠN cà phê sữa đá bạc xỉu trà nước mía chua ' + SLOGANS.map(([text]) => text).join(' ')
 
 /**
  * Paints the sign atlas at once, then again when the web font arrives: its style sheet loads late (index.html), so on

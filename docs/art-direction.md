@@ -14,6 +14,10 @@ Sân Phủi should feel like a playable Vietnamese animated film: cel-shaded, ha
 
 Strong red and blue belong to the players. The crowd wears pastels.
 
+## Camera
+
+One low broadcast camera from the near side ([GameConfig.ts](../src/game/core/GameConfig.ts), `CAMERA_CONFIG`): 5.4 m up, 15.8 m back, aimed 1.5 m above the grass, fov 42. It only translates, so arrow keys stay screen-relative. It follows the ball 3.5 m towards the near touchline (a ball there stays above the radar and key help) only 1 m towards the far one (near players would stand against the lens), and in matches 10.5 m towards either goal line (the challenge is not limited). The sky it sees is the band from the horizon up, about the top sixth of a wide screen.
+
 ## Light
 
 Late afternoon. One warm sun from the camera side and left, the only light that casts shadows, and a violet hemisphere fill, so shade is coloured and never black. Values are in [saigonNight.ts](../src/game/maps/configurations/saigonNight.ts). No tone mapping.
@@ -24,7 +28,9 @@ Scenery has three tones (shade, half, sun) from one gradient map; characters hav
 
 ## Texture
 
-Painted on a canvas at load: broad soft patches, short brush strokes, hard-edged leaf shade. No photos and no per-pixel noise. Leaf shade stays on the corners and sides and never covers lines, ball or bodies.
+Painted on a canvas at load: broad soft patches, short brush strokes, hard-edged leaf shade. No photos and no per-pixel noise.
+
+The turf is a much used neighbourhood pitch ([Turf.ts](../src/game/scene/environment/Turf.ts)): sandy wear in the goal mouths, at the centre spot and on the busy paths, tufts, and crisp sun patches. Shade is dense under the corner crowns and lighter, in a few large shapes, further in. Readability is the rule: white lines, ball, shadows and the player ring must read everywhere, on sand and in shade too, so sand stays a mid tone.
 
 ## Characters
 
@@ -41,6 +47,8 @@ Painted on a canvas at load: broad soft patches, short brush strokes, hard-edged
 ## Neighbourhood
 
 - Old Vietnamese tube houses: yellow plaster leads, with cream, peach, mint, blue and lavender. The back row is paler and simpler.
+- The roof line varies (mostly two floors) with one gap, so the sky and its painted clouds show. Clouds are one far card and the framing leaves are one card set placed on the screen, inside the top 15% ([Framing.tsx](../src/game/scene/environment/Framing.tsx)).
+- At the foot of the far fence, knee-high boards carry invented neighbourhood lines in muted mid tones with cream letters, darker than the ball. Tufts and wild flowers grow outside the touchlines ([Edges.tsx](../src/game/scene/environment/Edges.tsx)); those nearest the line stay low.
 - Three painted atlases, made in code when the scene mounts ([paint.ts](../src/game/scene/environment/paint.ts)): façades, lit ([facades.ts](../src/game/scene/environment/facades.ts), which also holds the list of houses); cut-outs for leaves, iron, washing and awnings ([cutouts.ts](../src/game/scene/environment/cutouts.ts)); and signs ([signs.ts](../src/game/scene/environment/signs.ts)).
 - Geometry only where the outline or a shadow needs it. Cut-outs are flat cards facing the camera, which never turns.
 - A shop board holds one short line: a second, smaller line loses its Vietnamese marks at 1280x800.
@@ -69,7 +77,7 @@ School-yard things drawn with the street's ink line ([index.css](../src/index.cs
 
 ## Budget
 
-- At a 5v5 kickoff, outlines and shadows included: at most 200 draw calls and 200,000 triangles. Today 93 and about 184,000.
+- At a 5v5 kickoff, outlines and shadows included: at most 200 draw calls and 200,000 triangles. Today 93 and about 177,000 at most in 5v5 play (kickoff 82 and 169,000).
 - A player is at most 8,000 triangles in body and outline together (checked), and three draws: body, outline and shadow.
 - One shadowed light. No post-processing.
 - Static scenery goes inside `<Baked>` ([Baked.tsx](../src/game/scene/environment/Baked.tsx)). Anything that moves stays outside it.

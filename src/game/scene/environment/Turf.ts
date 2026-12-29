@@ -19,7 +19,30 @@ function paint(draw: (ctx: CanvasRenderingContext2D, next: () => number) => void
   return texture
 }
 
-/** Hand-painted grass: soft mowing stripes, broad patches and short blade strokes. */
+/** The turf covers the field between the lines: 27.2 by 17.2 metres. */
+const PX = WIDTH / 27.2, PZ = HEIGHT / 17.2
+
+/** A ragged patch, in metres from the centre spot: a lumpy outline with grass-like teeth. */
+function patch(ctx: CanvasRenderingContext2D, next: () => number, x: number, z: number, rx: number, rz: number, color: string) {
+  ctx.fillStyle = color
+  ctx.beginPath()
+  const lump = next() * 6
+  for (let i = 0; i < 64; i++) {
+    const a = i / 64 * Math.PI * 2
+    const far = 0.82 + 0.14 * Math.sin(a * 3 + lump) + 0.1 * Math.sin(a * 5 - lump * 2) + (i % 2 ? 0.09 * next() : -0.05 * next())
+    ctx.lineTo(WIDTH / 2 + (x + Math.cos(a) * rx * far) * PX, HEIGHT / 2 + (z + Math.sin(a) * rz * far) * PZ)
+  }
+  ctx.fill()
+}
+
+/** Where feet have worn the grass to sand: x, z, half length, half width. Goal mouths, centre spot and the busy paths. */
+const WORN = [
+  [-12.5, 0, 2.1, 2.7], [12.5, 0, 2.1, 2.7], [0, 0, 1.9, 1.5],
+  [-7.6, 0.2, 1.5, 0.9], [7.6, -0.2, 1.5, 0.9], [-4.3, 0.9, 1.7, 0.6], [4.6, -0.8, 1.8, 0.6], [-9.8, -0.5, 1.2, 0.8], [9.9, 0.6, 1.2, 0.8],
+  [-5.5, -5.6, 2.2, 0.8], [6.2, 5.4, 2.3, 0.8], [1.6, 3.6, 1.1, 0.6], [-13, 8, 0.9, 0.7], [13.1, -8.1, 0.9, 0.7],
+]
+
+/** Hand-painted grass of a much used pitch: mowing stripes, sun patches, sandy wear, short blades and tufts. */
 export function createTurf() {
   return paint((ctx, next) => {
     for (let i = 0; i < 10; i++) {
@@ -39,15 +62,52 @@ export function createTurf() {
         ctx.quadraticCurveTo(x + Math.cos(angle) * size * 0.5 + 3, y + Math.sin(angle) * size * 0.5, x + Math.cos(angle) * size, y + Math.sin(angle) * size)
         ctx.stroke()
       }
+      ctx.globalAlpha = 1
     }
     stroke(['#8FCB3F', '#3C8C34', '#B4D24A', '#2F8049'], 420, 46, 24, 0.13)
-    stroke(['#A9DB4C', '#2F7A2E', '#CBE05C'], 3200, 9, 3, 0.3)
+    // Sun on the grass in crisp patches.
+    ctx.globalAlpha = 0.65
+    for (const [x, z, rx, rz] of [[-8, -3.2, 4.6, 2.6], [-2.5, 4.6, 5, 2.4], [4.8, -3.8, 4.8, 2.4], [10, 3.4, 3.6, 2.8], [-11.5, 5.5, 2.8, 2], [1.5, 0.6, 3.4, 2]]) {
+      patch(ctx, next, x, z, rx, rz, '#B4DC45')
+    }
+    ctx.globalAlpha = 1
+    for (const [x, z, rx, rz] of WORN) {
+      ctx.globalAlpha = 0.7
+      patch(ctx, next, x, z, rx * 1.22, rz * 1.28, '#A9B844')
+      ctx.globalAlpha = 0.9
+      patch(ctx, next, x, z, rx, rz, '#AD884A')
+      ctx.globalAlpha = 0.8
+      patch(ctx, next, x - rx * 0.1, z - rz * 0.1, rx * 0.6, rz * 0.55, '#B89455')
+      // Grit and footmarks.
+      ctx.globalAlpha = 0.5
+      for (let i = 0; i < rx * rz * 14; i++) {
+        patch(ctx, next, x + (next() - 0.5) * rx * 1.3, z + (next() - 0.5) * rz * 1.3, 0.04 + next() * 0.07, 0.03 + next() * 0.04, next() < 0.6 ? '#846638' : '#CFAE6C')
+      }
+    }
+    ctx.globalAlpha = 1
+    stroke(['#A9DB4C', '#2F7A2E', '#CBE05C'], 2600, 9, 3, 0.3)
+    // Uneven tufts that have held on, thickest round the worn places.
+    ctx.lineCap = 'round'
+    for (let i = 0; i < 320; i++) {
+      const worn = WORN[i % WORN.length], a = next() * Math.PI * 2
+      const x = i < 190 ? WIDTH / 2 + (worn[0] + Math.cos(a) * worn[2] * (0.8 + next() * 0.4)) * PX : next() * WIDTH
+      const y = i < 190 ? HEIGHT / 2 + (worn[1] + Math.sin(a) * worn[3] * (0.8 + next() * 0.4)) * PZ : next() * HEIGHT
+      for (let b = -2; b <= 2; b++) {
+        ctx.strokeStyle = b % 2 ? '#7FBF3A' : '#3E8A30'
+        ctx.lineWidth = 2.2
+        ctx.beginPath()
+        const tall = 9 - Math.abs(b) * 2 + next() * 4
+        ctx.moveTo(x + b * 1.5, y)
+        ctx.quadraticCurveTo(x + b * 2, y - tall * 0.8, x + b * 4 + next() * 3, y - tall)
+        ctx.stroke()
+      }
+    }
   })
 }
 
 /**
  * Shade of leaf canopies, multiplied over the turf: white is sun, violet is shade.
- * The crowns hang over the corners and the far side; the middle stays clear.
+ * Dense under the crowns at the corners and far side; lighter, clean shapes further in.
  */
 export function createDapples() {
   return paint((ctx, next) => {
@@ -62,7 +122,7 @@ export function createDapples() {
     const crowns = [[80, 60, 190], [255, -5, 140], [790, 0, 165], [950, 100, 160], [40, 540, 150], [985, 590, 185]]
     for (const [cx, cy, reach] of crowns) {
       // A dense heart and a ragged rim of single leaves.
-      ctx.fillStyle = '#9AA2E4'
+      ctx.fillStyle = '#A2AAE8'
       for (let i = 0; i < 150; i++) {
         const angle = next() * Math.PI * 2, far = Math.sqrt(next()) * reach
         leaf(cx + Math.cos(angle) * far, cy + Math.sin(angle) * far * 0.8, far > reach * 0.7 ? 11 + next() * 8 : 20 + next() * 16)
@@ -72,6 +132,11 @@ export function createDapples() {
         const angle = next() * Math.PI * 2, far = Math.sqrt(next()) * reach
         leaf(cx + Math.cos(angle) * far, cy + Math.sin(angle) * far * 0.8, 5 + next() * 8)
       }
+    }
+    // Further in, the shade of high crowns: a few large clean shapes, lighter, with loose leaves round them.
+    ctx.fillStyle = '#C3CAF2'
+    for (const [x, z, rx, rz] of [[-6, 2.4, 3, 1.5], [6.8, 1.6, 2.8, 1.7], [-2.6, -5.2, 2.6, 1.3], [1.4, 6.6, 3.8, 1.5]]) {
+      patch(ctx, next, x, z, rx, rz, '#C3CAF2')
     }
   })
 }

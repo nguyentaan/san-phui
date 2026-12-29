@@ -1,5 +1,15 @@
 # SÂN PHỦI · Version history
 
+## v0.37.0 · Lower camera and a worn, sunny pitch
+
+Rules, physics, AI, controls and match results are unchanged.
+
+- The camera sits lower and closer (height 5.4 m, 15.8 m back, fov 42), so players are bigger and faces show. It follows further towards the near side, so a ball on that touchline stays above the radar and key help, and stops 1 m towards the far side, so near players never stand against the lens. In matches it also stops 10.5 m towards either goal line, so the side yards stay small.
+- The pitch is worn like a loved neighbourhood one: sandy patches in the goal mouths, at the centre spot and along the busy paths, grass tufts, and larger sun and shade patches.
+- Lower houses and one gap open the sky, with big warm clouds behind. Leaves of near-side trees frame the top of the picture.
+- A row of hand-painted boards with neighbourhood lines stands at the foot of the far fence, and grass tufts and wild flowers grow along the near edge.
+- The two near floodlight towers stand further out, clear of the closer camera at the corners.
+
 ## v0.36.0 · Sports-anime players
 
 - Players are redrawn in a sports-anime style: about five heads tall, slim long legs, a real neck, loose sleeves, wide shorts and slim boots.

@@ -74,13 +74,17 @@ export const CHALLENGE_CONFIG = { keeperStep: 0.1, keeperMax: 1.8 } as const
 export const CAMERA_CONFIG = {
   // Translate parallel to the pitch to preserve screen-relative arrow keys.
   mode: 'ball-sideline',
-  position: { x: 0, y: 6.36, z: 18.09 },
-  target: { x: 0, y: 0.48, z: 0 },
-  fov: 44,
+  position: { x: 0, y: 5.4, z: 15.8 },
+  target: { x: 0, y: 1.5, z: 0 },
+  fov: 42,
   near: 0.1,
   far: 200,
-  /** The camera follows no further than this towards the near touchline, so the pitch keeps filling the frame. */
-  nearFollowLimit: 2,
+  /** Furthest the camera follows towards the near touchline: a ball there stays above the radar and key help. */
+  nearFollowLimit: 3.5,
+  /** The same towards the far side, as a negative z: any further and near players stand against the lens. */
+  farFollowLimit: -1,
+  /** Furthest it follows towards either goal line in matches, so the yard behind does not fill half the picture. */
+  sideFollowLimit: 10.5,
   followLerp: 14,
   heightFollow: 0.22,
   // Optical zoom ratios and time constants for the broadcast camera.

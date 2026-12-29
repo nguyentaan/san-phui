@@ -171,6 +171,14 @@ for(const fps of [20,30,60,120]){
   g.ballPosition.z=9
   advance(2)
   assert.ok(Math.abs(motion.target.z-camera.nearFollowLimit)<0.01,'The camera stops short of the near touchline')
+  g.ballPosition.z=-9
+  advance(2)
+  assert.ok(Math.abs(motion.target.z-camera.farFollowLimit)<0.01,'The camera stops short of the far touchline')
+  for (const x of [13.6,-13.6]) {
+    g.ballPosition.x=x
+    advance(2)
+    assert.ok(Math.abs(motion.target.x-Math.sign(x)*camera.sideFollowLimit)<0.01,'The camera stops short of the goal line')
+  }
   g.ballPosition.z=0
   console.log('Camera passed at',fps,'FPS')
 }
@@ -1176,7 +1184,7 @@ console.log('Defensive movement, charged releases and five-shot challenge passed
   assert.ok(Math.abs(motion.zoom-0.8)<0.005)
   for (const [w,h] of [[390,844],[375,667],[360,640],[375,553],[768,1024],[844,390],[667,375],[1440,900],[1920,1080]]) {
     const fit=fitZoom(w/h,camera.challengeHalfWidth)
-    assert.equal(fit<0.8,w/h<0.7,`Only narrow screens change their framing, not ${w}x${h}`)
+    assert.equal(fit<0.8,w/h<0.9,`Only upright screens change their framing, not ${w}x${h}`)
     const view=new PerspectiveCamera(camera.fov,w/h,camera.near,camera.far)
     view.zoom=Math.min(motion.zoom,fit)
     view.position.set(motion.target.x,camera.position.y+motion.target.y-camera.target.y,camera.position.z+motion.target.z)
