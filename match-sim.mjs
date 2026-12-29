@@ -105,7 +105,7 @@ export function createRig({ size = 5, difficulty = 'normal' } = {}) {
     return { x, rig, body, hands, motion: new KeeperMotion() }
   })
   const up = new Vector3(0, 1, 0)
-  const mirrored = { ...g, ballPosition: new Vector3(), ballVelocity: new Vector3() }
+  const mirrored = { ...g, controllingBall: false, ballPosition: new Vector3(), ballVelocity: new Vector3() }
 
   const rules = new BallStep(pitch, [spawn.x + 0.75, spawn.z], b.radius, squad)
   const state = { position: { ...spawn }, velocity: { x: 0, z: 0 }, facing: Math.PI / 2 }
@@ -282,10 +282,29 @@ export function redPlayer(random = Math.random) {
   }
 }
 
+/** Never shoots: passes its restarts, then runs the ball at the middle of the goal. */
+export function runInPlayer() {
+  let waited = 0
+  return ({ bounds, state }) => {
+    const { phase } = M.match.getState()
+    if (phase.kind === 'restart') {
+      waited += DT
+      const go = phase.restart.team === 1 && waited > 0.7
+      if (go) waited = 0
+      return { ...still(), strike: go ? 'pass' : null }
+    }
+    const ball = g.ballPosition
+    const x = g.controllingBall ? bounds.halfLength + 0.5 - ball.x : ball.x - state.position.x
+    const z = g.controllingBall ? -ball.z : ball.z - state.position.z
+    const angle = Math.round(Math.atan2(x, z) / (Math.PI / 4)) * Math.PI / 4
+    return { ...still(), move: { x: Math.sin(angle), z: Math.cos(angle) } }
+  }
+}
+
 /** Play one match of 1 to 5 a side to full time. `onFrame` sees the rig after every frame. */
-export function playMatch({ size = 5, seed = 1, difficulty = 'normal', onFrame } = {}) {
+export function playMatch({ size = 5, seed = 1, difficulty = 'normal', onFrame, player = redPlayer } = {}) {
   return withSeed(seed, () => {
-    const rig = createRig({ size, difficulty }), control = redPlayer()
+    const rig = createRig({ size, difficulty }), control = player()
     try {
       // A match is 180 s of play. The limit stops a stuck one.
       for (let i = 0; i < 900 / DT && M.match.getState().phase.kind !== 'fullTime'; i++) {

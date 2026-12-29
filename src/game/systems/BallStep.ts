@@ -7,6 +7,7 @@ import { getFieldBounds, type FieldBounds } from '../core/FieldBounds'
 import { inputManager } from '../controls/InputManager'
 import { emit } from '../core/GameEvents'
 import { gameRuntime } from '../core/GameRuntime'
+import { KEEPER_CONFIG } from '../core/GameConfig'
 import type { PitchConfig } from '../../shared/types/game'
 
 /** The ball rules of one mount: goals, restarts, touches and the clock. `Football.tsx` connects them to physics. */
@@ -69,6 +70,20 @@ export class BallStep {
     if (!this.squad && name === 'goalkeeper' && !gameRuntime.resetBall && match.getState().phase.kind === 'playing') this.parried = true
   }
 
+  /** The blue keeper gathers a ball dribbled or rolling within reach. A struck ball must be saved by contact. */
+  private smother(body: RapierRigidBody) {
+    const squad = this.squad
+    // Not its own throw: touching that again would be a foul.
+    if (!squad?.hasKeepers || this.pending || squad.violation || squad.holdingStep || squad.untouched?.team === -1 ||
+        match.getState().phase.kind !== 'playing') return
+    const p = body.translation(), v = body.linvel(), keeper = gameRuntime.keeperPosition
+    if (p.y > KEEPER_CONFIG.smotherHeight || p.x >= this.bounds.halfLength ||
+        Math.hypot(p.x-keeper.x,p.z-keeper.z) > KEEPER_CONFIG.smotherReach) return
+    if (gameRuntime.controllingBall || Math.hypot(v.x,v.y,v.z) < KEEPER_CONFIG.smotherSpeed) {
+      this.pending = {kind:'keeper',team:-1,x:this.bounds.halfLength-1.85,z:p.z}
+    }
+  }
+
   step(body: RapierRigidBody, dt: number, time: number) {
     if (gameRuntime.resetBall) {
       inputManager.setRestartControls(false)
@@ -102,6 +117,7 @@ export class BallStep {
         return
       }
     }
+    this.smother(body)
     if (this.squad?.violation) this.pending = this.squad.violation
     if (this.squad && this.pending) {
       const r = this.pending

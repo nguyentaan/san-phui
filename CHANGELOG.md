@@ -1,5 +1,14 @@
 # SÂN PHỦI · Version history
 
+## v0.28.1 · The blue keeper holds a dribbled ball
+
+- In 2v2 to 5v5, the blue keeper now takes a low ball within 0.75 m, whether you are dribbling it or it is rolling slowly, then throws it out. A struck ball is still saved only by contact.
+- A sprint with the ball no longer makes the blue keeper dive early. The dive starts once the ball is struck.
+- Before, a player who never shot and only ran the ball in won 93, 100 and 87% of 3v3 matches on Dễ, Vừa and Khó. In the same test it now wins about 53, 20 and 9%.
+- Some goals of the scripted shooting player were run-ins too, so it now wins less in places: 4v4 Khó about 5% instead of 12%.
+- Shooting practice, 1v1, the challenge and the red keeper are unchanged.
+- Measured with `check-balance.mjs`. Nobody has played this by hand.
+
 ## v0.28.0 · 3v3 matches by touch
 
 - On a touch device, `Đá trận 3v3` in the pause menu or on the challenge end card starts a match. `Chơi 5 cú sút` in the pause menu goes back.

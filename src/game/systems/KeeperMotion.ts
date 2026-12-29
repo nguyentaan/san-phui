@@ -5,8 +5,8 @@ const smooth = MathUtils.smoothstep
 
 type Point = { x: number; y: number; z: number }
 
-function keeperStep(z: number, ball: Point, velocity: Point, x: number, width: number, dt: number, skill: number) {
-  const flight = velocity.x > 3 ? (x - ball.x) / velocity.x : Infinity
+function keeperStep(z: number, ball: Point, velocity: Point, x: number, width: number, dt: number, skill: number, dribbled: boolean) {
+  const flight = !dribbled && velocity.x > 3 ? (x - ball.x) / velocity.x : Infinity
   const tracking = flight > 0 && flight < 0.30
   const target = tracking ? ball.z + velocity.z * flight : ball.z * Math.min(0.48, 1.1 / Math.max(1, x - ball.x))
   const limit = width / 2 - 0.35
@@ -32,7 +32,8 @@ export class KeeperMotion {
 
   update(runtime: GameRuntime, x: number, width: number, dt: number, finished: boolean, skill = 1) {
     const { ballPosition: p, ballVelocity: v } = runtime
-    const flight = v.x > 5 ? (x - p.x) / v.x : Infinity
+    // A ball at the human's feet is not a shot, however fast it runs.
+    const flight = !runtime.controllingBall && v.x > 5 ? (x - p.x) / v.x : Infinity
     this.incoming = flight > 0 && flight < 2 ? this.incoming + dt : 0
     if (this.elapsed < 0) {
       if (finished) {
@@ -40,7 +41,7 @@ export class KeeperMotion {
         this.stride = 0
         return
       }
-      const next = keeperStep(this.z, p, v, x, width, dt, skill)
+      const next = keeperStep(this.z, p, v, x, width, dt, skill, runtime.controllingBall)
       const step = next - this.z
       this.phase += step * 11
       this.stride = MathUtils.damp(this.stride, Math.abs(step) > 0.001 ? Math.sin(this.phase) : 0, 16, dt)

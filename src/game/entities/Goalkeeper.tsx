@@ -16,7 +16,7 @@ export function Goalkeeper({ x, width }: { x: number; width: number }) {
   const right = useRef<RapierRigidBody>(null)
   const motion = useRef(new KeeperMotion())
   const rig = useMemo(() => createKeeper(), [])
-  const mirrored = useMemo(() => ({ ...gameRuntime, ballPosition: new Vector3(), ballVelocity: new Vector3() }), [])
+  const mirrored = useMemo(() => ({ ...gameRuntime, controllingBall: false, ballPosition: new Vector3(), ballVelocity: new Vector3() }), [])
   useBeforePhysicsStep(world => {
     if (x < 0) {
       mirrored.ballPosition.copy(gameRuntime.ballPosition).applyAxisAngle(up, Math.PI)

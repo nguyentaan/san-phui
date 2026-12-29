@@ -1821,3 +1821,55 @@ console.log('Team size level checks passed')
   assert.ok(fitZoom(390/844,camera.matchHalfWidth)<0.7)
 }
 console.log('Touch stick checks passed')
+
+// The blue keeper takes a ball off the human's feet, so running it into the goal is not a winning plan.
+{
+  const {runInPlayer}=await import('./match-sim.mjs')
+  // A sprinting ball 0.6 m in front of the blue keeper, one frame.
+  const meet=(size,dribbled,check)=>withSeed(1,()=>{
+    const rig=createRig({size})
+    rig.frame()
+    resumePlay()
+    rig.ball.setEnabled(true)
+    rig.frame() // The first frame's reset parks the keeper position.
+    const keeper=size>1 ? g.keeperPosition : {x:rig.bounds.halfLength-1,z:0}
+    rig.ball.setTranslation({x:keeper.x-0.6,y:b.radius,z:keeper.z},true)
+    rig.ball.setLinvel({x:0,y:0,z:7},true)
+    g.controllingBall=dribbled
+    rig.frame()
+    check(rig)
+    rig.dispose()
+  })
+  meet(5,true,rig=>{
+    assert.deepEqual([match.getState().phase.restart?.kind,match.getState().phase.restart?.team],['keeper',-1])
+    for(let t=0;t<4 && match.getState().phase.kind==='restart';t+=DT) rig.frame()
+    assert.equal(match.getState().phase.kind,'playing')
+    for(let t=0;t<0.3;t+=DT) rig.frame()
+    assert.equal(match.getState().phase.kind,'playing','The throw leaves the keeper')
+    assert.ok(rig.ball.translation().x<rig.bounds.halfLength-2.5,'Blue throws it out')
+  })
+  // Struck balls are saved by contact only. 1v1 and the challenge have no keeper who holds.
+  for(const [size,dribbled] of [[5,false],[1,true],[0,true]]) {
+    meet(size,dribbled,()=>assert.equal(match.getState().phase.kind,'playing',`size ${size}`))
+  }
+
+  // The same ball is a shot when struck, and no reason to dive when dribbled.
+  const reach=controllingBall=>{
+    const motion=new KeeperMotion()
+    const ball={controllingBall,ballPosition:{x:11,y:b.radius,z:1},ballVelocity:{x:7,y:0,z:0}}
+    let most=0
+    for(let i=0;i<60;i++) { motion.update(ball,13,p.goalWidth,DT,false); most=Math.max(most,motion.reach) }
+    return most
+  }
+  assert.equal(reach(true),0,'A dribble starts no dive')
+  assert.ok(reach(false)>0.9,'A shot does')
+
+  let wins=0
+  for(let seed=1;seed<=8;seed++) {
+    const result=playMatch({size:3,seed,player:runInPlayer})
+    wins+=result.goals>result.away
+  }
+  assert.ok(wins<=4,`Only running at goal won ${wins} of 8`)
+  setMode(5)
+}
+console.log('Blue keeper checks passed')
