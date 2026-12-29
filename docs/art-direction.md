@@ -20,7 +20,7 @@ Late afternoon. One warm sun from the camera side and left, the only light that 
 
 ## Shading
 
-Three tones (shade, half, sun) from one gradient map. Every lit surface uses `toon()` in [toon.ts](../src/game/scene/toon.ts). Glass and lamps glow only faintly.
+Scenery has three tones (shade, half, sun) from one gradient map; characters have two. Every lit surface uses `toon()` in [toon.ts](../src/game/scene/toon.ts). Glass and lamps glow only faintly.
 
 ## Texture
 
@@ -28,13 +28,15 @@ Painted on a canvas at load: broad soft patches, short brush strokes, hard-edged
 
 ## Characters
 
-- Semi-chibi, about three heads tall: big round head, small body, chunky boots and hands. Original neighbourhood players, never a real footballer, a known character or a real club crest.
-- Team colour, back number and facing direction must read at the match camera, on a phone too. Boots are dark so the ball stands out.
-- Hair, skin and eyes come from team and number (`looks` in [PlayerRig.ts](../src/game/entities/player/PlayerRig.ts)). Hair is sculpted clumps with a light ring.
-- Faces are painted in code ([PlayerArt.ts](../src/game/entities/player/PlayerArt.ts)): one patch per expression, each on its own bone, and only one has a size at a time.
-- Most of the time a player is seen from the side: eyes sit well round the head, and running along the touchline the head turns up to 35 degrees towards the camera (`Look` bone, [Face.ts](../src/game/entities/player/Face.ts)). Body, feet and nose show the true direction.
-- Outline: dark warm ink, the same width on screen at any distance and thinner on phone-sized views ([outline.ts](../src/game/scene/outline.ts)). It casts no shadow.
-- Exaggerate: wind up, snap, follow through, squash and stretch. The keeper's arm and spine joints drive physics, so restyle the meshes and leave the joints.
+- Japanese sports anime: about five heads tall, small head, long slim limbs, a real neck, loose sleeves, wide shorts, slim boots with a pale sole. Coolness comes from pose, line and hair, not from accessories or extra trim. Original neighbourhood players, never a real footballer, a known character or a real club crest.
+- Flat colour with one crisp step of shadow (`celMap` in [toon.ts](../src/game/scene/toon.ts)) and a finer ink line (`fineInk` in [outline.ts](../src/game/scene/outline.ts)).
+- Team colour, big italic back number and facing direction must read at the match camera, on a phone too. Boots are dark so the ball stands out.
+- Skeleton sizes are in `BODY` ([PlayerRig.ts](../src/game/entities/player/PlayerRig.ts)). The head is a loft that tapers to a pointed chin (`headShape`), and its bone is scaled slightly down.
+- Faces are painted in code ([PlayerArt.ts](../src/game/entities/player/PlayerArt.ts)) and projected straight from the front: sharp upper lash, tall layered iris with two highlights, slanted brows, a small nose shadow, a restrained mouth that opens wide for effort, joy and pain. No blush on players. One patch per expression, each on its own bone, and only one has a size at a time.
+- Hair is one strong shape per player: a few large pointed locks (or round curls) and one jagged band of light, mostly black and dark brown with a few dyed accents. Hair, skin and eyes come from team and number (`looks`). Side locks stay behind the eyes, because most of the time a player is seen from the side.
+- Running along the touchline the head turns part-way to the camera (`Look` bone, [Face.ts](../src/game/entities/player/Face.ts)). Body, feet and nose show the true direction.
+- Poses have a clear line of action: staggered ready stance, forward-leaning sprint, deep wind-up and full follow-through, low slide.
+- The keeper's spine, arm and leg joints drive physics, so restyle the meshes and leave the joints (`BODY.keeper`).
 
 ## Neighbourhood
 
@@ -43,7 +45,7 @@ Painted on a canvas at load: broad soft patches, short brush strokes, hard-edged
 - Geometry only where the outline or a shadow needs it. Cut-outs are flat cards facing the camera, which never turns.
 - A shop board holds one short line: a second, smaller line loses its Vietnamese marks at 1280x800.
 - Signs are hand lettered, with full diacritics and invented shop names: no brands, no phone numbers. New sign text also goes into `TEXT` in `signs.ts`, so the web font loads its letters.
-- Neighbours share the players' proportions and faces, wear pastels and are one skinned mesh with an ink line ([Supporters.tsx](../src/game/scene/environment/Supporters.tsx)).
+- Neighbours are about four heads tall, share the players' faces in a gentler drawing, wear pastels and are one skinned mesh with an ink line ([Supporters.tsx](../src/game/scene/environment/Supporters.tsx)).
 
 ## Panels, lettering and effects
 
@@ -67,8 +69,8 @@ School-yard things drawn with the street's ink line ([index.css](../src/index.cs
 
 ## Budget
 
-- At a 5v5 kickoff, outlines and shadows included: at most 200 draw calls and 200,000 triangles. Today about 93 and 180,000.
-- A player is about 4,000 triangles and three draws: body, outline and shadow.
+- At a 5v5 kickoff, outlines and shadows included: at most 200 draw calls and 200,000 triangles. Today 93 and about 184,000.
+- A player is at most 8,000 triangles in body and outline together (checked), and three draws: body, outline and shadow.
 - One shadowed light. No post-processing.
 - Static scenery goes inside `<Baked>` ([Baked.tsx](../src/game/scene/environment/Baked.tsx)). Anything that moves stays outside it.
 

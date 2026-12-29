@@ -1574,7 +1574,7 @@ console.log('Keeper pose checks passed')
       mixer.setTime(clip.duration*i/20)
       root.updateMatrixWorld(true)
       for (const side of ['Left','Right']) {
-        const sole=new Vector3(0,-0.35,0.045).applyMatrix4(root.getObjectByName(side+'Shin').matrixWorld)
+        const sole=new Vector3(0,-0.43,0.045).applyMatrix4(root.getObjectByName(side+'Shin').matrixWorld)
         assert.ok(sole.y>-0.02,`${name} sinks a foot to ${sole.y}`)
       }
     }
