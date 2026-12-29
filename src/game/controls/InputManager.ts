@@ -8,7 +8,7 @@ const MOVE_KEYS: Record<string, Vec2> = {
   ArrowRight: { x: 1, z: 0 },
 }
 
-const KEYS = new Set([...Object.keys(MOVE_KEYS), 'Digit1', 'Digit2', 'Digit3', 'KeyZ', 'KeyE', 'KeyW', 'KeyA', 'KeyS', 'KeyD', 'KeyQ', 'KeyF', 'KeyC', 'KeyR', 'KeyP', 'Escape'])
+const KEYS = new Set([...Object.keys(MOVE_KEYS), 'Digit1', 'Digit2', 'Digit3', 'KeyZ', 'KeyE', 'KeyW', 'KeyA', 'KeyS', 'KeyD', 'KeyQ', 'KeyF', 'KeyC', 'KeyX', 'KeyR', 'KeyP', 'Escape'])
 
 /**
  * Keyboard and touch input state, read directly from the game loop (no React re-renders).

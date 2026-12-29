@@ -17,7 +17,7 @@ export function TeammateMarker({ squad }: { squad: Squad }) {
       : phase.kind === 'playing'
       ? controllingBall ? squad.findPass(ballPosition, playerFacing) : squad.nearestMate(ballPosition)
       : undefined
-    ring.current.visible = !!mate
+    ring.current.visible = !!mate && !match.getState().special
     if (!mate) return
     ring.current.position.set(mate.x, 0.02, mate.z)
     ring.current.material.color.set(controllingBall || phase.kind === 'restart' ? '#7DD3FC' : '#FFFFFF')

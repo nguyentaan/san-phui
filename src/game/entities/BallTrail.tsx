@@ -28,7 +28,7 @@ function createTrail() {
     samples: Array.from({length:count}, () => new T.Vector3()),
     times: new Float32Array(count),
     tangent: new T.Vector3(), across: new T.Vector3(), view: new T.Vector3(),
-    hot: new T.Color('#ffd23f'), cool: new T.Color('#8fdcff'), plain: new T.Color('#fff6df'),
+    hot: new T.Color('#ffd23f'), special: new T.Color('#ff4a1f'), cool: new T.Color('#8fdcff'), plain: new T.Color('#fff6df'),
   }
 }
 
@@ -57,7 +57,7 @@ export function BallTrail({ radius }: { radius: number }) {
       trail.length = 1
       samples[0].copy(game.strikeOrigin)
       times[0] = 0
-      const fill = !shot ? trail.plain : game.strikeTeam > 0 ? trail.hot : trail.cool
+      const fill = !shot ? trail.plain : game.specialStrikeId === game.strikeId ? trail.special : game.strikeTeam > 0 ? trail.hot : trail.cool
       for (let i = 0; i < count * 6; i++) {
         const color = i % 6 === 2 || i % 6 === 3 ? fill : INK
         tint.setXYZ(i, color.r, color.g, color.b)
@@ -66,7 +66,8 @@ export function BallTrail({ radius }: { radius: number }) {
     }
     trail.age += delta
     const power = shot && game.powerShot
-    const lifetime = power ? 0.28 : shot ? 0.175 : 0.125
+    const special = shot && game.specialStrikeId === game.strikeId
+    const lifetime = special ? 0.42 : power ? 0.28 : shot ? 0.175 : 0.125
     const speed = game.ballVelocity.length()
     if (!game.strikeKind || game.controllingBall || trail.age > (shot ? 1.35 : 1) ||
         speed < 2 || delta > 0.2 || game.ballPosition.distanceToSquared(samples[0]) > 36) trail.length = 0
@@ -84,7 +85,7 @@ export function BallTrail({ radius }: { radius: number }) {
     }
     if (trail.length < 2) return
     const fade = Math.max(0, Math.min(1,(speed-2)/5,((shot ? 1.35 : 1)-trail.age)/0.2))
-    const width = radius * (power ? 1.15 : shot ? 0.75 : 0.45) * fade
+    const width = radius * (special ? 2.1 : power ? 1.15 : shot ? 0.75 : 0.45) * fade
     for (let i=0;i<trail.length;i++) {
       const p = samples[i]
       const t = Math.min(1,Math.max(0,(trail.age-times[i])/lifetime))

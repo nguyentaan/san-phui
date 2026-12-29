@@ -5,6 +5,7 @@ import { inputManager } from '../../game/controls/InputManager'
 import { match } from '../../game/systems/Match'
 import { playerTag } from '../../game/core/Roster'
 import { REASONS } from './modes'
+import { Gauge } from './Gauge'
 import { FOCUS, holdButton } from './touch'
 
 const RADIUS = 48
@@ -61,12 +62,21 @@ const BUTTON = `key pointer-events-auto grid size-18 place-items-center text-cen
 
 /** Unmounts whenever play cannot use it, so nothing stays pressed under a menu or a card. */
 function Pad({ canSwitch, keeperControl }: { canSwitch: boolean; keeperControl: boolean }) {
+  const full = useStore(match, state => state.energy >= 100)
   // A removed button never hears its finger lift.
   useEffect(() => () => ['KeyQ', 'KeyA', 'KeyS', 'KeyD'].forEach(code => inputManager.cancel(code)), [])
   return (
     <div className="absolute inset-x-4 bottom-6 flex items-end justify-between wide:bottom-4">
-      <Stick />
-      <div className="grid grid-cols-2 gap-3">
+      <div>
+        {/* Held flat, the stick is high enough for the gauge to hide a goalkeeper, so it goes under the score. */}
+        <div className="landscape:fixed landscape:top-17 landscape:left-4"><Gauge /></div>
+        <Stick />
+      </div>
+      <div className="relative grid grid-cols-2 gap-3">
+        {full && <button type="button" aria-label="NỘ, tung chiêu" onPointerDown={() => inputManager.press('KeyX')}
+          // A screen reader may give only a click. A second press finds the gauge empty.
+          onClick={() => inputManager.press('KeyX')}
+          className={`${BUTTON} absolute right-0 -top-21 text-xl bg-team-red!`}>NỘ</button>}
         <button type="button" {...holdButton('KeyQ')} className={`${BUTTON} ${canSwitch ? '' : 'invisible'}`}>Đổi người</button>
         <button type="button" {...holdButton('KeyA')} className={BUTTON}>Xoạc / Bổng</button>
         <button type="button" {...holdButton('KeyS')} className={BUTTON}>Chuyền</button>

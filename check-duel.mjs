@@ -343,7 +343,7 @@ const at=(x,z)=>({x,y:b.radius,z})
 const over=[at(line-0.2,0),at(line+0.4,0)]
 const free={untouched:null,lastTeam:1}
 setMode(0)
-assert.deepEqual(match.getState(),{...match.getInitialState(),size:0})
+assert.deepEqual(match.getState(),{...match.getInitialState(),size:0,energy:100})
 // Shooting practice: goals count at one end only, and there are no restarts.
 assert.equal(judgeBall(at(0,bounds.halfWidth),at(0,bounds.halfWidth+0.4),p,b.radius),null)
 judgeBall(at(0.2-line,0),at(-line-0.4,0),p,b.radius)
@@ -3016,4 +3016,125 @@ console.log('Blue keeper checks passed')
     maxGloveJump:Number(total.glove.toFixed(3)),maxPelvisJump:Number(total.pelvis.toFixed(3)),maxJointJump:Number(total.joint.toFixed(3)),
     maxBoundaryGloveJump:Number(total.boundaryGlove.toFixed(3)),maxBoundaryPelvisJump:Number(total.boundaryPelvis.toFixed(3)),
     maxBoundaryJointJump:Number(total.boundaryJoint.toFixed(3)),maxRootRoll:total.roll}))
+}
+
+// The special shot: the gauge, when X is legal, the freeze and the one shot after it.
+{
+  const M=await import('./src/game/systems/Match.ts')
+  const {SPECIAL_CONFIG:S}=await import('./src/game/core/GameConfig.ts')
+  const {createRig,DT}=await import('./match-sim.mjs')
+  const energy=()=>match.getState().energy
+  const full=()=>{for(let i=0;i<20;i++)M.recordStrike('tackle',1)}
+
+  M.setMode(0); M.setMode(5); M.resumePlay()
+  assert.equal(energy(),0)
+  M.recordStrike('kick',-1); M.recordStrike('pass',1); M.recordStrike('kick',1,true)
+  assert.equal(energy(),0,'Blue shots, passes and the special shot itself fill nothing')
+  M.recordStrike('kick',1)
+  assert.equal(energy(),Math.floor(S.shot/5)*5)
+  M.recordStrike('tackle',1)
+  assert.equal(energy(),Math.floor((S.shot+S.tackle)/5)*5)
+  M.tick(10,1); M.tick(10,-1)
+  assert.equal(energy(),Math.floor((S.shot+S.tackle+10*S.perSecond)/5)*5,'Only red\'s time on the ball fills')
+  M.score('goal'); M.resetPlay(); M.score('away')
+  assert.equal(energy(),Math.floor((S.shot+S.tackle+10*S.perSecond+S.goal+S.conceded)/5)*5,'Kept over goals and restarts')
+
+  M.setMode(0); M.setMode(5)
+  assert.equal(M.startSpecial(),false,'Not in a restart or with an empty gauge')
+  M.resumePlay()
+  assert.equal(M.startSpecial(),false,'Empty gauge')
+  full(); full()
+  assert.equal(energy(),100,'Capped')
+  M.beginRestart({kind:'line',team:1,x:0,z:9})
+  assert.equal(M.startSpecial(),false,'Restart')
+  M.resumePlay(); M.togglePause()
+  assert.equal(M.startSpecial(),false,'Paused')
+  M.togglePause()
+  assert.equal(M.startSpecial(),true)
+  assert.equal(energy(),0)
+  assert.deepEqual(match.getState().special,{number:10})
+  assert.equal(M.startSpecial(),false,'Already on its way')
+  M.tickSpecial(S.seconds-0.1)
+  assert.ok(match.getState().special)
+  M.pauseMatch()
+  assert.ok(match.getState().paused)
+  M.togglePause(); M.tickSpecial(0.11)
+  assert.equal(match.getState().special,null)
+  for(const [name,reset] of [['R',()=>M.resetPlay()],['mode change',()=>M.setMode(3)],['rematch',()=>{M.tick(999);M.resetPlay()}]]) {
+    M.setMode(0); M.setMode(5); M.resumePlay(); full(); M.startSpecial()
+    reset()
+    assert.equal(match.getState().special,null,name+' clears the close-up')
+  }
+  M.setMode(0); M.setMode(5); M.resumePlay(); full(); M.tick(999); M.resetPlay()
+  assert.equal(energy(),0,'A rematch starts empty')
+  M.startCup(); M.resumePlay(); full(); M.score('goal'); M.resetPlay(); M.tick(999); M.resetPlay()
+  assert.equal(match.getState().phase.kind,'playing')
+  assert.equal(energy(),0,'Each cup match starts empty')
+  M.startChallenge()
+  full()
+  assert.equal(energy(),0)
+  assert.equal(M.startSpecial(),false,'None in the challenge')
+  M.setMode(0)
+  assert.equal(energy(),100)
+  assert.equal(M.startSpecial(),true)
+  assert.equal(energy(),100,'Practice stays full')
+
+  // In a real rig: nothing moves in the close-up, and it ends in exactly one shot.
+  const rig=createRig({size:5})
+  let x=false
+  const control=()=>({move:{x:1,z:0},strike:null,special:x})
+  for(let i=0;i<600&&match.getState().phase.kind!=='restart';i++)rig.frame(control)
+  M.resumePlay(); rig.ball.setEnabled(true)
+  const spot=(at)=>{
+    rig.state.position={x:at,z:0}; rig.state.velocity={x:0,z:0}; rig.state.facing=Math.PI/2
+    g.playerPosition.set(at,0.66,0); g.playerFacing=Math.PI/2; g.controllingBall=true
+    rig.ball.setTranslation({x:at+0.7,y:0.18,z:0},true); rig.ball.setLinvel({x:0,y:0,z:0},true); g.ballPosition.set(at+0.7,0.18,0)
+  }
+  rig.squad.players.forEach(p=>{p.x=-12;p.cooldown=99})
+  full()
+  spot(-5); x=true
+  rig.frame(control)
+  assert.equal(match.getState().special,null,'Not from the own half')
+  assert.equal(energy(),100,'A dropped press keeps the gauge')
+  x=false; spot(4); rig.frame(control); x=true
+  rig.frame(control)
+  assert.ok(match.getState().special,'Starts in the other half with the ball')
+  x=false
+  const frozen=()=>JSON.stringify([rig.ball.translation(),rig.state.position,rig.squad.players.map(p=>[p.x,p.z]),match.getState().clock])
+  const before=frozen(), shots=g.strikeId
+  let held=0
+  while(match.getState().special){rig.frame(control);held++; if(match.getState().special)assert.equal(frozen(),before)}
+  assert.ok(Math.abs(held*DT-S.seconds)<0.05,'The close-up lasts its time')
+  let kicks=0,seen=shots
+  for(let i=0;i<60;i++){rig.frame(control); if(g.strikeId!==seen){seen=g.strikeId; if(g.strikeKind==='kick')kicks++}}
+  assert.equal(kicks,1,'Exactly one shot')
+  assert.ok(g.specialStrikeId>shots&&!g.specialShot)
+  rig.dispose()
+  // Into each corner it beats the hard keeper even from 16 m. Without keepers it stays under the small bar.
+  const {aimAtGoal,shootBall}=await import('./src/game/systems/BallControlSystem.ts')
+  for(const [size,aim] of [[5,-1],[5,0],[5,1],[1,0]]) {
+    const shot=createRig({size,arena:size===5,difficulty:'hard'})
+    shot.frame(); M.resumePlay(); shot.ball.setEnabled(true)
+    if(size===1) shot.squad.players.forEach(q=>{q.x=-12;q.z=8;q.cooldown=99})
+    const line=shot.bounds.halfLength, x=line-(size===1?8:16)
+    g.fieldPlayers=[]; g.playerPosition.set(x-0.7,0,0); g.playerFacing=Math.PI/2
+    shot.ball.setTranslation({x,y:0.18,z:0},true); shot.ball.setLinvel({x:0,y:0,z:0},true)
+    for(let i=0;i<90&&size===5;i++)shot.frame()
+    aimAtGoal(shot.ball.translation(),line,shot.pitch.goalWidth,aim,size===1?Math.PI/2:undefined,true)
+    g.specialShot=true
+    shootBall(shot.ball)
+    for(let i=0;i<120&&match.getState().phase.kind==='playing';i++)shot.frame()
+    assert.equal(match.getState().goals,1,`Special shot ${size}v${size} aim ${aim} scores`)
+    shot.dispose()
+  }
+  // With no corner chosen it takes the one away from the keeper, the same one when level.
+  for(const [z,aim] of [[0.6,-1],[-0.6,1],[0,1]]) {
+    g.keeperPosition.set(13,0,z)
+    aimAtGoal({x:4,z:0},14,4.4,0,undefined,true)
+    assert.equal(g.shotAim,aim,`Keeper at z ${z}`)
+    assert.equal(Math.sign(Math.cos(g.shotAngle)),aim)
+  }
+  aimAtGoal({x:4,z:0},14,4.4,-1,undefined,true); assert.equal(g.shotAim,-1,'A chosen corner stays')
+  aimAtGoal({x:4,z:0},14,4.4,0); assert.equal(g.shotAim,0,'An ordinary shot still goes down the middle')
+  console.log('Special shot checks passed')
 }

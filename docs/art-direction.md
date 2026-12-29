@@ -90,6 +90,8 @@ School-yard things drawn with the street's ink line ([index.css](../src/index.cs
 - Effects are flat shapes with an ink edge ([comic.ts](../src/game/entities/comic.ts)): sharp straight ticks and dust puffs, no glow. They listen to game events and never change the match. `prefers-reduced-motion` drops the bursts, speed lines and slam; the F4 goal cinematic falls back to the calm title/card above.
 - Paper, chalk and wood are CSS. No image files.
 
+The special shot cuts to a three-quarter close-up of the shooter, slightly low, with only that player on the pitch. Over it lie DOM speed lines with a clear middle and a torn red strip with the shirt number, the player's name and the move's name, lettered like the neighbourhood boards. Each red outfield number has its own name in [SpecialCut.tsx](../src/app/components/SpecialCut.tsx). Reduced motion keeps the cut and stills the lines, the strip and the gauge.
+
 ## Budget
 
 - At a 5v5 kickoff, outlines and shadows included: at most 200 draw calls and 200,000 triangles. Today 93 and about 177,000 at most in 5v5 play (kickoff 82 and 169,000).

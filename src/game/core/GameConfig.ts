@@ -93,6 +93,18 @@ export const SIZE_CONFIG: Partial<Record<number, Partial<Record<Difficulty, Part
   5: { hard: { doublePress: false, carry: 7 } },
 }
 
+/** The special shot. `shot` to `perSecond` fill the gauge of 100; `perSecond` counts red's time on the ball. */
+export const SPECIAL_CONFIG = {
+  shot: 6, tackle: 12, goal: 10, conceded: 15, perSecond: 0.6,
+  /** Length of the close-up. */
+  seconds: 0.95,
+  /** Into a corner: times the hardest normal shot, and the height in metres it is aimed to cross the line at.
+   * Slower than this, the hard keeper reaches a corner from 16 m. */
+  corner: { speed: 1.45, height: 1.5 },
+  /** 1v1, where the shot follows the player's facing: under the bar of the small goal. */
+  facing: { speed: 1.45, height: 0.6 },
+} as const
+
 /** The keeper starts at `normal` and gains `keeperStep` with each bonus shot. At `keeperMax`, shots at 76 to 82% power still score. */
 export const CHALLENGE_CONFIG = { keeperStep: 0.1, keeperMax: 1.8 } as const
 
