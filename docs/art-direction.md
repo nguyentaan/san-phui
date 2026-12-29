@@ -62,7 +62,7 @@ School-yard things drawn with the street's ink line ([index.css](../src/index.cs
 - `.shout` is for 24 px and up. Smaller lettering is plain: the outlines close up the Vietnamese marks.
 - Text on paper uses ink, `team-red` or `team-blue`. Yellow is a fill, never small text on paper.
 - A side is always named, never shown by colour alone.
-- Effects are flat shapes with an ink edge ([comic.ts](../src/game/entities/comic.ts)): curved tapered strokes and dust puffs, no glow. They listen to game events and never change the match. `prefers-reduced-motion` drops the bursts, speed lines and slam.
+- Effects are flat shapes with an ink edge ([comic.ts](../src/game/entities/comic.ts)): sharp straight ticks and dust puffs, no glow. They listen to game events and never change the match. `prefers-reduced-motion` drops the bursts, speed lines and slam.
 - Paper, chalk and wood are CSS. No image files.
 
 ## Budget
