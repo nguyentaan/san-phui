@@ -1,6 +1,7 @@
 import type { KeeperMotion } from '../../systems/KeeperMotion'
 import { Vector3 } from 'three'
 import { buildPlayer } from './PlayerRig'
+import { createFace } from './Face'
 import { PLAYER_ASSET_CONFIG } from '../../core/AssetConfig'
 const scale = PLAYER_ASSET_CONFIG.scale
 export function createKeeper() {
@@ -36,6 +37,6 @@ export function createKeeper() {
     center.set(0, 0.19, 0).applyMatrix4(root.matrixWorld)
     for (const side of sides) side.hand.set(0, -0.205, 0.015).applyMatrix4(side.elbow.matrixWorld)
   }
-  return { root, pose, center, sides }
+  return { root, pose, center, sides, face: createFace(root) }
 }
 

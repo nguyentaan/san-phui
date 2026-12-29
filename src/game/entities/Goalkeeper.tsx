@@ -1,11 +1,13 @@
 import { Vector3 } from 'three'
-import { useMemo, useRef } from 'react'
+import { useEffect, useMemo, useRef } from 'react'
 import { BallCollider, CapsuleCollider, RigidBody, useBeforePhysicsStep, type RapierRigidBody } from '@react-three/rapier'
 import { gameRuntime } from '../core/GameRuntime'
 import { PLAYER_ASSET_CONFIG } from '../core/AssetConfig'
-import { keeperSkill, playStopped } from '../systems/Match'
+import { keeperSkill, match, playStopped } from '../systems/Match'
 import { KeeperMotion } from '../systems/KeeperMotion'
 import { createKeeper } from './player/KeeperRig'
+import { mood } from './player/Face'
+import { disposeSkeletons } from './player/PlayerRig'
 
 const up = new Vector3(0, 1, 0)
 const scale = PLAYER_ASSET_CONFIG.scale
@@ -16,6 +18,7 @@ export function Goalkeeper({ x, width }: { x: number; width: number }) {
   const right = useRef<RapierRigidBody>(null)
   const motion = useRef(new KeeperMotion())
   const rig = useMemo(() => createKeeper(), [])
+  useEffect(() => () => disposeSkeletons(rig.root), [rig])
   const mirrored = useMemo(() => ({ ...gameRuntime, controllingBall: false, ballPosition: new Vector3(), ballVelocity: new Vector3() }), [])
   useBeforePhysicsStep(world => {
     if (x < 0) {
@@ -25,6 +28,9 @@ export function Goalkeeper({ x, width }: { x: number; width: number }) {
     motion.current.update(x < 0 ? mirrored : gameRuntime, Math.abs(x), width, world.timestep, playStopped(),
       x < 0 ? 1 : keeperSkill())
     rig.pose(motion.current, x)
+    const diving = motion.current.reach > 0.3
+    // The keeper at +X defends blue's goal.
+    rig.face(mood(match.getState(), x > 0 ? -1 : 1) ?? (diving ? 'effort' : 'focused'), world.timestep)
     if (x > 0) gameRuntime.keeperPosition.copy(rig.center)
     else gameRuntime.homeKeeperPosition.copy(rig.center)
     body.current?.setNextKinematicTranslation(rig.center)

@@ -1,6 +1,7 @@
 import { BALL_CONFIG } from '../core/AssetConfig'
 import * as THREE from 'three'
 import { toon } from '../scene/toon'
+import { ink } from '../scene/outline'
 
 const white = toon({ color: '#FFFBEF' })
 const black = toon({ color: '#191C22' })
@@ -68,6 +69,7 @@ const geometry = createPanels()
 export function FootballModel({ radius = BALL_CONFIG.radius }: { radius?: number }) {
   return <group scale={radius} name="football-model">
     <mesh geometry={sphere} material={white} castShadow />
+    <mesh geometry={sphere} material={ink} />
     <mesh geometry={geometry.panels} material={black} />
     {/* Draw only the portion occluded by the player or scenery. */}
     <mesh geometry={sphere} scale={1.012} renderOrder={4}>

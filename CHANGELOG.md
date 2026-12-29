@@ -1,5 +1,14 @@
 # SÂN PHỦI · Version history
 
+## v0.30.0 · Players with faces
+
+Second step of the visual redesign ([art direction](docs/art-direction.md)). Rules, physics, AI and input are unchanged.
+
+- New semi-chibi players: big heads, chunky boots and gloves, seven hairstyles, four skin tones and an ink outline, which the ball has too. A player always looks the same for their team and number.
+- Faces follow the match: focused, straining, joy, dismay, pain and blinking.
+- Livelier movement: a wind-up and follow-through on kicks and passes, a low slide, a bouncy run, three goal celebrations and a slumped pose for the team that conceded. Action timing is unchanged.
+- Each player is one skinned mesh: a 5v5 kickoff went from about 345 draw calls and 227,000 triangles to about 104 and 196,000.
+
 ## v0.29.0 · A cartoon afternoon
 
 First step of the visual redesign ([art direction](docs/art-direction.md)). Rules, physics, AI and input are unchanged.

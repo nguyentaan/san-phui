@@ -14,10 +14,8 @@ const {touchBall,aimAtGoal,passSpeed,bendBall,shootBall}=await import('./src/gam
 const {DEFAULT_PITCH:p}=await import('./src/game/core/GameConfig.ts')
 const {getFieldBounds}=await import('./src/game/core/FieldBounds.ts')
 const {BALL_CONFIG:b}=await import('./src/game/core/AssetConfig.ts')
-// The headless rig needs jersey canvases only for their dimensions.
-globalThis.document = { createElement: () => ({ getContext: () => ({
-  fillText(){}, fillRect(){}, strokeRect(){}, lineTo(){}, fill(){}
-}) }) }
+// The headless rig only needs a canvas that accepts drawing calls.
+globalThis.document = { createElement: () => ({ getContext: () => new Proxy({}, { get: () => () => {}, set: () => true }) }) }
 const {createKeeper}=await import('./src/game/entities/player/KeeperRig.ts')
 const {KeeperMotion}=await import('./src/game/systems/KeeperMotion.ts')
 const rig=createKeeper()
@@ -1493,8 +1491,12 @@ console.log('Neighbourhood cup checks passed')
     assert.notEqual(mesh,twins[i])
     assert.equal(mesh.geometry,twins[i].geometry)
     assert.equal(mesh.material,twins[i].material)
-    assert.ok(twins[i].castShadow)
   })
+  // One skinned body that casts a shadow and one ink line that does not, on a skeleton of the clone's own.
+  assert.deepEqual(twins.map(mesh=>[mesh.isSkinnedMesh,mesh.castShadow]),[[true,true],[true,false]])
+  assert.equal(twins[0].skeleton,twins[1].skeleton)
+  assert.ok(twins[0].skeleton.bones.every(bone=>second.getObjectByName(bone.name)===bone))
+  assert.ok(twins.every(mesh=>mesh.boundingSphere.radius>1.5))
   for (const root of [first,buildPlayer('goalkeeper',1)])
     assert.ok(parts(root).reduce((n,{geometry:g})=>n+(g.index??g.attributes.position).count/3,0)<=8000)
   const thigh=root=>root.getObjectByName('LeftThigh').quaternion
@@ -1506,6 +1508,50 @@ console.log('Neighbourhood cup checks passed')
   assert.equal(thigh(second).angleTo(rest),0)
 }
 console.log('Player model cache checks passed')
+
+// The keeper's rig drives physics. These centres and hands were recorded from v0.29.0 and must not move.
+{
+  const still={y:0.7,z:0,roll:0,reach:0,high:0,stride:0}, keeper=createKeeper()
+  const recorded=[
+    [{},13,[13,0.89,0,12.687943,0.786689,-0.363864,12.687943,0.786689,0.363864]],
+    [{z:1.2,roll:1.1,reach:1,high:0.4},13,[13,0.786183,1.369329,12.620298,1.34546,1.402408,12.618827,0.530231,1.872351]],
+    [{z:-0.8,roll:-0.5,reach:0.6,stride:0.7,y:0.9},-13,[-13,1.066741,0.891091,-12.604505,0.892507,1.253131,-12.60533,1.265199,0.552674]],
+    [{reach:1,high:1,y:1.1},13,[13,1.29,0,12.66081,1.747065,-0.401417,12.66081,1.747065,0.401417]],
+  ]
+  for (const [motion,x,expected] of recorded) {
+    keeper.pose({...still,...motion},x)
+    const now=[keeper.center,keeper.sides[0].hand,keeper.sides[1].hand].flatMap(v=>v.toArray())
+    now.forEach((value,i)=>assert.ok(Math.abs(value-expected[i])<2e-6,`keeper pose ${i}: ${value} != ${expected[i]}`))
+  }
+}
+console.log('Keeper pose checks passed')
+
+// Faces and feet: expressions follow the match, and every clip stands on the ground.
+{
+  const {expressionFor,mood}=await import('./src/game/entities/player/Face.ts')
+  const {createPlayerClips,ACTION_DURATION}=await import('./src/game/entities/player/PlayerAnimations.ts')
+  const goal={phase:{kind:'result',result:'goal'},goals:1,away:0}
+  assert.deepEqual([mood(goal,1),mood(goal,-1),mood({...goal,phase:{kind:'playing'}},1)],['joy','dismay',null])
+  assert.equal(expressionFor('fall','joy'),'pain')
+  assert.equal(expressionFor('sprint',null),'effort')
+  assert.equal(expressionFor('idle',null),'neutral')
+  assert.deepEqual([ACTION_DURATION.kick,ACTION_DURATION.pass,ACTION_DURATION.tackle],[0.65,0.5,0.85])
+  const {buildPlayer}=await import('./src/game/entities/player/PlayerRig.ts')
+  const {AnimationMixer,Vector3}=await import('three')
+  for (const [name,clip] of Object.entries(createPlayerClips())) {
+    const root=buildPlayer('home',10), mixer=new AnimationMixer(root)
+    mixer.clipAction(clip).play()
+    for (let i=0;i<20;i++) {
+      mixer.setTime(clip.duration*i/20)
+      root.updateMatrixWorld(true)
+      for (const side of ['Left','Right']) {
+        const sole=new Vector3(0,-0.35,0.045).applyMatrix4(root.getObjectByName(side+'Shin').matrixWorld)
+        assert.ok(sole.y>-0.02,`${name} sinks a foot to ${sole.y}`)
+      }
+    }
+  }
+}
+console.log('Face and clip checks passed')
 
 // The ring keeps its promise: high passes and red set pieces reach the ringed teammate.
 {
