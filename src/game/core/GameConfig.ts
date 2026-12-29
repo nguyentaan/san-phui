@@ -84,11 +84,13 @@ export const CHALLENGE_CONFIG = { keeperStep: 0.1, keeperMax: 1.8 } as const
 export const CAMERA_CONFIG = {
   // Translate parallel to the pitch to preserve screen-relative arrow keys.
   mode: 'ball-sideline',
-  position: { x: 0, y: 9, z: 17 },
+  position: { x: 0, y: 6.36, z: 18.09 },
   target: { x: 0, y: 0.48, z: 0 },
   fov: 44,
   near: 0.1,
   far: 200,
+  /** The camera follows no further than this towards the near touchline, so the pitch keeps filling the frame. */
+  nearFollowLimit: 2,
   followLerp: 14,
   heightFollow: 0.22,
   // Optical zoom ratios and time constants for the broadcast camera.

@@ -1,4 +1,5 @@
 import * as THREE from 'three'
+import { toon } from '../toon'
 import {
   createBannerTexture,
   createChainLinkTexture,
@@ -51,42 +52,33 @@ export function createEnvAssets(): EnvAssets {
   return {
     fenceFarLong: chainLink(62, 4, 0.6),
     fenceFarEnd: chainLink(42, 4, 0.6),
-    fenceNearLong: chainLink(62, 2, 0.5),
-    fenceNearEnd: chainLink(42, 2, 0.5),
+    fenceNearLong: chainLink(62, 1, 0.5),
+    fenceNearEnd: chainLink(42, 1, 0.5),
 
-    corrugatedGreen: new THREE.MeshStandardMaterial({
+    corrugatedGreen: toon({
       map: createCorrugatedTexture('#2F7F6E', '#236155'),
-      roughness: 0.72,
-      metalness: 0.15,
     }),
-    corrugatedGray: new THREE.MeshStandardMaterial({
+    corrugatedGray: toon({
       map: createCorrugatedTexture('#6A7178', '#50565D'),
-      roughness: 0.75,
-      metalness: 0.15,
     }),
-    awningGreen: new THREE.MeshStandardMaterial({
+    awningGreen: toon({
       map: createStripedTexture('#3D8E6A', '#EFE6D2', 10, 1),
-      roughness: 0.85,
       side: THREE.DoubleSide,
     }),
-    awningCoral: new THREE.MeshStandardMaterial({
+    awningCoral: toon({
       map: createStripedTexture('#E36D52', '#F2E8D5', 7, 1),
-      roughness: 0.85,
       side: THREE.DoubleSide,
     }),
-    awningOrange: new THREE.MeshStandardMaterial({
+    awningOrange: toon({
       map: createStripedTexture('#E99B4D', '#F2E8D5', 6, 1),
-      roughness: 0.85,
       side: THREE.DoubleSide,
     }),
-    awningBlue: new THREE.MeshStandardMaterial({
+    awningBlue: toon({
       map: createStripedTexture('#3C79CC', '#F2E8D5', 6, 1),
-      roughness: 0.85,
       side: THREE.DoubleSide,
     }),
-    parasol: new THREE.MeshStandardMaterial({
+    parasol: toon({
       map: createStripedTexture('#3F7BD6', '#F4ECDB', 4, 1),
-      roughness: 0.85,
       side: THREE.DoubleSide,
     }),
     banner: new THREE.MeshBasicMaterial({ map: bannerTexture }),
@@ -153,13 +145,9 @@ export function createEnvAssets(): EnvAssets {
         borderWidth: 4,
       }),
     }),
-    flag: new THREE.MeshStandardMaterial({
+    flag: toon({
       map: flagTexture,
-      roughness: 0.85,
       side: THREE.DoubleSide,
-      emissive: '#ffffff',
-      emissiveMap: flagTexture,
-      emissiveIntensity: 0.22,
     }),
     menuBoard: new THREE.MeshBasicMaterial({ map: createMenuBoardTexture(), side: THREE.DoubleSide }),
   }

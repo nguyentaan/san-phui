@@ -22,8 +22,8 @@ export interface MapLightingConfig {
   fogNear: number
   fogFar: number
   ambientIntensity: number
-  floodlightColor: string
-  floodlightIntensity: number
+  sunColor: string
+  sunIntensity: number
 }
 
 export interface MapConfig {

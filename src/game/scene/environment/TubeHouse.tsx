@@ -358,7 +358,7 @@ export function TubeHouse({
           {([-0.32, 0.28] as const).map((offset, i) => (
             <group key={offset} position={[balX + offset * balW, balSlabY + 0.06, frontZ + 0.34]}>
               <mesh geometry={GEO.pot} material={i === 0 ? MAT.potTerracotta : MAT.planter} position={[0, 0.13, 0]} scale={[0.16, 0.26, 0.16]} />
-              <mesh geometry={GEO.icoSharp} material={i === 0 ? MAT.foliageLight : MAT.foliage} position={[0, 0.4, 0]} scale={[0.23, 0.27, 0.22]} castShadow />
+              <mesh geometry={GEO.clump} material={i === 0 ? MAT.foliageLight : MAT.foliage} position={[0, 0.4, 0]} scale={[0.23, 0.27, 0.22]} />
             </group>
           ))}
         </group>

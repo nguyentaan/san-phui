@@ -1,17 +1,18 @@
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
 import * as THREE from 'three'
 import type { PlayerTeam } from './PlayerModel'
+import { toon } from '../../scene/toon'
 const sphere = new THREE.SphereGeometry(1, 16, 12)
 // Face parts, hair locks and joints are a few pixels wide in play.
 const tiny = new THREE.SphereGeometry(1, 8, 6)
 const box = new THREE.BoxGeometry(1, 1, 1)
 const cylinder = new THREE.CylinderGeometry(1, 0.9, 1, 12)
 const plane = new THREE.PlaneGeometry(1, 1)
-const material = (color: string) => new THREE.MeshStandardMaterial({ color, roughness: 0.8 })
+const material = (color: string) => toon({ color })
 const black = material('#18202B')
 const white = material('#F6EEE1'), iris = material('#503321'), pupil = material('#121518')
 const kits = { home: { jersey: '#DF2428', trim: '#FFD359' }, away: { jersey: '#1266CD', trim: '#F3F2EA' }, goalkeeper: { jersey: '#F5BE19', trim: '#24272C' } }
-const cloth = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.8 })
+const cloth = toon({ vertexColors: true })
 
 const built = new Map<string, THREE.Group>()
 
@@ -40,7 +41,7 @@ function build(team: PlayerTeam, number: number, jerseyColor?: string) {
   ctx.textBaseline = 'middle'
   ctx.fillText(String(number), 64, 67)
   texture.colorSpace = THREE.SRGBColorSpace
-  const digits = new THREE.MeshStandardMaterial({ map: texture, transparent: true, roughness: 0.8 })
+  const digits = toon({ map: texture, transparent: true })
   function mesh(parent: THREE.Object3D, geo: THREE.BufferGeometry, mat: THREE.Material, pos: number[], scale: number[]) {
     const m = new THREE.Mesh(geo, mat)
     m.position.set(pos[0], pos[1], pos[2])
@@ -87,7 +88,7 @@ function build(team: PlayerTeam, number: number, jerseyColor?: string) {
   flag.fill()
   const emblem = new THREE.CanvasTexture(crest)
   emblem.colorSpace = THREE.SRGBColorSpace
-  const badge = new THREE.MeshStandardMaterial({ map: emblem })
+  const badge = toon({ map: emblem })
   mesh(spine, plane, badge, [-0.112, 0.23, 0.126], [0.083, 0.055, 1]).rotation.y = -0.35
   const head = bone(spine, 'Head', 0, 0.57)
   mesh(head, sphere, complexion, [0, 0, 0], [0.25, 0.28, 0.235])

@@ -164,6 +164,10 @@ for(const fps of [20,30,60,120]){
   g.ballPosition.x+=3
   advance(0.8)
   assert.ok(Math.abs(motion.zoom-camera.passZoom)<0.005)
+  g.ballPosition.z=9
+  advance(2)
+  assert.ok(Math.abs(motion.target.z-camera.nearFollowLimit)<0.01,'The camera stops short of the near touchline')
+  g.ballPosition.z=0
   console.log('Camera passed at',fps,'FPS')
 }
 

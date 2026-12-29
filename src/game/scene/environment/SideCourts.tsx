@@ -1,11 +1,24 @@
 import { useMemo } from 'react'
 import * as T from 'three'
+import { mergeVertices } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
+import { toon } from '../toon'
+
+const paintMaterial = toon({ vertexColors: true })
 
 // Bake static props into one indexed mesh. No extra lights, textures or shadow passes.
 function buildCourts(edge: number) {
   const positions: number[] = [], colors: number[] = [], indices: number[] = []
   const cube = new T.BoxGeometry()
-  const foliage = new T.DodecahedronGeometry(1)
+  // Welded corners give smooth normals, so bushes and crowns read as round clumps.
+  const welded = (detail: number) => {
+    const ball = new T.IcosahedronGeometry(1, detail)
+    ball.deleteAttribute('normal')
+    ball.deleteAttribute('uv')
+    const geometry = mergeVertices(ball)
+    ball.dispose()
+    return geometry
+  }
+  const foliage = welded(1), crown = welded(3)
   const round = new T.CylinderGeometry(1, 1, 1, 10)
   const canopy = new T.CylinderGeometry(0.09, 1, 1, 8, 1, false, 0, Math.PI / 4)
   const vector = new T.Vector3()
@@ -23,9 +36,10 @@ function buildCourts(edge: number) {
         positions.push(side * (edge + x) + a*c + b*s, y + vector.y*h, z + b*c - a*s)
         colors.push(color.r, color.g, color.b)
       }
-      if (shape.index) {
-        for (const index of shape.index.array) indices.push(offset + index)
-      } else for (let i = 0; i < p.count; i++) indices.push(offset + i)
+      const order = shape.index ? Array.from(shape.index.array) : Array.from({ length: p.count }, (_, i) => i)
+      // The left court is a mirror image, so its triangles turn the other way.
+      if (side < 0) order.reverse()
+      for (const index of order) indices.push(offset + index)
     }
     const metal = '#303f4c', ivory = '#fff2ca', wood = '#c58653'
     const accent = side < 0 ? '#ec5540' : '#2099bf'
@@ -48,7 +62,7 @@ function buildCourts(edge: number) {
       }
       part(round, '#764f38', x, 1.55, z, 0.14, 2.2, 0.14)
       for (const i of [-1, 0, 1]) {
-        part(foliage, ['#267149','#469444','#35863e'][i+1], x+i*0.52, 2.72+Number(!i)*0.65, z+i*0.48, 1, 1.07, 0.94, i)
+        part(crown, ['#267149','#469444','#35863e'][i+1], x+i*0.52, 2.72+Number(!i)*0.65, z+i*0.48, 1, 1.07, 0.94, i)
       }
     }
     // Slatted benches facing each goal.
@@ -79,7 +93,7 @@ function buildCourts(edge: number) {
       }
     }
   }
-  for (const geo of [cube, foliage, round, canopy]) geo.dispose()
+  for (const geo of [cube, foliage, crown, round, canopy]) geo.dispose()
   const geometry = new T.BufferGeometry()
   geometry.setAttribute('position', new T.Float32BufferAttribute(positions, 3))
   geometry.setAttribute('color', new T.Float32BufferAttribute(colors, 3))
@@ -90,7 +104,5 @@ function buildCourts(edge: number) {
 
 export function SideCourts({ edge }: { edge: number }) {
   const geometry = useMemo(() => buildCourts(edge), [edge])
-  return <mesh name="side-courts" geometry={geometry}>
-    <meshLambertMaterial vertexColors />
-  </mesh>
+  return <mesh name="side-courts" geometry={geometry} material={paintMaterial} />
 }

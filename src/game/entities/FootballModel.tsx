@@ -1,8 +1,9 @@
 import { BALL_CONFIG } from '../core/AssetConfig'
 import * as THREE from 'three'
+import { toon } from '../scene/toon'
 
-const white = new THREE.MeshStandardMaterial({ color: '#F1EEE4', roughness: 0.78 })
-const black = new THREE.MeshStandardMaterial({ color: '#191C22', roughness: 0.82 })
+const white = toon({ color: '#FFFBEF' })
+const black = toon({ color: '#191C22' })
 const seam = new THREE.LineBasicMaterial({ color: '#777870', transparent: true, opacity: 0.55 })
 const sphere = new THREE.SphereGeometry(1, 32, 24)
 

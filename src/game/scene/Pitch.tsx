@@ -4,16 +4,18 @@ import { useFrame } from '@react-three/fiber'
 import { CoefficientCombineRule, CuboidCollider, CylinderCollider, RigidBody } from '@react-three/rapier'
 import { useEffect, useMemo, useRef } from 'react'
 import * as THREE from 'three'
-import { createTurf } from './environment/Turf'
+import { createDapples, createTurf } from './environment/Turf'
+import { Baked } from './environment/Baked'
+import { toon } from './toon'
 import { PALETTE } from '../../shared/constants/palette'
 import type { PitchConfig } from '../../shared/types/game'
 import { DEFAULT_PITCH } from '../core/GameConfig'
 import { CENTER_RADIUS, PENALTY_RADIUS, getFieldBounds } from '../core/FieldBounds'
 
-const APRON = new THREE.MeshStandardMaterial({ color: '#3D7A52', roughness: 1 })
-const CONCRETE_RUNOFF = new THREE.MeshStandardMaterial({ color: '#8C8A84', roughness: 0.95 })
+const APRON = toon({ color: '#5FA83C' })
+const CONCRETE_RUNOFF = toon({ color: '#C4A982' })
 const LINE_MATERIAL = new THREE.MeshBasicMaterial({ color: PALETTE.lineWhite })
-const POST_MATERIAL = new THREE.MeshStandardMaterial({ color: '#F3F5F6', roughness: 0.35, metalness: 0.2 })
+const POST_MATERIAL = toon({ color: '#FFFFFF' })
 const NET_MATERIAL = new THREE.LineBasicMaterial({ color: '#DCE8EC', transparent: true, opacity: 0.38 })
 
 const postRadius = 0.06
@@ -26,8 +28,13 @@ interface PitchProps {
 /** 5-a-side artificial turf pitch with coherent futsal-style markings. */
 export function Pitch({ config }: PitchProps) {
   const { halfLength, halfWidth } = getFieldBounds(config)
-  const turf = useMemo(() => createTurf(), [])
-  useEffect(() => () => turf.dispose(), [turf])
+  const ground = useMemo(() => createGround(), [])
+  useEffect(() => () => ground.dispose(), [ground])
+  // The leaf shade moves a few centimetres, as if a breeze were in the crowns.
+  const still = useMemo(() => window.matchMedia('(prefers-reduced-motion: reduce)').matches, [])
+  useFrame(({ clock }) => {
+    if (!still) ground.sway.set(Math.sin(clock.elapsedTime * 0.8) * 0.004, Math.sin(clock.elapsedTime * 0.53) * 0.003)
+  })
 
   return (
     <group name="pitch">
@@ -40,16 +47,37 @@ export function Pitch({ config }: PitchProps) {
         <planeGeometry args={[config.length + 1.8, config.width + 1.8]} />
       </mesh>
 
-      <mesh rotation={[-Math.PI / 2, 0, 0]} receiveShadow>
+      <mesh rotation={[-Math.PI / 2, 0, 0]} material={ground.material} receiveShadow>
         <planeGeometry args={[halfLength * 2, halfWidth * 2]} />
-        <meshStandardMaterial map={turf} roughness={0.96} />
       </mesh>
       {/* The rules measure the penalty area from normal posts, also in 1v1. */}
-      <FieldLines goalWidth={DEFAULT_PITCH.goalWidth} halfLength={halfLength} halfWidth={halfWidth} lineWidth={config.lineWidth} />
+      <Baked key={`${halfLength} ${halfWidth}`}>
+        <FieldLines goalWidth={DEFAULT_PITCH.goalWidth} halfLength={halfLength} halfWidth={halfWidth} lineWidth={config.lineWidth} />
+      </Baked>
       <Goal side={-1} halfLength={halfLength} config={config} />
       <Goal side={1} halfLength={halfLength} config={config} />
     </group>
   )
+}
+
+/** Painted turf under a layer of leaf shade. Lines and bodies are drawn over it and stay clean. */
+function createGround() {
+  const turf = createTurf()
+  const dapples = createDapples()
+  const sway = new THREE.Vector2()
+  const material = toon({ map: turf })
+  material.onBeforeCompile = shader => {
+    shader.uniforms.dapples = { value: dapples }
+    shader.uniforms.sway = { value: sway }
+    shader.fragmentShader = 'uniform sampler2D dapples;\nuniform vec2 sway;\n' + shader.fragmentShader.replace(
+      '#include <map_fragment>', '#include <map_fragment>\ndiffuseColor.rgb *= texture2D(dapples, vMapUv + sway).rgb;')
+  }
+  const dispose = () => {
+    turf.dispose()
+    dapples.dispose()
+    material.dispose()
+  }
+  return { material, sway, dispose }
 }
 
 interface FieldLinesProps {
