@@ -3,7 +3,7 @@ import { useStore } from 'zustand'
 import { sound, toggleMuted } from '../../game/audio/Sound'
 import { inputManager } from '../../game/controls/InputManager'
 import { MatchOptions } from './MatchOptions'
-import { MODES } from './modes'
+import { MODES, REASONS } from './modes'
 import { match, matchUnderway, targetFor } from '../../game/systems/Match'
 import { CUP } from '../../game/core/CupConfig'
 import { canScoreDirect } from '../../game/systems/Restarts'
@@ -15,13 +15,6 @@ import { Radar } from './Radar'
 import { FOCUS } from './touch'
 import { PauseMenu } from './PauseMenu'
 import type { MapConfig } from '../../shared/types/game'
-
-const REASONS = {
-  late: 'Quá 4 giây',
-  twice: 'Chạm bóng hai lần',
-  direct: 'Không tính bàn: chưa ai chạm bóng',
-  area: 'Ném lại: bóng chưa ra khỏi vòng cấm',
-}
 
 export function HUD({ mapConfig }: { mapConfig: MapConfig }) {
   const { phase, clock, seconds, number, size, paused, away, goals, saves, power, aim, chargingPass, summary, challenge, cup } = useStore(match)

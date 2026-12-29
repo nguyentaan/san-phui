@@ -88,6 +88,8 @@ export const CAMERA_CONFIG = {
   longPassDistance: 3.5,
   /** Metres that must fit each side of the target in the challenge, from the player to the near post. */
   challengeHalfWidth: 7,
+  /** The same for matches, where the camera follows the ball. */
+  matchHalfWidth: 5.5,
   zoomRate: 0.39,
   maxPanSpeed: 29,
 } as const

@@ -3,7 +3,7 @@ import { useStore } from 'zustand'
 import { inputManager } from '../../game/controls/InputManager'
 import { match, targetFor, targets } from '../../game/systems/Match'
 import { BONUS, inBonus } from './challengeText'
-import { FOCUS } from './touch'
+import { FOCUS, holdButton } from './touch'
 
 const SIDES = [[-1, 'Trái'], [0, 'Giữa'], [1, 'Phải']] as const
 const RESULTS = { goal: 'VÀO LƯỚI +1', save: 'THỦ MÔN CẢN PHÁ!', miss: 'SÚT TRƯỢT', away: '' }
@@ -31,16 +31,8 @@ export function TouchControls() {
   const soft = struck !== null && struck < 45 && 'Nhẹ quá, giữ lâu hơn'
   const tip = result === 'goal' ? challenge.hit ? bonus && challenge.attempt === targets.length && BONUS : 'Đúng góc vòng vàng được +2' :
     result === 'miss' && struck !== null && struck >= 85 ? 'Mạnh quá, thả sớm hơn' : soft
-  const shoot = {
-    onPointerDown: (event: PointerEvent<HTMLButtonElement>) => {
-      if (!ready) return
-      inputManager.hold('KeyD')
-      event.currentTarget.setPointerCapture(event.pointerId)
-    },
-    onPointerUp: () => inputManager.release('KeyD'),
-    // Also follows a cancelled touch. After a normal release it does nothing.
-    onLostPointerCapture: () => inputManager.cancel('KeyD'),
-  }
+  const key = holdButton('KeyD')
+  const shoot = { ...key, onPointerDown: (event: PointerEvent<HTMLButtonElement>) => { if (ready) key.onPointerDown(event) } }
   return (
     <div className="absolute inset-x-4 bottom-6 grid gap-2 short:bottom-4 wide:bottom-4 wide:grid-cols-[256px_1fr_160px] wide:items-end wide:gap-3">
       <div aria-live="polite" className="flex h-14 items-center justify-center rounded-xl bg-night/90 px-3 text-center text-sm font-semibold short:h-12 wide:w-full wide:max-w-sm wide:justify-self-center">

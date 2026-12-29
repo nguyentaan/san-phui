@@ -151,15 +151,15 @@ type Phase =
 
 - **Binds:** keyboard, touch and any later device
 - **Prevents:** on-screen buttons with their own charge, aim or shooting rules.
-- **Rule:** devices call `hold`, `release`, `cancel`, `setAim` and `press`. The game loop polls the result and does not know which device was used. `release` commits a charge once. `cancel`, blur and a hidden page drop it. `clearQueue` drops held charges, and a later `release` then does nothing.
-- **Where:** key listeners stay in `InputManager.attach`. Pointer handlers live in `app/components/TouchControls.tsx` and hold no rules. Only `app/` and `main.tsx` ask whether the device is a touch device.
+- **Rule:** devices call `hold`, `release`, `cancel`, `setAim`, `setStick` and `press`. The stick is an analogue direction at most 1 long: it moves, sprints near full length and aims, and only the component that set it, blur or a hidden page clears it, not `clearQueue`. The game loop polls the result and does not know which device was used. `release` commits a charge once. `cancel`, blur and a hidden page drop it. `clearQueue` drops held charges, and a later `release` then does nothing.
+- **Where:** key listeners stay in `InputManager.attach`. Pointer handlers live in `app/components/TouchControls.tsx`, `TouchMatch.tsx` and `touch.ts` and hold no rules. Only `app/` and `main.tsx` ask whether the device is a touch device.
 - **Trade-off:** buttons use key codes such as `KeyD` as names. That is less pretty than action names, but adds no second vocabulary.
 
 ### AD-9: The camera fits the shape of the screen, not the device
 
 - **Binds:** challenge camera, matches on phones
 - **Prevents:** separate phone and desktop cameras.
-- **Rule:** `CAMERA_CONFIG` states how many metres must fit each side of the target. `fitZoom` turns that into the largest allowed zoom. `SidelineCamera` applies it after smoothing. It only ever widens the view.
+- **Rule:** `CAMERA_CONFIG` states how many metres must fit each side of the target. `challengeHalfWidth` covers the challenge and `matchHalfWidth` covers matches, where the camera follows the ball. `fitZoom` turns that into the largest allowed zoom. `SidelineCamera` applies it after smoothing. It only ever widens the view.
 
 ### AD-10: One place says how strong the opponent is
 
@@ -224,7 +224,7 @@ Before tuning a level, run `node check-balance.mjs` (options `--size`, `--level`
 |---|---|
 | Fouls and AI tackles | Playtests show the tackle needs them |
 | Recorded sound files, crowd ambience and a volume slider | Playtests show the synthesised sounds are not enough |
-| Match controls by touch | The challenge runs well enough on phones |
+| Touch controls beyond 3v3, through balls, curl and low shots | A real phone shows that 3v3 by touch is fast enough and feels right. None has been tested yet |
 | Second player on one device | The feature is chosen; `InputManager` still serves one player |
 | Online multiplayer | Not planned; it would need a different design |
 

@@ -20,7 +20,7 @@ export function SidelineCamera() {
     motion.current.update(gameRuntime, delta, challenge)
     const { target } = motion.current
     // Applied after smoothing, so a rotated phone is right on the next frame.
-    const zoom = challenge ? Math.min(motion.current.zoom, fitZoom(camera.aspect, CAMERA_CONFIG.challengeHalfWidth)) : motion.current.zoom
+    const zoom = Math.min(motion.current.zoom, fitZoom(camera.aspect, challenge ? CAMERA_CONFIG.challengeHalfWidth : CAMERA_CONFIG.matchHalfWidth))
     if (Math.abs(camera.zoom - zoom) > 0.0001) {
       camera.zoom = zoom
       camera.updateProjectionMatrix()
