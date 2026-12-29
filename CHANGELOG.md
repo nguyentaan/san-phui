@@ -1,5 +1,15 @@
 # SÂN PHỦI · Version history
 
+## v0.35.0 · Notebook panels and comic effects
+
+Fourth step of the visual redesign ([art direction](docs/art-direction.md)). Rules, physics, AI, camera, wording and keys are unchanged.
+
+- Panels look like school things drawn in the street's ink: a wooden chalkboard for the score and radar, torn squared notebook paper for menus and messages, brush-stroke buttons, and end cards marked like a school test with the score circled in red.
+- Lettering is Grandstander. Big messages are slanted on a torn brush strip in the team colour. Key help is round dark keys with outlined words.
+- The goal splash slams in with speed lines at the screen edge. A goal against droops in blue under gloom lines.
+- Shot effects are flat and ink-edged. Hard shots, saves, the post and won tackles throw curved strokes, and slides raise dust. Reduced motion shows none of them.
+- Before kickoff on a wide screen the mode and difficulty bar sits in the top row, clear of the street's banner and signs.
+
 ## v0.34.0 · Goalkeeper dives that reach the corner
 
 - Goalkeepers now use an explicit save state machine with preparation, committed low/high dives, landing, ground recovery, holding and distribution. A committed save locks locomotion and always finishes landing and recovery before the next action.

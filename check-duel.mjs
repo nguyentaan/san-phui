@@ -508,7 +508,11 @@ for(const fps of [30,60,120]) for(const size of [1,5]){
   // Head-on, from the side, and chasing an opponent who is running away.
   for(const from of [{start:[-0.7,0]},{start:[-1,0]},{start:[-1.4,0]},{start:[-2.4,0]},{start:[-3.2,0]},{start:[-1,-2.2],facing:0},
       {start:[1.4,0.5],facing:-Math.PI/2},{start:[2,0.5],facing:-Math.PI/2}]){
+    let announced=0
+    const off=(await import('./src/game/core/GameEvents.ts')).onGameEvent(event=>{ announced+=event.kind==='tackle' })
     const won=tackle({...ahead,...from})
+    off()
+    assert.equal(announced,1,'A won tackle is announced once')
     assert.ok(won.wonAt!==null && won.wonAt<=slide.winUntil)
     assert.ok(won.upAt<slide.followThrough+0.05)
     assert.ok(won.kept,'Tackler lost the ball after winning it')

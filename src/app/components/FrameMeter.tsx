@@ -25,5 +25,5 @@ export function FrameMeter() {
       document.removeEventListener('visibilitychange', skip)
     }
   }, [])
-  return <div className="pointer-events-none absolute top-18 left-4 rounded bg-night/90 px-2 py-1 text-xs tabular-nums text-cream">{text}</div>
+  return <div className="pointer-events-none absolute bottom-0.5 left-1 rounded bg-ink/90 px-1.5 text-[10px] tabular-nums text-paper">{text}</div>
 }

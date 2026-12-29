@@ -12,9 +12,9 @@ function PowerBar({ power, tip, bonus }: { power: number; tip: string; bonus: bo
   return (
     <div aria-hidden="true" className="w-full text-xs tabular-nums">
       <div className="flex justify-between"><span>Lực {power}%</span><span>{tip}</span></div>
-      <div className="relative mt-2 h-3 rounded-b-md bg-night outline outline-cream/60">
-        <div className={`h-full rounded-bl-md ${power > 85 ? 'bg-coral' : 'bg-warm-yellow'}`} style={{ width: power + '%' }} />
-        <div className={`absolute -top-1.5 h-[5px] rounded-t-xs bg-fresh-green ${bonus ? 'left-[75%] w-[7%]' : 'left-[60%] w-[20%]'}`} />
+      <div className="relative mt-2 h-3 rounded-b-md bg-white outline-2 outline-ink">
+        <div className={`h-full rounded-bl-md ${power > 85 ? 'bg-team-red' : 'bg-shout'}`} style={{ width: power + '%' }} />
+        <div className={`absolute -top-1.5 h-[5px] rounded-t-xs bg-[#2e8b2e] ${bonus ? 'left-[75%] w-[7%]' : 'left-[60%] w-[20%]'}`} />
       </div>
     </div>
   )
@@ -35,20 +35,20 @@ export function TouchControls() {
   const shoot = { ...key, onPointerDown: (event: PointerEvent<HTMLButtonElement>) => { if (ready) key.onPointerDown(event) } }
   return (
     <div className="absolute inset-x-4 bottom-6 grid gap-2 short:bottom-4 wide:bottom-4 wide:grid-cols-[256px_1fr_160px] wide:items-end wide:gap-3">
-      <div aria-live="polite" className="flex h-14 items-center justify-center rounded-xl bg-night/90 px-3 text-center text-sm font-semibold short:h-12 wide:w-full wide:max-w-sm wide:justify-self-center">
+      <div aria-live="polite" className="panel flex h-14 items-center justify-center px-3 text-center text-sm font-semibold short:h-12 wide:w-full wide:max-w-sm wide:justify-self-center">
         {result ? <p>
-          <span className="goal-banner block text-xl/6 font-black italic text-warm-yellow wide:text-base/5">
+          <span className="shout pop block text-2xl/7 wide:text-xl/6">
             {result === 'goal' && challenge.hit ? 'TRÚNG ĐÍCH +2' : RESULTS[result]}
           </span>
           {tip && <span className="block text-xs">{tip}</span>}
         </p> : power > 0 || struck !== null ? <PowerBar bonus={bonus} power={struck ?? power} tip={struck === null ? 'Thả ở vạch xanh' : ''} /> : <p>
           {/* A perfect fifth shot is not the last. */}
           {challenge.attempt === targets.length - 1 && challenge.points < challenge.attempt * 2 && 'Cú cuối! '}
-          {aim === target ? <>Giữ <b className="text-warm-yellow">SÚT</b>, tới vạch xanh thì thả</> :
-            <>Chọn <b className="text-warm-yellow">{target < 0 ? 'Trái' : 'Phải'}</b>, góc có vòng vàng</>}
+          {aim === target ? <>Giữ <b className="text-team-red">SÚT</b>, tới vạch xanh thì thả</> :
+            <>Chọn <b className="text-team-red">{target < 0 ? 'Trái' : 'Phải'}</b>, góc có vòng vàng</>}
         </p>}
       </div>
-      <div role="group" aria-label="Góc sút" className="pointer-events-auto grid grid-cols-3 gap-1 rounded-xl bg-night/90 p-1 wide:-order-1">
+      <div role="group" aria-label="Góc sút" className="panel pointer-events-auto grid grid-cols-3 gap-1 p-1 wide:-order-1">
         {SIDES.map(([side, label]) => {
           const marked = ready && side === target
           // A second finger may give no click, and a screen reader may give only a click.
@@ -57,16 +57,16 @@ export function TouchControls() {
             <button key={side} type="button" aria-pressed={aim === side} aria-disabled={!ready}
               aria-label={`Góc ${label.toLowerCase()}${marked ? ', có vòng vàng' : ''}`}
               onPointerDown={choose} onClick={choose}
-              className={`flex h-14 items-center justify-center gap-1.5 rounded-lg text-base font-bold short:h-12 ${FOCUS} ${aim === side ? 'bg-warm-yellow text-charcoal' : 'text-cream'} ${ready ? '' : 'opacity-40'}`}>
+              className={`chip flex h-14 items-center justify-center gap-1.5 text-base short:h-12 ${FOCUS} ${aim === side ? 'on' : ''} ${ready ? '' : 'opacity-40'}`}>
               {label}
-              {marked && <span className={`size-3.5 rounded-full border-3 ${aim === side ? 'border-charcoal' : 'border-[#ffcf43] motion-safe:animate-pulse'}`} />}
+              {marked && <span className={`size-3.5 rounded-full border-3 ${aim === side ? 'border-ink' : 'border-[#b97700] motion-safe:animate-pulse'}`} />}
             </button>
           )
         })}
       </div>
       <button type="button" aria-label="SÚT, giữ rồi thả" aria-disabled={!ready} {...shoot}
-        className={`pointer-events-auto flex h-22 flex-col items-center justify-center rounded-2xl ring-4 ring-night/90 short:h-16 wide:h-24 ${FOCUS} ${!ready ? 'bg-night/90 text-cream' : power > 0 ? 'bg-cream text-charcoal' : 'bg-warm-yellow text-charcoal'}`}>
-        <span className={`text-[28px]/8 font-extrabold ${ready ? '' : 'opacity-40'}`}>SÚT</span>
+        className={`btn pointer-events-auto flex h-22 flex-col items-center justify-center short:h-16 wide:h-24 ${FOCUS} ${!ready ? '' : power > 0 ? 'bg-white' : 'btn-yellow'}`}>
+        <span className={`text-[28px]/9 font-black ${ready ? '' : 'opacity-40'}`}>SÚT</span>
         <span className={`text-xs font-semibold ${ready ? '' : 'opacity-40'}`}>Giữ rồi thả</span>
       </button>
     </div>
