@@ -1,0 +1,150 @@
+# SÂN PHỦI — Progress Log
+
+> This file is the single source of truth for delivery status. Update it after every implementation-review cycle. Never mark a requirement **Done** without linked QA evidence.
+
+## Snapshot
+
+| Field | Value |
+|---|---|
+| Last updated | 2026-12-29 |
+| Baseline release | v0.34.0 (`package.json`) |
+| Baseline commit | `32d992ba0974ae5800270bd41e675f8a00ecda56` on `fix/goalkeeper-reflexes-v0.34` |
+| Repository state at initialization | Pre-existing uncommitted `package.json` / `package-lock.json` change adding `@opencode-ai/sdk@^1.19.6`; preserved untouched and excluded from initialization checkpoint. |
+| OpenCode | 1.19.6 |
+| Runtime | Node v24.21.0, npm 11.19.0, Windows / PowerShell |
+| Current phase | **Initialization complete** — QA verdict PASS on INIT-0; no gameplay feature changed. |
+| Current task | None in implementation. Next queued: **P1 — Player movement** (cycle 0/5). |
+| Blockers | None blocking initialization. See "Environment notes and open risks". |
+
+## Status legend
+
+- **Not started** — queued; no implementation-review cycle yet for this workflow.
+- **Ready / next** — highest-priority requirement; acceptance criteria defined; waiting to delegate.
+- **In implementation** — delegated to `game-developer`; awaiting report.
+- **In review** — delegated to `qa-reviewer`; awaiting evidence and verdict.
+- **Rework** — QA returned FAIL; fixes delegated within the 5-cycle limit.
+- **Blocked** — cannot proceed due to unresolved failure, dependency, environment or product question.
+- **Done** — every acceptance criterion and quality gate PASS with linked QA evidence recorded below.
+
+## Requirement dashboard
+
+Baseline means "present in the v0.34.0 prototype and covered to some degree by existing checks"; it does **not** mean verified against the new acceptance contract.
+
+| Priority | Requirement | Acceptance criteria | Baseline in v0.34.0 | Status | Cycles used | QA verdict |
+|---|---|---|---|---|---|---|
+| 1 | Player movement | `ACCEPTANCE_CRITERIA.md` § P1 | Arcade movement, sprint, plant-foot cut, separation, slide tackle, restart defence; partly covered by `check-duel.mjs`. Readiness scan found P1-08 frame-rate integration gap (see below). | **Ready / next** | 0 / 5 | — |
+| 2 | Ball physics | § P2 | Rapier ball, CCD, config, discrete dribble touches, curl, net, wedge clear; covered by `check-duel.mjs` and match sim. | Not started | 0 / 5 | — |
+| 3 | Passing and shooting | § P3 | Charge kick/pass, lob, through, curl, low shot, set pieces, corners, challenge restrictions. | Not started | 0 / 5 | — |
+| 4 | Player switching | § P4 | Q switch, nearest teammate, handoff, ring, restart takers. | Not started | 0 / 5 | — |
+| 5 | Goalkeeper intelligence | § P5 | Keeper state machine, vision, prediction, save scoring, physical handling, distribution, debug overlay; `keeper-arena.mjs`. | Not started | 0 / 5 | — |
+| 6 | Team AI | § P6 | Squad steering, roles, decisions, difficulty/size profiles, balance tool. | Not started | 0 / 5 | — |
+| 7 | Match rules | § P7 | Phases, clock, restarts, modes, challenge, cup, summary, pause, persistence. | Not started | 0 / 5 | — |
+| 8 | Character animations | § P8 | Procedural clips, faces, expressions, model cache, keeper rig, sync timings. | Not started | 0 / 5 | — |
+| 9 | Anime visual effects | § P9 | Toon shading, outlines, ball trail, power-shot burst, goal net/banner, supporter hops, reduced motion. | Not started | 0 / 5 | — |
+| 10 | Vietnamese football environments | § P10 | Procedural Saigon neighbourhood map, data-driven registry, Vietnamese signage/copy. | Not started | 0 / 5 | — |
+
+## Baseline verification evidence
+
+Run 2026-12-29 on commit `32d992ba0974ae5800270bd41e675f8a00ecda56` (pre-edit) and independently re-run by `qa-reviewer` after initialization docs were added. Outputs redirected to files so exit codes are unambiguous.
+
+| Command | Exit code | Result | Key evidence |
+|---|---|---|---|
+| `npm run build` | 0 | **PASS** | `tsc -b && vite build`; 664 modules. Pre-docs baseline: `dist/assets/index-CErLgLA_.js` 3,640.71 kB (gzip 1,243.72 kB), CSS 27.96 kB (gzip 6.37 kB), built in 1.42 s. Post-docs QA re-run (repeatable): `dist/assets/index-M0xKpVN0.js` 3,640.71 kB (gzip 1,243.72 kB), CSS `index-E10guK_P.css` 28.00 kB (gzip 6.39 kB). Expected large-chunk warning only; hash/CSS delta comes from Tailwind auto-scanning the new Markdown files (+0.04 kB CSS). |
+| `npm run lint` | 0 | **PASS** | No diagnostics. |
+| `npm run lint -- src keeper-arena.mjs match-sim.mjs check-duel.mjs check-balance.mjs` | 0 | **PASS** | No diagnostics. |
+| `node check-duel.mjs` | 0 | **PASS** | All suites passed through "Keeper footwork, catches, throws and jumps passed". `Ringed set pieces 220 of 300 possible` is deterministic and asserted (`assert.ok(ringed > 200)` at `check-duel.mjs:1666`), not stochastic. |
+| `node keeper-arena.mjs` | 0 | **PASS** | Normal seed 1729: `{"seed":1729,"difficulty":"normal","cases":14,"attempts":10,"saves":12,"catches":3,"parries":3,"goals":2,"falseSaves":0,"invalidTransitions":0,"sequenceErrors":0,"meanReactionMs":265.583,"meanPositionError":0.36,"meanUpdateUs":19}` (Lead run; QA re-run same except timing `meanUpdateUs` 14). QA also ran easy and hard seed 1729: both exit 0 with `falseSaves:0`, `invalidTransitions:0`, `sequenceErrors:0` (easy: attempts 7, saves 10, goals 4, meanReactionMs 367; hard: attempts 10, saves 12, goals 2, meanReactionMs 183). |
+| `node check-balance.mjs` (full default matrix: 5 sizes × 3 levels × 40 matches, seeds 1–40) | 0 | **PASS / completed** (statistical baseline, not an assertion gate) | Seeded/deterministic by default (`--seed 1`, `withSeed` per match, digest per row); took longer than the 5-minute foreground wait and completed in the background. Scripted red-player win rate by size (easy / normal / hard): `1v1` 95% / 0% / 0%; `2v2` 100% / 85% / 18%; `3v3` 100% / 100% / 65%; `4v4` 98% / 100% / 23%; `5v5` 88% / 70% / 28%. Baseline observations for P6: 1v1 normal/hard 0% and 3v3/4v4 normal 100% need review during P6; not failures of initialization. |
+
+Node 24 prints a Rapier deprecation warning on stderr for the headless scripts ("using deprecated parameters for the initialization function; pass a single object instead"); exit code remains 0. In PowerShell, capture output with `*>` and check `$LASTEXITCODE` explicitly.
+
+## Repository audit summary
+
+Full audit: `docs/repository-audit.md`. Independent initialization review: `docs/reviews/2026-12-29-initialization.md`.
+
+- **Stack:** React 19 + TypeScript + Vite 8, Three.js via R3F/Drei, Rapier physics, Zustand vanilla store, Tailwind v4, Oxlint, Web Audio synthesis.
+- **Architecture:** `src/app` UI shell; `src/game` simulation/rendering split into `core`, `systems`, `entities`, `controls`, `camera`, `scene`, `maps`, `audio`; `src/shared` common types/helpers. `Match.ts` owns match state via commands; `BallStep.ts` owns ball rules; `GameLoop.ts` orders `player` then `ball`; `Squad.ts`/`Keeper*.ts` are plain TypeScript.
+- **Gameplay already present:** shooting practice, 1v1 small goals, 2v2–5v5, 5-shot challenge, 3-round cup, pass/lob/through/curl/low shot, slide tackle, player switching, team AI, detailed keeper AI, keyboard + touch (touch 3v3/challenge).
+- **Assets:** none authored — procedural players, pitch, goal net, Saigon neighbourhood, CanvasTexture atlases, procedural animation clips, synthesised audio. `public/` only has `favicon.svg` and `og.jpg`.
+- **Tests:** `check-duel.mjs` (CI), `match-sim.mjs` (harness only; not standalone), `keeper-arena.mjs` (not in CI), `check-balance.mjs` (not in CI). CI runs Node 24 lint + build + check-duel.
+- **Key verified limitations/risks:**
+  - No browser/E2E automation; touch and visual behavior require manual browser/device checks.
+  - `keeper-arena.mjs` and balance checks are not in CI.
+  - Production JS bundle is one ~3.64 MB chunk (~1.24 MB gzip); mobile frame time unverified.
+  - `check-duel.mjs` risk points control `Math.random` and assertions are deterministic; `check-balance.mjs` is seeded/deterministic by default but is a statistical benchmark, not a pass/fail gate.
+  - Residual component ownership in `ChibiPlayer.tsx` (result timer/reset) and `FieldBot.tsx` (`useFrame` sync); `match-sim.mjs` mirrors component frame order and can drift.
+  - Rapier Node 24 initialization deprecation warning is noisy but non-fatal.
+  - Confirmed visual/physics mismatch found in audit (R-13): `GameScene.tsx` physics `fenceHalfL` is `halfLength + max(1.2, goalDepth + 0.85)` (15.95 m) while `Environment.tsx` visual B40 fence uses `halfLength + 1.2` (14.8 m), so the end fence sits inside the physics back-stop/net-pocket zone. Needs a visual fix under P10 or a dedicated bug fix.
+  - Only one map and no authored art/audio; broader touch modes and extended rules remain open in the product roadmap.
+  - `opencode agent list` failed in this environment with a local DB schema error (`Database is not empty and has no session table`); DB was not modified. Custom agent loading is verified via actual `subagent` tool delegation below.
+
+## Multi-agent configuration and delegation evidence
+
+### Configuration
+
+| Agent | File | Mode | Permissions summary |
+|---|---|---|---|
+| `game-developer` | `.opencode/agents/game-developer.md` | `subagent` | Edit + shell allowed; denies `*git commit*`, `*git push*`, `*git restore*`, `*git checkout*`, `*git reset*`, `*git clean*`, `*Remove-Item*` and subagent launch. |
+| `qa-reviewer` | `.opencode/agents/qa-reviewer.md` | `subagent` | Read-only (`edit` denied); shell restricted to verification commands (build, lint, dev/preview, check-duel, keeper-arena, check-balance, tsc, git status/diff/log/show/branch/rev-parse, node/npm version, curl/Invoke-WebRequest); no standalone match-sim, no subagent launch. Evidence required for PASS. |
+
+OpenCode 1.19.6 supports this format natively (Markdown agent files under `.opencode/agents/`, discovered project-wide, `mode: subagent`, frontmatter `permissions`, body as system prompt). No project `opencode.json` was added because none existed and the files work standalone.
+
+### Delegation support test
+
+**Status: PASS — actual custom subagent delegation via OpenCode's `subagent` tool is supported and verified on 2026-12-29 (OpenCode 1.19.6).**
+
+| Run | Agent ID | Session | What was asked | Result / evidence |
+|---|---|---|---|---|
+| 1 | `qa-reviewer` | `ses_d3d97e49affew7ou8db8rJ8BA1` | Independent read-only review of initialization (INIT-01…INIT-07), including baseline gates. | Agent confirmed injected system prompt matched `.opencode/agents/qa-reviewer.md`; read-only and shell allowlist were empirically enforced (`npm run build*`, `node …` allowed; `Get-Content`, `git branch`, piped compound command denied). Verdict **PASS** (no Blocker/Major; Minors fixed). Full report saved at `docs/reviews/2026-12-29-initialization.md`. |
+| 2 | `game-developer` | `ses_d3d97e49affd2oQGV6NER0Vtah` | Read-only P1 Player movement readiness plan (no edits, no feature implementation). | Agent confirmed injected system prompt matched `.opencode/agents/game-developer.md`; no files modified. Produced criterion-by-criterion P1 gap analysis and test plan. Key finding: **P1-08 currently fails** — 2 s sprint displacement differs 0.114 m between 30 and 120 FPS (slide differs 0.122 m) due to semi-implicit Euler integration; trapezoid integration in `MovementSystem.ts` reduces differences to ~0.001 m. |
+
+Both custom agents are reusable by the Lead for every future task via the `subagent` tool with `agent: "game-developer"` / `agent: "qa-reviewer"`. The QA report's six Minor/Nit findings were addressed by the Lead (see `docs/reviews/2026-12-29-initialization.md` → "Lead follow-up"). A bounded read-only re-check by the same `qa-reviewer` session returned **PASS** on all six fixes, confirmed the updated permission allowlist empirically and independently confirmed R-13 (fence mismatch). The re-check found one new Minor wording issue in P1-06 (0.06 m is the minimum achievable centre distance, not the overlap; worst-case separation shortfall is 0.66 m), which the Lead fixed in `ACCEPTANCE_CRITERIA.md`. That wording fix does not affect INIT-0 PASS and will be exercised when P1 runs.
+
+## Initialization cycle log
+
+| Cycle | Task | Implementer | Reviewer | Verdict | Evidence | Date |
+|---|---|---|---|---|---|---|
+| INIT-0 | Repository audit, agent configuration, project docs, workflow setup | Lead | `qa-reviewer` (custom subagent) | **PASS** (initial review PASS; six Minor/Nit fixes verified by bounded re-check PASS; one P1-06 wording Minor fixed by Lead) | `docs/reviews/2026-12-29-initialization.md`; baseline table above; INIT-01…INIT-07 PASS matrix; independent build/lint/check-duel/keeper-arena (easy/normal/hard) exit 0; re-check `npm run build` exit 0 with matching fingerprint; `game-developer` readiness report confirms next task has no blocker. | 2026-12-29 |
+
+## Next task packet — P1 Player movement
+
+- **Why next:** highest-priority incomplete requirement in `GOAL.md`.
+- **Acceptance criteria:** `ACCEPTANCE_CRITERIA.md` P1-01 … P1-10 plus G-01 … G-12 (P1 criteria clarified after readiness scan — see below).
+- **Relevant code/docs:** `src/game/systems/MovementSystem.ts`, `src/game/entities/ChibiPlayer.tsx`, `src/game/core/GameConfig.ts`, `src/game/core/FieldBounds.ts`, `src/game/controls/InputManager.ts`, `src/game/systems/SquadRestarts.ts` (restart taker placement), `check-duel.mjs`, `docs/architecture.md`.
+- **Readiness findings (from `game-developer` cycle-0 scan; no files changed):**
+  - **P1-08 gap (must fix during P1):** sprint position after 2 s differs 0.1138 m between 30 and 120 FPS (limit 0.10 m); 0.5 s slide differs 0.1215 m; mixed sequence differs 0.1126 m. Steady speeds are exact at all FPS. Cause: semi-implicit Euler in `updateMovement` / `updateTackle`; smallest fix is trapezoidal position integration (average of old/new velocity × dt) in `MovementSystem.ts` without changing signatures or tuning values.
+  - **P1-03 clarification:** 0.25 s sprint acceleration is exact at 60 FPS; 30 FPS frame quantisation lands at 0.2667 s. Criteria now allow ≤ 0.30 s (one frame) at 30 FPS and keep 0.25 s/0.20 s at 60/120 FPS.
+  - **P1-02 clarification:** analog touch stick scales speed by magnitude (0.95 → ~8.74 m/s); > 0.9 triggers sprint state only; exact 9.2 m/s is required at full deflection (magnitude 1.0) and for keyboard E. No input code change needed unless QA finds a real defect.
+  - **P1-06 clarification:** at the pitch boundary, an AI clamped to `length − 0.36` can make 0.72 m separation geometrically impossible (residual ≤ 0.06 m); separation is intentionally skipped during an active slide tackle.
+  - **Missing automated coverage:** arrows/diagonal/opposite keys, exact speed/responsiveness thresholds, bounds/NaN, separation at 30/60/120 FPS, tackle boundary values (reach 1.1, cone 0.35, winUntil 0.35, height ≤ 3.5 × radius, ball speed 6, slide speed/decay/no-steer), restart movement conflict branch. Readiness plan includes a deterministic 9-scenario test set for `check-duel.mjs` (fixed dt, controlled `Math.random`, `world.free()`, starting positions inside bounds).
+- **First cycle expectation:** `game-developer` implements the smallest safe change set — P1-08 integration fix + deterministic P1 checks in `check-duel.mjs`; bumps version 0.34.0 → 0.34.1 (patch) in `package.json`, `package-lock.json` root entries and `index.html`, adds `CHANGELOG.md` section; preserves pre-existing `@opencode-ai/sdk` change and excludes it from task diff; runs build, lint, `node check-duel.mjs`, `node keeper-arena.mjs`, targeted before/after `node check-balance.mjs --size 5 --level normal --matches 12 --seed 1`, and reports evidence. QA then independently runs gates and the P1 matrix, including manual browser checks or explicit `NOT VERIFIED / BLOCKED` for M criteria.
+- **Cycle limit:** 5 implementation-review cycles. If still failing, mark Blocked and report.
+
+## Operating the loop (quick reference)
+
+1. Read `GOAL.md` → 2. pick highest-priority incomplete requirement → 3. confirm measurable criteria in `ACCEPTANCE_CRITERIA.md` → 4. delegate to `game-developer` → 5. delegate independent review/testing to `qa-reviewer` → 6. Lead evaluates evidence → 7. if FAIL, send findings back to `game-developer` → 8. QA re-reviews (max 5 cycles total) → 9. update `PROGRESS.md`, `CHANGELOG.md`/version if applicable, Git checkpoint → 10. proceed to next requirement.
+
+Prompting checklist for each delegation:
+- **To `game-developer`:** requirement ID + cycle, scope/non-goals, criteria IDs, relevant docs, required commands, reminder not to commit/push and to return structured report with evidence.
+- **To `qa-reviewer`:** requirement ID + cycle, criteria IDs, implementation summary + changed files, required gates and manual steps, reminder to stay read-only and return PASS/FAIL/BLOCKED with per-criterion evidence and severity-ordered findings.
+
+## Git checkpoints
+
+| Checkpoint | Branch / commit | Included | Excluded |
+|---|---|---|---|
+| Initialization | Branch `chore/multi-agent-workflow` (created from `32d992b`); commit subject `chore: initialize multi-agent workflow and project docs` | `.opencode/agents/*`, `AGENTS.md`, `GOAL.md`, `ROADMAP.md`, `PROGRESS.md`, `ACCEPTANCE_CRITERIA.md`, `docs/repository-audit.md`, `docs/reviews/2026-12-29-initialization.md` | Pre-existing `package.json` / `package-lock.json` `@opencode-ai/sdk` change; `dist/` (ignored); `legacy-echo-courier/` (ignored) |
+
+No remote push performed or authorized.
+
+## Environment notes and open risks
+
+- The two configured agents use `.opencode/agents/` (OpenCode V2 format). Config watching loaded them live in the running session; actual launch and permission enforcement are verified under "Delegation support test".
+- Manual browser/device checks cannot be replaced by headless tests. For requirements with manual criteria, QA must either perform browser checks with available tooling or report them as NOT VERIFIED/BLOCKED rather than PASS.
+- `check-balance.mjs` default matrix is slow (> 5 min on this machine); use targeted runs for iteration and reserve the full matrix for milestone checks (run in background/CI appropriately).
+- The full `node check-balance.mjs` baseline launched during initialization completed with exit 0 and is recorded in the baseline evidence table above. It is a statistical baseline, not a PASS/FAIL gate.
+- Tailwind v4 automatically scans non-ignored Markdown files, adding 0.04 kB to the CSS bundle after initialization docs were added. Not a gate issue; if unwanted later, scope Tailwind sources explicitly.
+
+## Change history of this log
+
+- 2026-12-29 — Created with baseline audit, metrics, agent setup and initialization log.
+- 2026-12-29 — Recorded completed balance matrix, QA PASS report link, real subagent delegation evidence, QA Minor fixes, P1 readiness findings and criteria clarifications.
