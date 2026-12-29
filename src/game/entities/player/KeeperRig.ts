@@ -72,16 +72,30 @@ export function createKeeper() {
     const parry = action === 'parry'
     const catchStand = action === 'standingCatch'
     const lead = aim < 0 ? -1 : 1
+    const bank = m.bank ?? 0
+    const pitch = m.pitch ?? 0
+    const breath = m.breath ?? 0
+    const arc = m.arc ?? 0
+    const landBlend = m.landBlend ?? 0
+    const recoverBlend = m.recoverBlend ?? 0
+    const anticipate = m.anticipate ?? 0
+    const locked = m.locked ?? false
+    const fwdVel = m.forward ?? 0
+    const latVel = m.lateral ?? 0
+    // Sideways footwork: lean and widen into a shuffle instead of gliding stiffly.
+    const slide = Math.max(-1, Math.min(1, latVel / 3))
 
     // Ready stance and shuffle base: bent knees, weight forward, gloves out.
     hips.rotation.z = -roll
-    const lean = Math.max(0, forward) * 0.1
+    hips.rotation.x = -pitch * 0.08
+    hips.rotation.y = bank * 0.06
+    const lean = Math.max(0, forward) * 0.1 + Math.max(0, pitch) * 0.06
     spine.rotation.x = 0.11 + 0.10 * ready + 0.17 * prep + lean
-    spine.rotation.y = -yaw * 0.12
-    spine.rotation.z = -roll * 0.26
+    spine.rotation.y = -yaw * 0.12 + bank * 0.05
+    spine.rotation.z = -roll * 0.26 - slide * 0.06 - bank * 0.13
     head.rotation.x = -0.05 - 0.10 * ready - 0.08 * prep + high * 0.15
-    head.rotation.y = yaw * 0.25
-    head.rotation.z = roll * 0.55
+    head.rotation.y = yaw * 0.25 + (locked ? 0 : Math.sin(progress * Math.PI * 2) * 0.04)
+    head.rotation.z = roll * 0.55 + slide * 0.05 + bank * 0.05
 
     const crouch = 0.12 + 0.30 * ready + 0.38 * prep + 0.55 * scoop
     for (const s of sides) {
@@ -95,12 +109,67 @@ export function createKeeper() {
       s.elbow.rotation.x = -0.44 - 0.34 * ready - 0.20 * prep
     }
 
-    // Running stride and backpedal use a longer arm swing.
-    if (Math.abs(forward) > 0.02) {
+    // Alternating footwork with planted push, knee lift and counter-swinging arms.
+    const fwdAmt = Math.min(1, Math.abs(fwdVel) / 2.1)
+    if (fwdAmt > 0.001) {
+      const fwdDir = fwdVel < 0 ? -1 : 1
       for (const s of sides) {
         const sign = s.sign
-        s.arm.rotation.x -= sign * forward * stride * 0.42
-        s.thigh.rotation.x -= sign * forward * stride * 0.18
+        const step = sign * stride
+        // Replace the straight directional swing with a clean forward/back stride.
+        s.thigh.rotation.x -= step * (0.25 + 0.25 * ready) + sign * forward * stride * 0.46
+        s.knee.rotation.x -= Math.max(0, step) * (0.28 + 0.5 * Math.max(0, forward)) - Math.max(0, -step) * 0.08
+        const phase = step * fwdDir
+        const swing = Math.max(0, phase) * fwdAmt
+        const push = Math.max(0, -phase) * fwdAmt
+        s.arm.rotation.x -= sign * stride * fwdDir * 0.44 * fwdAmt
+        s.thigh.rotation.x += (0.35 * phase + 0.15 * swing) * fwdAmt
+        s.knee.rotation.x += (0.85 * swing + 0.10 * push) * fwdAmt
+        s.thigh.rotation.z += sign * 0.04 * push
+      }
+    }
+    // A low side-shuffle: alternating side steps, leading knee lift and weight transfer.
+    const latAmt = Math.min(1, Math.abs(latVel) / 2.8)
+    if (latAmt > 0.001) {
+      const side = latVel < 0 ? -1 : 1
+      for (const s of sides) {
+        const sign = s.sign
+        const leading = sign === side ? 1 : 0
+        const phase = sign * stride * side
+        const lift = Math.max(0, phase) * latAmt
+        const press = Math.max(0, -phase) * latAmt
+        s.thigh.rotation.z += sign * ((0.11 + 0.13 * leading) * latAmt + 0.10 * lift)
+        s.knee.rotation.x += (0.12 + 0.15 * leading) * latAmt + 1.05 * lift + 0.12 * press
+        s.thigh.rotation.x += -0.38 * lift + 0.06 * press
+        s.arm.rotation.z += sign * (0.09 * latAmt + 0.06 * lift)
+        s.arm.rotation.x += -sign * 0.12 * lift
+        s.elbow.rotation.x += -0.10 * lift
+      }
+    }
+    // Wide split-step coil while waiting for a committed save.
+    if (prep > 0.001) {
+      for (const s of sides) {
+        s.thigh.rotation.z += s.sign * 0.10 * prep
+        s.knee.rotation.x += 0.10 * prep
+        s.arm.rotation.z += s.sign * 0.12 * prep
+      }
+    }
+    if (anticipate > 0.001) {
+      spine.rotation.x += 0.10 * anticipate
+      head.rotation.x -= 0.06 * anticipate
+      for (const s of sides) {
+        s.knee.rotation.x += 0.26 * anticipate
+        s.thigh.rotation.x -= 0.10 * anticipate
+        s.arm.rotation.z += s.sign * 0.10 * anticipate
+      }
+    }
+    // Subtle breathing and ready sway so the set stance never freezes.
+    if (breath !== 0 && (state === 'READY' || state === 'TRACKING' || state === 'POSITIONING')) {
+      spine.rotation.x += 0.018 * breath
+      head.rotation.x -= 0.012 * breath
+      for (const s of sides) {
+        s.arm.rotation.x += 0.024 * breath
+        s.knee.rotation.x += 0.03 * breath
       }
     }
 
@@ -118,6 +187,14 @@ export function createKeeper() {
         s.thigh.rotation.x = lerp(s.thigh.rotation.x, -0.78, w * 0.72)
         s.thigh.rotation.z = lerp(s.thigh.rotation.z, sign * 0.24, w * 0.7)
         s.knee.rotation.x = lerp(s.knee.rotation.x, 1.32, w * 0.75)
+      }
+    }
+
+    // A split-step coil while the keeper waits for the committed push-off.
+    if (anticipate > 0.001) {
+      for (const s of sides) {
+        s.knee.rotation.x += 0.12 * anticipate
+        s.arm.rotation.x -= 0.10 * anticipate
       }
     }
 
@@ -206,6 +283,31 @@ export function createKeeper() {
       }
     }
 
+    // Pelvis/hip lead, lead-arm whip, off-arm balance and scissor legs through the dive.
+    if (dive && w > 0.001 && arc > 0.001) {
+      spine.rotation.z += -roll * 0.10 * arc
+      head.rotation.z += roll * 0.06 * arc
+      for (const s of sides) {
+        const isLead = s.sign === lead
+        s.arm.rotation.x += (isLead ? -0.08 : 0.26) * arc
+        s.elbow.rotation.x += (isLead ? 0.06 : -0.34) * arc
+        s.thigh.rotation.x += (isLead ? -0.12 : 0.22) * arc
+        s.knee.rotation.x += (isLead ? 0.10 : -0.12) * arc
+        s.thigh.rotation.z += -aim * (isLead ? 0.05 : -0.08) * arc
+      }
+    }
+    // Cushioned landing: absorb with bent knees, arms and chest before the recovery push.
+    if (landBlend > 0.001) {
+      spine.rotation.x += 0.20 * landBlend
+      head.rotation.x -= 0.12 * landBlend
+      for (const s of sides) {
+        s.knee.rotation.x += 0.28 * landBlend
+        s.thigh.rotation.x -= 0.08 * landBlend
+        s.arm.rotation.x -= 0.22 * landBlend
+        s.elbow.rotation.x -= 0.12 * landBlend
+      }
+    }
+
     // Loose-ball carry and distribution.
     const gather = carry > 0 ? Math.min(1, carry) : 0
     if (gather > 0.001) {
@@ -231,15 +333,26 @@ export function createKeeper() {
         s.elbow.rotation.x -= 0.26 * tuck
       }
     }
+    if (recoverBlend > 0.001) {
+      spine.rotation.x += 0.16 * recoverBlend
+      head.rotation.x -= 0.10 * recoverBlend
+      for (const s of sides) {
+        s.arm.rotation.x += 0.24 * recoverBlend
+        s.elbow.rotation.x -= 0.14 * recoverBlend
+        s.thigh.rotation.x -= 0.10 * recoverBlend
+      }
+    }
     if (wind > 0 || follow > 0) {
       const right = sides[1]
-      spine.rotation.x += (under ? 0.48 : 0.12) * wind
+      // Follow-through carries the wind-up pose out smoothly; no snap when windup resets at release.
+      const throwPhase = Math.max(wind, follow)
+      spine.rotation.x += (under ? 0.48 : 0.12) * throwPhase
       if (kick) {
-        right.thigh.rotation.x += Math.sin(wind * Math.PI) * 0.72 - Math.max(wind, follow) * 1.15
-        right.knee.rotation.x *= 1 - Math.max(wind, follow)
+        right.thigh.rotation.x += Math.sin(wind * Math.PI) * 0.72 - throwPhase * 1.15
+        right.knee.rotation.x *= 1 - throwPhase
       } else {
-        right.arm.rotation.x += (under ? 0.9 : -1.85) * Math.sin(wind * Math.PI) - 1.55 * Math.max(wind, follow)
-        right.elbow.rotation.x += 1.28 * wind
+        right.arm.rotation.x += (under ? 0.9 : -1.85) * Math.sin(wind * Math.PI) - 1.55 * throwPhase
+        right.elbow.rotation.x += 1.28 * throwPhase
       }
     }
 

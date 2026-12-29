@@ -32,7 +32,10 @@ export class KeeperVision {
     const p = g.ballPosition, v = g.ballVelocity
     this.ball.set(line + team*p.x, p.y, -team*p.z)
     this.velocity.set(team*v.x, v.y, -team*v.z)
+    // A strike from a slow or unseen ball is not a deflection acceleration spike.
+    const wasMoving = this.previous.lengthSq() > 1 && this.age > 1e-4
     this.acceleration.subVectors(this.velocity, this.previous).multiplyScalar(1 / Math.max(0.001,dt))
+    if (!wasMoving) this.acceleration.set(0, 0, 0)
     this.previous.copy(this.velocity)
     // Axial vectors flip under the mirrored local frame used by each keeper.
     if (g.ballAngularVelocity) this.spin.set(-team * g.ballAngularVelocity.x, -g.ballAngularVelocity.y, team * g.ballAngularVelocity.z)
@@ -61,8 +64,9 @@ export class KeeperVision {
       a.z = -team*actor.z
       a.side = human ? 1 : field[i].side
       a.facing = human ? g.playerFacing : field[i].facing ?? 0
-      a.vx = old ? MathUtils.clamp((a.x-old.x)/this.age,-10,10) : 0
-      a.vz = old ? MathUtils.clamp((a.z-old.z)/this.age,-10,10) : 0
+      const age = Math.max(1e-3, this.age)
+      a.vx = old ? MathUtils.clamp((a.x-old.x)/age,-10,10) : 0
+      a.vz = old ? MathUtils.clamp((a.z-old.z)/age,-10,10) : 0
       if (old) { old.x = a.x; old.z = a.z }
       else this.last.set(actor,{x:a.x,z:a.z})
       a.distance = Math.hypot(a.x-b.x,a.z-b.z)
@@ -88,7 +92,7 @@ export class KeeperVision {
   position(width: number, ratings: Ratings, skill: number, error: number) {
     const { x, z } = this.ball
     const near = MathUtils.smoothstep(7-x,0,5)
-    const chip = this.velocity.y > 3 && this.ball.y > 0.65
+    const chip = this.velocity.y > 3 && this.ball.y > 0.65 && this.velocity.length() < 14
     const danger = !this.cover && this.opponent && Math.abs(z) < width &&
       (this.approachSpeed > -0.5 || this.facingGoal)
     const advance = danger && !chip ? 1.48 * ratings.oneOnOne/75 : 0.28

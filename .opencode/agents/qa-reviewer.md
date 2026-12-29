@@ -31,6 +31,12 @@ permissions:
     resource: "node keeper-arena.mjs*"
     effect: allow
   - action: shell
+    resource: "node keeper-scenes.mjs*"
+    effect: allow
+  - action: shell
+    resource: "node browser-check.mjs*"
+    effect: allow
+  - action: shell
     resource: "node check-balance.mjs*"
     effect: allow
   - action: shell

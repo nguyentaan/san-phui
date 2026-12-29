@@ -1,7 +1,7 @@
 // Headless 5v5 pitch with only the ball and keepers active. Distances use the current pitch units.
 import assert from 'node:assert/strict'
 import { parseArgs } from 'node:util'
-import { Vector3 } from 'three'
+import { Quaternion, Vector3 } from 'three'
 import { createRig, withSeed, DT } from './match-sim.mjs'
 
 const M = await import('./src/game/systems/Match.ts')
@@ -62,9 +62,27 @@ function run(id) {
   const line = bounds.halfLength
   const stats = {
     id, name, attempts: 0, saves: 0, catches: 0, parries: 0, goals: 0, falseSaves: 0,
-    reactionsMs: [], positionErrors: [], invalidTransitions: 0, contacts: 0, techniques: [], outcomes: [],
+    reactionsMs: [], positionErrors: [], preparationsMs: [], landingsMs: [], recoveriesMs: [],
+    invalidTransitions: 0, contacts: 0, techniques: [], outcomes: [],
     shots: 0, updateUs: 0, frames: 0, states: [], phases: [], released: false, glove: false, lateContact: false,
     maxLockedStep: 0, sequenceErrors: 0, lockedWhileAction: true, reboundedDuringLock: false,
+    maxGloveJump: 0, maxPelvisJump: 0, maxJointJump: 0,
+    maxBoundaryGloveJump: 0, maxBoundaryPelvisJump: 0, maxBoundaryJointJump: 0, maxRootRoll: 0,
+  }
+  // Continuity sampling: glove and pelvis world positions plus major-joint world rotations.
+  const joints = ['Hips', 'Spine', 'Head', 'LeftArm', 'RightArm', 'LeftForearm', 'RightForearm',
+    'LeftThigh', 'RightThigh', 'LeftShin', 'RightShin'].map(name => model.root.getObjectByName(name))
+  const previous = {
+    gloves: [new Vector3(), new Vector3()],
+    pelvis: new Vector3(),
+    rotations: joints.map(() => new Quaternion()),
+  }
+  const current = new Quaternion()
+  const snapshot = () => {
+    previous.gloves[0].copy(model.sides[0].hand)
+    previous.gloves[1].copy(model.sides[1].hand)
+    previous.pelvis.copy(model.root.position)
+    joints.forEach((joint, i) => joint.getWorldQuaternion(previous.rotations[i]))
   }
   let calls = 0, elapsed = 0
   const update = motion.update.bind(motion)
@@ -92,6 +110,7 @@ function run(id) {
     model.pose(motion, x)
     rig.keepers[0].body.setTranslation(model.center, true)
     rig.keepers[0].hands.forEach((body, i) => body.setTranslation(model.proxies[i].at, true))
+    snapshot()
     const origin = vector('origin', 3, [line - initial[0], initial[1], initial[2]])
     origin[1] = Number(options.height ?? origin[1])
     const direction = new Vector3(...vector('direction', 3, velocity))
@@ -102,7 +121,7 @@ function run(id) {
     const spin = new Vector3(...vector('spin', 3, [0, 0, 0]))
     let shotFrame = 0, reactionFrame = -1, reacted = false, touched = false, released = false, lateContact = false
     let previousEvents = 0, previousContacts = 0
-    let lastState = motion.state, lastZ = motion.z, lastAdvance = motion.advance, prevLateral = 0, prevForward = 0, prevMoveState = motion.state
+    let lastState = motion.state, lastPhase = motion.savePhase, lastZ = motion.z, lastAdvance = motion.advance, prevLateral = 0, prevForward = 0, prevMoveState = motion.state
     let saveAction = null, saveStates = [], savePhases = new Set(), saveSnapshots = [], saveHadLock = true, saveMaxStep = 0
     let shotRecords = [{ touched: false, goal: false, outcomes: [] }]
     let currentShot = 0
@@ -142,6 +161,30 @@ function run(id) {
       states.add(motion.state)
       for (const value of motion.savePhases) savePhases.add(value)
       phases.add(motion.savePhase)
+      // Pose continuity: world jumps of gloves/pelvis, major-joint rotation jumps and state-boundary pops.
+      const gloveJump = Math.max(
+        previous.gloves[0].distanceTo(model.sides[0].hand),
+        previous.gloves[1].distanceTo(model.sides[1].hand))
+      const pelvisJump = previous.pelvis.distanceTo(model.root.position)
+      let jointJump = 0
+      joints.forEach((joint, i) => {
+        joint.getWorldQuaternion(current)
+        jointJump = Math.max(jointJump, previous.rotations[i].angleTo(current))
+        previous.rotations[i].copy(current)
+      })
+      previous.gloves[0].copy(model.sides[0].hand)
+      previous.gloves[1].copy(model.sides[1].hand)
+      previous.pelvis.copy(model.root.position)
+      stats.maxGloveJump = Math.max(stats.maxGloveJump, gloveJump)
+      stats.maxPelvisJump = Math.max(stats.maxPelvisJump, pelvisJump)
+      stats.maxJointJump = Math.max(stats.maxJointJump, jointJump)
+      if (motion.state !== lastState || motion.savePhase !== lastPhase) {
+        stats.maxBoundaryGloveJump = Math.max(stats.maxBoundaryGloveJump, gloveJump)
+        stats.maxBoundaryPelvisJump = Math.max(stats.maxBoundaryPelvisJump, pelvisJump)
+        stats.maxBoundaryJointJump = Math.max(stats.maxBoundaryJointJump, jointJump)
+      }
+      stats.maxRootRoll = Math.max(stats.maxRootRoll,
+        Math.abs(model.root.rotation.x), Math.abs(model.root.rotation.z))
 
       if (motion.events !== previousEvents) {
         reactionFrame = tick
@@ -196,6 +239,10 @@ function run(id) {
           }
         }
         saveSnapshots.push({ action: saveAction, states: [...saveStates], phases: [...savePhases] })
+        const plan = motion.savePlan
+        stats.preparationsMs.push(plan.preparation * 1000)
+        stats.landingsMs.push(plan.landing * 1000)
+        stats.recoveriesMs.push(plan.recovery * 1000)
         saveAction = null
         saveStates = []
       }
@@ -208,6 +255,7 @@ function run(id) {
       lastZ = motion.z
       lastAdvance = motion.advance
       lastState = motion.state
+      lastPhase = motion.savePhase
 
       if (motion.contacts !== previousContacts) {
         touched = true
@@ -288,6 +336,13 @@ function run(id) {
     assert.equal(stats.sequenceErrors, 0, name)
     assert.equal(motion.invalidTransitions, 0, name)
     assert(stats.catches <= stats.contacts && stats.saves <= stats.shots, name)
+    assert(stats.maxGloveJump <= 0.7, `${name}: glove jumped ${stats.maxGloveJump.toFixed(3)} m in one frame`)
+    assert(stats.maxPelvisJump <= 0.7, `${name}: pelvis jumped ${stats.maxPelvisJump.toFixed(3)} m in one frame`)
+    assert(stats.maxJointJump <= 0.9, `${name}: joint rotated ${stats.maxJointJump.toFixed(3)} rad in one frame`)
+    assert(stats.maxBoundaryGloveJump <= 0.7, `${name}: boundary glove pop ${stats.maxBoundaryGloveJump.toFixed(3)} m`)
+    assert(stats.maxBoundaryPelvisJump <= 0.7, `${name}: boundary pelvis pop ${stats.maxBoundaryPelvisJump.toFixed(3)} m`)
+    assert(stats.maxBoundaryJointJump <= 0.9, `${name}: boundary joint pop ${stats.maxBoundaryJointJump.toFixed(3)} rad`)
+    assert.ok(stats.maxRootRoll < 1e-9, `${name}: keeper root rolled sideways ${stats.maxRootRoll}`)
     if (!custom) {
       // Rule invariants hold at every profile and seed.
       if (fixture.wide) assert.equal(stats.goals, 0, name)
@@ -322,6 +377,7 @@ for (let id = 1; id <= cases.length; id++) {
   if (!chosen || chosen === id) results.push(withSeed(seed, () => run(id)))
 }
 const total = key => results.reduce((sum, result) => sum + result[key], 0)
+const max = key => results.length ? Number(Math.max(...results.map(result => result[key])).toFixed(3)) : null
 const mean = key => {
   const samples = results.flatMap(result => result[key])
   return samples.length ? Number((samples.reduce((a, b) => a + b, 0) / samples.length).toFixed(3)) : null
@@ -332,4 +388,8 @@ console.log(JSON.stringify({
   invalidTransitions: total('invalidTransitions'), sequenceErrors: total('sequenceErrors'),
   meanReactionMs: mean('reactionsMs'), meanPositionError: mean('positionErrors'),
   meanUpdateUs: Math.round(results.reduce((sum, r) => sum + r.updateUs * r.frames, 0) / Math.max(1, total('frames'))),
+  meanPreparationMs: mean('preparationsMs'), meanLandingMs: mean('landingsMs'), meanRecoveryMs: mean('recoveriesMs'),
+  maxGloveJump: max('maxGloveJump'), maxPelvisJump: max('maxPelvisJump'), maxJointJump: max('maxJointJump'),
+  maxBoundaryGloveJump: max('maxBoundaryGloveJump'), maxBoundaryPelvisJump: max('maxBoundaryPelvisJump'),
+  maxBoundaryJointJump: max('maxBoundaryJointJump'), maxRootRoll: max('maxRootRoll'),
 }))

@@ -6,16 +6,16 @@
 
 | Field | Value |
 |---|---|
-| Last updated | 2026-12-29 |
+| Last updated | 2026-12-30 |
 | Baseline release | v0.34.0 (`package.json`) |
 | Baseline commit | `32d992ba0974ae5800270bd41e675f8a00ecda56` on `fix/goalkeeper-reflexes-v0.34` |
 | Repository state at initialization | Pre-existing uncommitted `package.json` / `package-lock.json` change adding `@opencode-ai/sdk@^1.19.6`; preserved untouched and excluded from initialization checkpoint. |
 | OpenCode | 1.19.6 |
 | Runtime | Node v24.21.0, npm 11.19.0, Windows / PowerShell |
-| Active branch | `feature/feedback-gk-cinematics` (created from the initialization checkpoint on `chore/multi-agent-workflow`; no remote push) |
-| Current phase | **Product-owner feedback sprint** — F1 critical goalkeeper reflex/smoothness first, then F2 keeper control, F3 player names, F4 goal cinematics. Initialization complete (QA PASS); P1–P10 backlog remains. |
-| Current task | **F1 — Goalkeeper reflex speed and smoothness (critical)** — ready to delegate, cycle 0/5. |
-| Blockers | None blocking initialization. See "Environment notes and open risks". |
+| Active branch | `feature/f1-goalkeeper-reflex` (stacked on `feature/feedback-gk-cinematics` @ `0b4743a`; no remote push yet) |
+| Current phase | **Product-owner feedback sprint** — F1 goalkeeper reflex/smoothness **Done** (cycle 2 QA PASS), next F2 keeper control → F3 player names → F4 goal cinematics. Initialization complete (QA PASS); P1–P10 backlog remains. |
+| Current task | **F2 — Control the goalkeeper while holding the ball** — ready to delegate, cycle 0/5. |
+| Blockers | None. See "Environment notes and open risks". |
 
 ## Status legend
 
@@ -35,8 +35,8 @@ Baseline means "present in the v0.34.0 prototype and covered to some degree by e
 
 | Order | ID | Feedback | Acceptance criteria | Status | Cycles used | QA verdict |
 |---|---|---|---|---|---|---|
-| 1 | **F1 (critical)** | Goalkeeper reflexes too slow and save/movement motion not smooth. | `ACCEPTANCE_CRITERIA.md` § F1 | **Ready / next** | 0 / 5 | — |
-| 2 | F2 | Control the red goalkeeper while they hold the ball (move + distribute). | § F2 | Not started | 0 / 5 | — |
+| 1 | **F1 (critical)** | Goalkeeper reflexes too slow and save/movement motion not smooth. Cycle 2 added exhaustive shot-scene coverage, faster reaction/commit, natural footwork/pose/dive/landing, full-reach late response, `keeper-scenes.mjs` + `browser-check.mjs`. | `ACCEPTANCE_CRITERIA.md` § F1 | **Done** (2026-12-30) | 2 / 5 | **PASS** cycle 2 (F1-01…F1-10 + G-01…G-12); report `docs/reviews/2026-12-30-f1-goalkeeper.md`; residual non-blocking minors: vacuous static-slide metric, first-response telemetry wording, foot proxy dips −0.157 m, 3v3 run-in 55→35% |
+| 2 | F2 | Control the red goalkeeper while they hold the ball (move + distribute). | § F2 | **Ready / next** | 0 / 5 | — |
 | 3 | F3 | Player names on pitch, HUD and goal card; scorer attribution. | § F3 | Not started | 0 / 5 | — |
 | 4 | F4 | Anime cinematic goal celebrations (net impact + “VÀO!!!” title, scorer name/number, score). | § F4 | Not started | 0 / 5 | — |
 
@@ -140,7 +140,8 @@ Both custom agents are reusable by the Lead for every future task via the `subag
 
 | Cycle | Task | Implementer | Reviewer | Verdict | Evidence | Date |
 |---|---|---|---|---|---|---|
-| F1-1 | Goalkeeper reflex speed and smoothness (critical) | `game-developer` (pending) | `qa-reviewer` | PENDING | `docs/reviews/` (to be recorded) | — |
+| F1-1 | Goalkeeper reflex speed and smoothness (critical) — cycle 1 | `game-developer` | `qa-reviewer` (session `ses_d3d65c87effetzc32VQrplnkC3`) | **BLOCKED** (automated F1-01…F1-05 PASS, no Blocker/Major; manual F1-06/G-08 not runnable by QA; 3 Minors) | QA report in conversation; independent results: reaction easy 233 / normal 183 / hard 117 ms; check-duel continuity max joint 0.4 rad; keeper-arena falseSaves 0/invalidTransitions 0/sequenceErrors 0; balance 5v5 normal 70→80% (+10pp), 3v3 run-in 35%; build/lint exit 0; QA Minor 1: `KeeperMotion.commit()` still resets `forward/lateral` so docs overstate blend-out | 2026-12-29 |
+| F1-2 | Goalkeeper cycle-2 rework: no-reaction angles, much quicker response, natural/flexible motion, QA Minor 1 fix, exhaustive scene matrix | `game-developer` + `explore` root-cause analysis | `qa-reviewer` (cycle-2 full re-review) | **PASS** (F1-01…F1-10 + G-01…G-12; no Blocker/Major; Minors non-blocking) | `docs/reviews/2026-12-30-f1-goalkeeper.md`; arena reaction easy 148.7 / normal 101.2 / hard 50 ms; `keeper-scenes.mjs`: 260 scenes, 212/212 on-target in-reach attempts, 0 statues, 0 falseSaves/invalidTransitions; mean commit 99.6 ms; check-duel continuity max joint .496 rad/boundary .438; balance 5v5 normal 70% (no shift), run-in 3v3 normal 35%/5v5 20%/3v3 hard 25%; browser-check pass (WebGL, shot→PARRY delay 124 ms, mode switch, pause, 0 errors); build/lint exit 0 | 2026-12-30 |
 | F2-1 | Control goalkeeper while holding ball | pending | `qa-reviewer` | NOT STARTED | — | — |
 | F3-1 | Player names + scorer attribution | pending | `qa-reviewer` | NOT STARTED | — | — |
 | F4-1 | Cinematic goal celebrations | pending | `qa-reviewer` | NOT STARTED | — | — |
@@ -185,6 +186,7 @@ Prompting checklist for each delegation:
 | Checkpoint | Branch / commit | Included | Excluded |
 |---|---|---|---|
 | Initialization | Branch `chore/multi-agent-workflow` (created from `32d992b`); checkpoint commit `a8603ed` (`chore: initialize multi-agent workflow and project docs`) | `.opencode/agents/*`, `AGENTS.md`, `GOAL.md`, `ROADMAP.md`, `PROGRESS.md`, `ACCEPTANCE_CRITERIA.md`, `docs/repository-audit.md`, `docs/reviews/2026-12-29-initialization.md` | Pre-existing `package.json` / `package-lock.json` `@opencode-ai/sdk` change; `dist/` (ignored); `legacy-echo-courier/` (ignored) |
+| F1 goalkeeper reflex & smoothness (Done) | Branch `feature/f1-goalkeeper-reflex` (stacked on `feature/feedback-gk-cinematics` @ `0b4743a`); commit pending | `KeeperConfig/Motion/Prediction/Vision`, `KeeperRig`, `keeper-arena.mjs`, `keeper-scenes.mjs`, `check-duel.mjs`, `match-sim.mjs`, `browser-check.mjs`, docs/reviews, version 0.34.1 files incl. pre-existing SDK diff | Unrelated feedback F2–F4 code; `dist/` |
 
 No remote push performed or authorized.
 
@@ -200,3 +202,4 @@ No remote push performed or authorized.
 
 - 2026-12-29 — Created with baseline audit, metrics, agent setup and initialization log.
 - 2026-12-29 — Recorded completed balance matrix, QA PASS report link, real subagent delegation evidence, QA Minor fixes, P1 readiness findings and criteria clarifications.
+- 2026-12-30 — Added feedback sprint F1–F4 criteria; F1 cycle 1 implemented + QA BLOCKED (manual); cycle 2 rework after product-owner playtest; QA PASS; F1 marked Done; Yuka spike evaluated and rejected/removed.

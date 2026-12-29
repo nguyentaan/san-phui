@@ -2006,3 +2006,139 @@ console.log('Blue keeper checks passed')
   assert.equal(high.invalidTransitions, 0, 'Jump catch uses legal state transitions')
   console.log('Keeper footwork, catches, throws and jumps passed')
 }
+
+// 60 FPS pose continuity through idle/dribble → save → landing → recovery → hold.
+{
+  const {Quaternion,Vector3}=await import('three')
+  const {strikeBall}=await import('./src/game/systems/BallControlSystem.ts')
+  const names=['Hips','Spine','Head','LeftArm','RightArm','LeftForearm','RightForearm','LeftThigh','RightThigh','LeftShin','RightShin']
+  const total={glove:0,pelvis:0,joint:0,boundaryGlove:0,boundaryPelvis:0,boundaryJoint:0,roll:0}
+  const stats={glove:0,pelvis:0,joint:0,boundaryGlove:0,boundaryPelvis:0,boundaryJoint:0,roll:0}
+  const check=(label,prepare,frames,each,expected)=>{
+    withSeed(1,()=>{
+    const rig=createRig({arena:true,size:5,difficulty:'normal'})
+    const {ball,bounds,frame,keepers}=rig
+    const {motion,x,rig:model}=keepers[0]
+    const line=bounds.halfLength
+    try{
+      // Start from a clean ball state even though match-sim's snapshot was taken mid-file.
+      g.ballPosition.copy(ball.translation())
+      g.ballVelocity.set(0,0,0)
+      g.ballAngularVelocity?.set(0,0,0)
+      g.controllingBall=false
+      g.curveTime=0
+      g.playerVelocity.set(0,0,0)
+      g.playerFacing=Math.PI/2
+      frame()
+      resumePlay()
+      ball.setEnabled(true)
+      g.fieldPlayers=[]
+      g.playerPosition.set(-line,0,0)
+      g.playerFacing=Math.PI/2
+      g.playerVelocity.set(0,0,0)
+      g.controllingBall=false
+      motion.seed=1729
+      prepare({rig,ball,line,motion})
+      model.pose(motion,x)
+      keepers[0].body.setTranslation(model.center,true)
+      keepers[0].hands.forEach((body,i)=>body.setTranslation(model.proxies[i].at,true))
+      const joints=names.map(name=>model.root.getObjectByName(name))
+      const previous={glove:[model.sides[0].hand.clone(),model.sides[1].hand.clone()],pelvis:model.root.position.clone(),rotation:joints.map(()=>new Quaternion())}
+      joints.forEach((joint,i)=>joint.getWorldQuaternion(previous.rotation[i]))
+      const current=new Quaternion()
+      const seen=new Set([motion.state])
+      let lastState=motion.state,lastPhase=motion.savePhase
+      for(const key of Object.keys(stats)) stats[key]=0
+      for(let tick=0;tick<frames;tick++){
+        each?.({tick,ball,line,motion})
+        frame()
+        seen.add(motion.state)
+        const gloveJump=Math.max(previous.glove[0].distanceTo(model.sides[0].hand),previous.glove[1].distanceTo(model.sides[1].hand))
+        const pelvisJump=previous.pelvis.distanceTo(model.root.position)
+        let jointJump=0
+        joints.forEach((joint,i)=>{
+          joint.getWorldQuaternion(current)
+          jointJump=Math.max(jointJump,previous.rotation[i].angleTo(current))
+          previous.rotation[i].copy(current)
+        })
+        previous.glove[0].copy(model.sides[0].hand)
+        previous.glove[1].copy(model.sides[1].hand)
+        previous.pelvis.copy(model.root.position)
+        stats.glove=Math.max(stats.glove,gloveJump)
+        stats.pelvis=Math.max(stats.pelvis,pelvisJump)
+        stats.joint=Math.max(stats.joint,jointJump)
+        if(motion.state!==lastState || motion.savePhase!==lastPhase){
+          stats.boundaryGlove=Math.max(stats.boundaryGlove,gloveJump)
+          stats.boundaryPelvis=Math.max(stats.boundaryPelvis,pelvisJump)
+          stats.boundaryJoint=Math.max(stats.boundaryJoint,jointJump)
+        }
+        stats.roll=Math.max(stats.roll,Math.abs(model.root.rotation.x),Math.abs(model.root.rotation.z))
+        assert.ok([model.root.position.x,model.root.position.y,model.root.position.z,
+          model.sides[0].hand.x,model.sides[0].hand.y,model.sides[0].hand.z].every(Number.isFinite),`${label}: pose stays finite`)
+        lastState=motion.state
+        lastPhase=motion.savePhase
+      }
+      for(const value of expected) assert.ok(seen.has(value),`${label}: ${value} not visited (${[...seen]})`)
+      assert.ok(stats.glove<=0.7,`${label}: glove jumped ${stats.glove.toFixed(3)} m in one frame`)
+      assert.ok(stats.pelvis<=0.7,`${label}: pelvis jumped ${stats.pelvis.toFixed(3)} m in one frame`)
+      assert.ok(stats.joint<=0.9,`${label}: joint rotated ${stats.joint.toFixed(3)} rad in one frame`)
+      assert.ok(stats.boundaryGlove<=0.7,`${label}: boundary glove pop ${stats.boundaryGlove.toFixed(3)} m`)
+      assert.ok(stats.boundaryPelvis<=0.7,`${label}: boundary pelvis pop ${stats.boundaryPelvis.toFixed(3)} m`)
+      assert.ok(stats.boundaryJoint<=0.9,`${label}: boundary joint pop ${stats.boundaryJoint.toFixed(3)} rad`)
+      assert.ok(stats.roll<1e-9,`${label}: keeper root rolled sideways ${stats.roll}`)
+      assert.equal(motion.invalidTransitions,0,`${label}: invalid transitions`)
+      for(const key of Object.keys(total)) total[key]=Math.max(total[key],stats[key])
+    } finally {
+      rig.dispose()
+    }
+    })
+  }
+  const ground=b.radius+0.01
+  const launch=(ball,line,origin,velocity)=>{
+    ball.setTranslation(new Vector3(line-origin[0],origin[1],origin[2]),true)
+    strikeBall(ball,'kick',new Vector3(...velocity))
+    g.ballPosition.copy(ball.translation())
+    g.ballVelocity.copy(ball.linvel())
+    g.ballAngularVelocity.set(0,0,0)
+  }
+  // Idle → chest catch → landing → recovery → hold → distribution release.
+  check('catch hold',({ball,line})=>launch(ball,line,[10,ground,0],[14,5,0]),300,undefined,
+    ['PREPARE_SAVE','STANDING_CATCH','LANDING','RECOVERY','HOLDING_BALL','DISTRIBUTION'])
+  // Idle → low corner dive → landing → recovery.
+  check('low dive',({ball,line})=>launch(ball,line,[10,ground,-4],[15,0,8.6]),160,undefined,
+    ['PREPARE_SAVE','DIVING_LOW_RIGHT','LANDING','RECOVERY'])
+  // Dribble/close-down → close-range shot → save → landing → recovery.
+  check('dribble then shot',({ball,line})=>{
+    ball.setTranslation(new Vector3(line-6.2,ground,0.4),true)
+    ball.setLinvel({x:0,y:0,z:0},true)
+    g.ballPosition.copy(ball.translation())
+    g.ballVelocity.set(0,0,0)
+    g.playerPosition.set(line-6.75,0,0.22)
+    g.playerFacing=Math.PI/2
+    g.playerVelocity.set(3.2,0,0)
+    g.controllingBall=true
+  },180,({tick,ball})=>{
+    if(tick<20){
+      const p=ball.translation()
+      const next=new Vector3(p.x+3.2/60,p.y,p.z)
+      ball.setTranslation(next,true)
+      g.ballPosition.copy(next)
+      g.ballVelocity.set(3.2,0,0)
+      g.playerVelocity.set(3.2,0,0)
+      g.playerPosition.set(next.x-0.55,0,next.z-0.18)
+      g.playerFacing=Math.PI/2
+      g.controllingBall=true
+    } else if(tick===20){
+      g.controllingBall=false
+      const p=ball.translation()
+      strikeBall(ball,'kick',new Vector3(12,3,0.5))
+      g.ballPosition.copy(p)
+      g.ballVelocity.copy(ball.linvel())
+      g.ballAngularVelocity.set(0,0,0)
+    }
+  },['POSITIONING','PREPARE_SAVE','LANDING','RECOVERY'])
+  console.log('Keeper pose continuity passed',JSON.stringify({
+    maxGloveJump:Number(total.glove.toFixed(3)),maxPelvisJump:Number(total.pelvis.toFixed(3)),maxJointJump:Number(total.joint.toFixed(3)),
+    maxBoundaryGloveJump:Number(total.boundaryGlove.toFixed(3)),maxBoundaryPelvisJump:Number(total.boundaryPelvis.toFixed(3)),
+    maxBoundaryJointJump:Number(total.boundaryJoint.toFixed(3)),maxRootRoll:total.roll}))
+}

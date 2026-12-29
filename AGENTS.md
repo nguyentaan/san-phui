@@ -11,6 +11,8 @@
 - `npm run preview` — serve production build.
 - Run `node check-duel.mjs` to verify ball physics, dribbling, shot direction, camera motion, squads, restarts and match phases.
 - Run `node keeper-arena.mjs` to verify the 14 seeded goalkeeper scenarios (also `--difficulty easy|normal|hard --seed 1729`). Not currently in CI, but required by QA for keeper/ball-physics work.
+- Run `node keeper-scenes.mjs` to verify the exhaustive goalkeeper shot-scene matrix, naturalness checks, save techniques, distributions and mode coverage. Required for goalkeeper work.
+- Run `node browser-check.mjs` for a real headless-Chrome smoke test (WebGL render, a shot reaching the keeper, mode switch, pause/resume, console errors); screenshots go to a temp folder. Set `CHROME_PATH` if Chrome/Edge is not found; `--url` and `--out` are optional, `--no-serve` reuses an existing server only.
 - Run `node check-balance.mjs` (options `--size`, `--level`, `--matches`, `--seed`, `--run-in`) for balance tuning. It is a statistical benchmark, not a pass/fail gate; record the before/after table.
 - `node match-sim.mjs` is the shared headless match harness; it is imported by the three scripts above. Do not run it as a standalone test.
 

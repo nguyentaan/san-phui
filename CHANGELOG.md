@@ -1,5 +1,15 @@
 # SÂN PHỦI · Version history
 
+## v0.34.1 · Faster, smoother goalkeeping
+
+- Goalkeeper reaction windows are more than twice as fast as v0.34.0: easy 0.09–0.20 s, normal 0.06–0.135 s, hard 0.03–0.07 s (was 0.30–0.45 / 0.20–0.32 / 0.14–0.24 s). At seed 1729 `keeper-arena.mjs` mean reaction is easy 148.7 ms, normal 101.2 ms and hard 50 ms (was 367 / 266 / 183 ms).
+- Preparation drops to 0.05 s with up to 0.30 s of split-step anticipation before push-off so late reactions still land on the predicted contact time; base landing + recovery is 0.60 s (landing 0.20 s, recovery 0.40 s).
+- More agile footwork: shuffle 3.2 (was 2.75), sprint 5.8 (was 5.1), acceleration 19 (was 16), retreat 2.2 and turn 4.6, with alternating steps, foot lift, weight bank and arm counterbalance instead of a gliding mannequin.
+- No more statue on angled or late on-target shots: the keeper commits immediately when the reaction ends and, for late balls inside full physical diving reach, uses a desperate visible save/dive toward the intercepted depth crossing. Wide, off-target and impossible shots still produce zero attempts (arena case 9/wide invariants); controlled dribbles stay on close-down footwork instead of locking into a failed spread block. Vision no longer turns the first strike into a fake deflection acceleration or scans twice into NaN velocities, and the chip read now ignores fast rising shots.
+- Natural motion: damped forward/lateral/stride/scoop out of saves (the commit reset is removed), bank/pitch lean, idle breathing, split-step coil, dive arc with lead-arm whip/off-arm balance/scissor legs, cushioned landing compression, push-up recovery, damped yaw and continuous follow-through/hold blends.
+- `keeper-arena.mjs` reports and asserts pose continuity and save-plan timings; `check-duel.mjs` adds a deterministic 60 FPS continuity suite; new `keeper-scenes.mjs` runs a 260-scene shot grid across both goals/keepers and easy/hard spot checks plus all nine save techniques, footwork directions, five distributions, hold timeout, rebound, 2v2–5v5, 1v1, challenge/shooting practice and cup profiles, with naturalness and continuity assertions.
+- Physical honesty preserved: contacts still come only from real Rapier contacts, no fake saves or teleports. Targeted 5v5 normal scripted balance is 70% wins (score 4.6–3.1, seeds 1–20) versus 70% (5.7–3.5) at baseline; run-in-only 3v3 normal is 35% wins (2.5–2.4) versus 55% at baseline, and the check-duel 3v3 run-in gate stays under 50%.
+
 ## v0.34.0 · Goalkeeper dives that reach the corner
 
 - Goalkeepers now use an explicit save state machine with preparation, committed low/high dives, landing, ground recovery, holding and distribution. A committed save locks locomotion and always finishes landing and recovery before the next action.

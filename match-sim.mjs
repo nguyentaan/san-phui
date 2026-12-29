@@ -103,7 +103,7 @@ export function createRig({ size = 5, arena = false, difficulty = 'normal' } = {
   if (arena) {
     human.setEnabled(false)
     bots.forEach(body=>body.setEnabled(false))
-    squad.update = () => {}
+    if (squad) squad.update = () => {}
   }
   const keepers = [size !== 1 && halfLength - 1, size >= 2 && 1 - halfLength].filter(Boolean).map(x => {
     // Three.js draws object ids from Math.random: keep the model's size out of the match's seed.
