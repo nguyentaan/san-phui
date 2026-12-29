@@ -1,5 +1,13 @@
 # SÂN PHỦI · Version history
 
+## v0.37.1 · New share picture and clear end cards
+
+Rules, physics, AI, camera and controls are unchanged.
+
+- The share picture shows the anime street: red 10 shooting at goal under the SÂN PHỦI title. Its address carries the version, so chat apps fetch it again, and it has an image description.
+- The page title names the afternoon match.
+- With a mouse and keyboard, the challenge and full-time cards no longer cover the mode bar or the score. On windows up to 500 px tall they put the result and the buttons side by side. Touch screens are unchanged.
+
 ## v0.37.0 · Lower camera and a worn, sunny pitch
 
 Rules, physics, AI, controls and match results are unchanged.
