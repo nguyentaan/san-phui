@@ -1201,6 +1201,44 @@ console.log('Defensive movement, charged releases and five-shot challenge passed
   }
 }
 
+// A phone never shrinks the drawn ball to a dot, and a desktop window draws it as before.
+{
+  const {fitZoom,ballScale}=await import('./src/game/camera/BroadcastMotion.ts')
+  const {Vector3}=await import('three')
+  // The near touchline is +z, the far one -z.
+  const near=getFieldBounds(p).halfWidth-b.radius
+  // Where the camera settles on a ball at z, and how the ball looks from there.
+  const look=(w,h,z,challenge)=>{
+    g.strikeKind=null
+    g.controllingBall=true
+    g.ballVelocity.set(0,0,0)
+    g.ballPosition.set(challenge?line-9.75:0,b.radius,z)
+    g.playerPosition.set(g.ballPosition.x-0.75,0,z)
+    g.keeperPosition.set(line-1,0,0)
+    g.defenderGap=Infinity
+    const motion=new BroadcastMotion()
+    for(let i=0;i<90;i++) motion.update(g,1/60,challenge)
+    const zoom=Math.min(motion.zoom,fitZoom(w/h,challenge?camera.challengeHalfWidth:camera.matchHalfWidth))
+    const eye=new Vector3(motion.target.x,camera.position.y+motion.target.y-camera.target.y,camera.position.z+motion.target.z)
+    const distance=eye.distanceTo(g.ballPosition)
+    const scale=ballScale(distance,zoom,h)
+    return {scale,pixels:scale*b.radius*zoom*h/(Math.tan(camera.fov*Math.PI/360)*distance)}
+  }
+  for(const [w,h] of [[1440,900],[1280,800]]) {
+    for(const z of [near,0,-near]) assert.equal(look(w,h,z,false).scale,1,`Match ${w}x${h} at z ${z}`)
+    for(const z of [near,0]) assert.equal(look(w,h,z,true).scale,1,`Challenge ${w}x${h} at z ${z}`)
+  }
+  for(const [w,h] of [[844,390],[667,375],[390,844],[360,640]]) {
+    for(const [z,challenge] of [[near,false],[0,false],[-near,false],[0,true]]) {
+      const {scale,pixels}=look(w,h,z,challenge)
+      assert.ok(pixels>=11,`${pixels.toFixed(2)} px at ${w}x${h}, z ${z}`)
+      assert.ok(scale<=camera.maxBallScale)
+    }
+  }
+  assert.equal(ballScale(2,1,390),1)
+  assert.equal(ballScale(500,1,390),1.6)
+}
+
 const {percentile}=await import('./src/shared/utils/math.ts')
 const frames=[50,16,17,100,16]
 assert.equal(percentile(frames,0.5),17)

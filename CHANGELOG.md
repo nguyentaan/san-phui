@@ -1,5 +1,12 @@
 # SÂN PHỦI · Version history
 
+## v0.39.1 · A ball you can see on a phone
+
+Physics, rules, AI, camera and controls are unchanged.
+
+- On a small screen the ball is drawn larger so that it stays about 12 CSS pixels across, at most 1.6 times its size. On an 844×390 screen the ball at the far line grows from about 7 to 11.5 pixels. Only the drawing changes: touches, saves and goals use the same 0.17 m ball.
+- A window where the ball already has 12 pixels, such as 1440×900 or a 1280×800 match, looks as before.
+
 ## v0.39.0 · The special shot (NỘ)
 
 - A gauge named NỘ fills as red plays: shot +6, tackle won +12, goal +10, goal conceded +15, and 0.6 for each second on the ball. A new match starts empty; shooting practice is always full; the five-shot challenge has none.
