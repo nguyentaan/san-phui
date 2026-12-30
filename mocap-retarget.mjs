@@ -65,12 +65,31 @@ const { buildPlayer, disposeSkeletons } = await import('./src/game/entities/play
 const target = buildPlayer('home', 10)
 target.updateMatrixWorld(true)
 const targetRestWorld = new Map()
+const targetCalibrationWorld = new Map()
 const targetParent = new Map()
 const targetRestHipsY = target.getObjectByName('Hips').getWorldPosition(new THREE.Vector3()).y
+// Rokoko's rest/bind pose is a T-pose (arms straight out sideways); the semi-chibi rig rests with
+// arms hanging down. World-delta retargeting therefore needs a T-pose arm calibration for the
+// target, otherwise lowering the mocap arms rotates the target from arms-down another ~90 degrees
+// into the torso (gloves appear detached / elbows fold backwards).
+const armTpose = {
+  LeftArm: -Math.PI / 2,
+  LeftForearm: -Math.PI / 2,
+  RightArm: Math.PI / 2,
+  RightForearm: Math.PI / 2,
+}
 for (const name of JOINT_ORDER) {
   const bone = target.getObjectByName(name)
   if (!bone) throw new Error(`retarget: target rig is missing ${name}`)
-  targetRestWorld.set(name, bone.getWorldQuaternion(new THREE.Quaternion()))
+  const restWorld = bone.getWorldQuaternion(new THREE.Quaternion())
+  targetRestWorld.set(name, restWorld)
+  const armAngle = armTpose[name]
+  targetCalibrationWorld.set(
+    name,
+    typeof armAngle === 'number'
+      ? new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 0, 1), armAngle).multiply(restWorld)
+      : restWorld,
+  )
   targetParent.set(name, bone.parent?.name ?? '')
 }
 disposeSkeletons(target)
@@ -133,9 +152,9 @@ function retargetClip(file, meta) {
     for (const targetName of JOINT_ORDER) {
       const bone = sourceBones.get(targetName)
       bone.getWorldQuaternion(worldQ)
-      // deltaWorld = sourceWorld(t) * inverse(sourceWorld(rest)), applied to the target rest orientation.
+      // deltaWorld = sourceWorld(t) * inverse(sourceWorld(rest)), applied to the target T-pose calibration.
       const delta = worldQ.clone().multiply(sourceRestWorld.get(targetName).clone().invert())
-      const targetWorld = delta.multiply(targetRestWorld.get(targetName))
+      const targetWorld = delta.multiply(targetCalibrationWorld.get(targetName))
       const parentName = targetParent.get(targetName)
       const parentQ = parentWorld.get(parentName) ?? new THREE.Quaternion()
       localQ.copy(invParent.copy(parentQ).invert()).multiply(targetWorld).normalize()

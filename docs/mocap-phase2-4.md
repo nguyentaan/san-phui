@@ -31,8 +31,12 @@ cut, so the source segment start/end is `0 → sourceDuration` for every clip.
   `LeftThigh ← RightThigh`, `RightThigh ← LeftThigh`, `LeftShin ← RightShin`, `RightShin ← LeftShin`.
   Left/right is mapped by world side because the Rokoko anatomical Left sits on `+X` while the game rig
   names its `+X` side `Right`.
-- Rotations are sampled as world orientation deltas from the source's first frame and applied to the
-  target rest pose, then converted to local bone quaternions (rounded to 6 decimals, unit length).
+- Rotations are sampled as world orientation deltas from the source's rest (bind) pose and applied
+  to the target calibration pose, then converted to local bone quaternions (rounded to 6 decimals,
+  unit length). Rokoko's rest pose is a T-pose (arms out sideways) while the game rig rests with
+  arms hanging down, so the arm/forearm target calibration is a ±90° roll about Z to T-pose before
+  applying the source delta; without it, lowering the mocap arms rotated the target arms ~90° past
+  arms-down through the torso (gloves looked detached/floating).
 - Hips translation: vertical bob only, scaled from source centimetres to the game hip height
   (`heightScale ≈ 0.009149`, rest hip height 0.86 m). **Horizontal root travel is stripped**: the
   derived data has no X/Z position arrays and the built `Hips.position` track keeps `x = z = 0`.

@@ -576,8 +576,24 @@ assert.equal(stepSpeed({ x: 0, z: 0 }, { x: 0.25, z: 0 }, 1 / 60), 12, 'visual s
     const data = MOCAP_CLIP_BY_ID.Goalkeeper_Save_01
     const rig = buildPlayer('goalkeeper', 1)
     for (const name of MOCAP_JOINTS) assert.ok(rig.getObjectByName(name), `mocap joint ${name} exists on the keeper rig`)
+    const armProbe = new THREE.AnimationMixer(rig)
+    const armAction = armProbe.clipAction(built.Goalkeeper_Save_01)
+    armAction.play()
+    const jointPos = name => rig.getObjectByName(name).getWorldPosition(new THREE.Vector3())
+    // Source rest is a T-pose: calibrated frame 0 holds both arms straight out sideways, not folded through the torso.
+    armProbe.setTime(0)
+    rig.updateMatrixWorld(true)
+    assert.ok(jointPos('LeftArm').x - jointPos('LeftForearm').x > 0.18, 'mocap T-pose calibration points the left arm outward')
+    assert.ok(jointPos('RightForearm').x - jointPos('RightArm').x > 0.18, 'mocap T-pose calibration points the right arm outward')
+    // At ~1.36 s the source has lowered its arms: the target forearms hang below the shoulders instead of flipping inward/behind.
+    armProbe.setTime(1.36)
+    rig.updateMatrixWorld(true)
+    assert.ok(jointPos('LeftForearm').y < jointPos('LeftArm').y - 0.05, 'lowered left arm hangs from the shoulder, not folded into the chest')
+    assert.ok(jointPos('RightForearm').y < jointPos('RightArm').y - 0.05, 'lowered right arm hangs from the shoulder, not folded into the chest')
+    armProbe.stopAllAction()
     disposeSkeletons(rig)
-    const mixer = new THREE.AnimationMixer(rig)
+    const checkRig = buildPlayer('goalkeeper', 1)
+    const mixer = new THREE.AnimationMixer(checkRig)
     const action = mixer.clipAction(built.Goalkeeper_Save_01)
     action.setLoop(THREE.LoopOnce, 1)
     action.clampWhenFinished = true
@@ -588,6 +604,7 @@ assert.equal(stepSpeed({ x: 0, z: 0 }, { x: 0.25, z: 0 }, 1 / 60), 12, 'visual s
     mixer.update(data.duration / 2 + 0.01)
     assert.ok(action.time <= built.Goalkeeper_Save_01.duration + 1e-6, 'one-shot mocap ends at the source duration')
     mixer.stopAllAction()
+    disposeSkeletons(checkRig)
   }
   metrics.mocap = summary
 }
