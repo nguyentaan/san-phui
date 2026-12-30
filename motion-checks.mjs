@@ -523,13 +523,14 @@ assert.equal(stepSpeed({ x: 0, z: 0 }, { x: 0.25, z: 0 }, 1 / 60), 12, 'visual s
     assert.equal(data.source, meta.source, `${id} source file`)
     assert.equal(data.playbackSpeed, 1, `${id} playback speed contract is 1x`)
     assert.equal(data.fps, 30, `${id} sample rate`)
-    assert.equal(data.sourceStart, 0, `${id} is untrimmed`)
-    // Duration metadata equals the source clip duration; playback at 1x takes the source duration.
-    assert.equal(data.duration, data.sourceDuration, `${id} duration metadata equals source duration`)
-    assert.equal(data.duration, meta.duration, `${id} matches the audited FBX source duration`)
-    // Inclusive endpoints: frameCount - 1 covers the source duration at the sample rate (within half a frame).
-    assert.ok(Math.abs((data.frameCount - 1) - data.sourceDuration * data.fps) <= 0.51, `${id} inclusive endpoint frame count matches duration*fps`)
-    assert.ok(Math.abs((data.frameCount - 1) / data.fps - data.sourceDuration) <= 1 / data.fps + 1e-6, `${id} frameCount/fps matches the 1x duration`)
+    // Source FBX clips have a 1-frame bind/T-pose lead-in at t=0; trim it while keeping 1x speed.
+    assert.ok(Math.abs(data.sourceStart - 1 / 60) < 1e-4, `${id} trims one 60fps bind lead-in frame`)
+    assert.equal(data.sourceDuration, meta.duration, `${id} matches the audited full FBX source duration`)
+    assert.ok(Math.abs(data.duration - (data.sourceDuration - data.sourceStart)) <= 2e-5, `${id} playback duration is the trimmed source span at 1x`)
+    assert.ok(data.duration < data.sourceDuration, `${id} trims only the bind lead-in`)
+    // Inclusive endpoints: frameCount - 1 covers the playback duration at the sample rate (within half a frame).
+    assert.ok(Math.abs((data.frameCount - 1) - data.duration * data.fps) <= 0.51, `${id} inclusive endpoint frame count matches duration*fps`)
+    assert.ok(Math.abs((data.frameCount - 1) / data.fps - data.duration) <= 1 / data.fps + 1e-6, `${id} frameCount/fps matches the 1x duration`)
     assert.equal(data.times.length, data.frameCount, `${id} times length`)
     assert.equal(data.times[0], 0, `${id} starts at 0`)
     assert.equal(data.times[data.times.length - 1], data.duration, `${id} ends at duration`)
@@ -548,13 +549,30 @@ assert.equal(stepSpeed({ x: 0, z: 0 }, { x: 0.25, z: 0 }, 1 / 60), 12, 'visual s
         assert.ok(Math.abs(length - 1) < 1e-4, `${id} ${joint} frame ${i / 4} is unit length (${length})`)
       }
     }
+    // Endpoint continuity: no bind/T-pose snap at the start and no LoopRepeat wrap to rest at the end.
+    {
+      const at = (joint, i) => {
+        const q = data.tracks[joint]
+        return new THREE.Quaternion(q[i * 4], q[i * 4 + 1], q[i * 4 + 2], q[i * 4 + 3])
+      }
+      let maxStart = 0, maxEnd = 0, endVsStart = 0
+      for (const joint of MOCAP_JOINTS) {
+        maxStart = Math.max(maxStart, at(joint, 0).angleTo(at(joint, 1)))
+        maxEnd = Math.max(maxEnd, at(joint, data.frameCount - 2).angleTo(at(joint, data.frameCount - 1)))
+        endVsStart = Math.max(endVsStart, at(joint, 0).angleTo(at(joint, data.frameCount - 1)))
+      }
+      assert.ok(maxStart < 0.45, `${id} starts on the take pose without a bind/T-pose snap (${(maxStart * 180 / Math.PI).toFixed(1)} deg)`)
+      assert.ok(maxEnd < 0.45, `${id} ends on the true source end pose without a wrapped rest snap (${(maxEnd * 180 / Math.PI).toFixed(1)} deg)`)
+      assert.ok(endVsStart > 0.15, `${id} end pose differs from the start pose (${(endVsStart * 180 / Math.PI).toFixed(1)} deg)`)
+    }
     assert.equal(data.hipsY.length, data.frameCount, `${id} hipsY count`)
     assert.ok(data.hipsY.every(y => Number.isFinite(y) && y > 0.2 && y < 1.4), `${id} hips height is finite and in rig range`)
     assert.ok(Math.max(...data.hipsY) - Math.min(...data.hipsY) > 0.02, `${id} keeps vertical hips motion`)
     assert.equal('x' in data || 'z' in data, false, `${id} has no horizontal root arrays`)
     // Runtime AnimationClip built from the data.
     const clip = built[id]
-    assert.equal(clip.duration, data.sourceDuration, `${id} AnimationClip duration is the source duration at 1x`)
+    assert.equal(clip.duration, data.duration, `${id} AnimationClip duration is the trimmed source span at 1x`)
+    assert.ok(Math.abs(clip.duration - (data.sourceDuration - data.sourceStart)) <= 2e-5, `${id} AnimationClip keeps 1x playback speed`)
     assert.equal(clip.tracks.filter(t => t.name.endsWith('.quaternion')).length, 11, `${id} AnimationClip has 11 quaternion tracks`)
     for (const track of clip.tracks) {
       assert.ok(track.values.every(Number.isFinite), `${id} ${track.name} values are finite`)
@@ -569,7 +587,7 @@ assert.equal(stepSpeed({ x: 0, z: 0 }, { x: 0.25, z: 0 }, 1 / 60), 12, 'visual s
       assert.equal(pos.values[i + 2], 0, `${id} Hips Z stripped`)
       assert.ok(pos.values[i + 1] > 0.2 && pos.values[i + 1] < 1.4, `${id} Hips Y kept`)
     }
-    summary[id] = { duration: clip.duration, frames: data.frameCount, fps: data.fps, tracks: clip.tracks.length }
+    summary[id] = { duration: clip.duration, sourceStart: data.sourceStart, frames: data.frameCount, fps: data.fps, tracks: clip.tracks.length }
   }
   // Default mixer playback is 1x: half a source duration advances the action by half, full duration finishes it.
   {
@@ -580,16 +598,13 @@ assert.equal(stepSpeed({ x: 0, z: 0 }, { x: 0.25, z: 0 }, 1 / 60), 12, 'visual s
     const armAction = armProbe.clipAction(built.Goalkeeper_Save_01)
     armAction.play()
     const jointPos = name => rig.getObjectByName(name).getWorldPosition(new THREE.Vector3())
-    // Source rest is a T-pose: calibrated frame 0 holds both arms straight out sideways, not folded through the torso.
-    armProbe.setTime(0)
-    rig.updateMatrixWorld(true)
-    assert.ok(jointPos('LeftArm').x - jointPos('LeftForearm').x > 0.18, 'mocap T-pose calibration points the left arm outward')
-    assert.ok(jointPos('RightForearm').x - jointPos('RightArm').x > 0.18, 'mocap T-pose calibration points the right arm outward')
-    // At ~1.36 s the source has lowered its arms: the target forearms hang below the shoulders instead of flipping inward/behind.
+    // At ~1.36 s the real take has lowered arms: with T-pose arm calibration the target forearms
+    // hang below the shoulders instead of rotating past arms-down into the torso/chest.
     armProbe.setTime(1.36)
     rig.updateMatrixWorld(true)
     assert.ok(jointPos('LeftForearm').y < jointPos('LeftArm').y - 0.05, 'lowered left arm hangs from the shoulder, not folded into the chest')
     assert.ok(jointPos('RightForearm').y < jointPos('RightArm').y - 0.05, 'lowered right arm hangs from the shoulder, not folded into the chest')
+    assert.ok(Math.abs(jointPos('LeftForearm').x) > 0.15 && Math.abs(jointPos('RightForearm').x) > 0.15, 'forearms stay on their own side of the torso')
     armProbe.stopAllAction()
     disposeSkeletons(rig)
     const checkRig = buildPlayer('goalkeeper', 1)

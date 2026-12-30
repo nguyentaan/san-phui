@@ -12,6 +12,16 @@ const mocapClips = Object.fromEntries(MOCAP_CLIPS.map(data => [data.id, buildMoc
 const FIELD_CLIPS = MOCAP_CLIPS.filter(clip => clip.role === 'field')
 const KEEPER_CLIPS = MOCAP_CLIPS.filter(clip => clip.role === 'goalkeeper')
 
+/** True when the built clip actually carries non-zero horizontal Hips travel. */
+function hasRootXZ(clip: THREE.AnimationClip): boolean {
+  const track = clip.tracks.find(t => t.name === 'Hips.position') as THREE.VectorKeyframeTrack | undefined
+  if (!track) return false
+  for (let i = 0; i < track.values.length; i += 3) {
+    if (Math.abs(track.values[i]) > 1e-6 || Math.abs(track.values[i + 2]) > 1e-6) return true
+  }
+  return false
+}
+
 interface MocapController {
   clip: MocapClipId
   paused: boolean
@@ -153,7 +163,7 @@ export function MocapDebugPage() {
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
       const target = event.target as HTMLElement | null
-      if (target && /INPUT|SELECT|TEXTAREA|BUTTON/.test(target.tagName)) return
+      if (target && /INPUT|SELECT|TEXTAREA/.test(target.tagName)) return
       if (event.code === 'Space') {
         event.preventDefault()
         const c = control.current
@@ -189,7 +199,9 @@ export function MocapDebugPage() {
       pausedRef.current = false
     }
     if (patch.paused !== undefined) {
-      if (patch.paused && c.time >= MOCAP_CLIP_BY_ID[c.clip].duration) { c.time = 0; c.seek = true }
+      const duration = MOCAP_CLIP_BY_ID[c.clip].duration
+      // Resuming from the finished end restarts from 0; pausing mid-clip keeps the playhead.
+      if (!patch.paused && c.time >= duration) { c.time = 0; c.seek = true }
       c.paused = patch.paused
       pausedRef.current = patch.paused
     }
@@ -234,11 +246,12 @@ export function MocapDebugPage() {
           <div><span>Playback</span><strong><span ref={stateRef}>{ui.paused ? 'paused' : 'playing'} · 1× real-time</span></strong></div>
           <div><span>Clip</span><strong>{entry.label}</strong></div>
           <div><span>Time</span><strong><output ref={timeRef}>0.00 / {entry.duration.toFixed(2)} s</output></strong></div>
-          <div><span>Source duration</span><strong>{entry.sourceDuration.toFixed(2)} s (1×, untrimmed)</strong></div>
+          <div><span>Playback time</span><strong>{entry.duration.toFixed(2)} s (1× real-time)</strong></div>
+          <div><span>Source clip</span><strong>{entry.sourceDuration.toFixed(2)} s ({entry.sourceStart.toFixed(2)} s bind lead-in trimmed)</strong></div>
           <div><span>Samples</span><strong>{entry.frameCount} frames @ {entry.fps} fps</strong></div>
           <div><span>Source</span><strong>{entry.source}</strong></div>
           <div><span>Rig</span><strong>{entry.rig.team === 'goalkeeper' ? 'goalkeeper #1 (yellow kit)' : 'home #10'}</strong></div>
-          <div><span>Root motion</span><strong>{clip.tracks.some(t => /^Hips\.position\[[xz]\]$/.test(t.name)) ? 'present' : 'stripped (ΔXZ = 0), vertical hips kept'}</strong></div>
+          <div><span>Root motion</span><strong>{hasRootXZ(clip) ? 'present' : 'stripped (ΔXZ = 0), vertical hips kept'}</strong></div>
         </section>
         <section className="anim-debug-controls">
           <label>
@@ -254,7 +267,7 @@ export function MocapDebugPage() {
           </label>
           <label>
             <span>Playback speed · ×1.00 (locked to real-time)</span>
-            <input type="range" min={1} max={1} step={0} value={1} disabled />
+            <input type="range" min={1} max={1} step={1} value={1} disabled />
           </label>
           <div className="anim-debug-buttons">
             <button type="button" className={ui.paused ? 'primary' : ''} onClick={() => set({ paused: !ui.paused })}>
@@ -286,7 +299,7 @@ export function MocapDebugPage() {
         <section className="anim-debug-markers">
           <h2>Playback contract</h2>
           <p className="anim-debug-hint">
-            1× real-time: the timeline runs in source seconds, so the clip takes {entry.sourceDuration.toFixed(2)} s to play.
+            1× real-time: the timeline runs in source seconds, so the clip takes {entry.duration.toFixed(2)} s to play (the 1-frame bind lead-in is trimmed).
             Horizontal root travel is stripped; vertical hips motion is kept. Rigid two-bone legs
             (no ankle bone) mean foot pitch follows the shin. Space: play/pause · , / .: frame step · R: replay.
             Add <code>?mocapDebug=1</code> to reload directly.

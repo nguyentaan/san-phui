@@ -44,14 +44,20 @@ cut, so the source segment start/end is `0 → sourceDuration` for every clip.
 
 ## 2. 1× real-time playback contract
 
-- `duration` (seconds) in each derived clip **equals** `sourceDuration`, the source FBX clip length.
-- Sample spacing is uniform in source time: `times[i] = duration * i / (frameCount - 1)` from `0` to
-  `duration`. Sampling at 30 fps does not change speed. `frameCount` counts both endpoints
-  (`round(sourceDuration * 30) + 1` in source float time; `Power_Kick` lands on 134 samples because
-  4.45 × 30 = 133.5 frames), so `(frameCount - 1) / fps` matches the source duration within half a frame.
+- Every source FBX clip starts with one bind/T-pose frame at `t = 0`, then jumps to the take on
+  frame 1 (`1/60 s`). The retargeter trims that single lead-in frame: `sourceStart = 0.01667 s`,
+  `duration = sourceDuration - sourceStart` (≈ 0.01667 s shorter than the full FBX clip;
+  `sourceDuration` still records the full source length). Playback stays 1x real time.
+- Sample spacing is uniform in trimmed source time: `times[i] = duration * i / (frameCount - 1)`
+  from `0` to `duration`. Sampling at 30 fps does not change speed. `frameCount` counts both
+  endpoints (`round(duration * 30) + 1`), so `(frameCount - 1) / fps` matches `duration` within half
+  a frame.
 - `playbackSpeed: 1` is part of the data. `buildMocapClip` creates a `THREE.AnimationClip` whose
   `duration` is `data.duration`; preview playback keeps `action.timeScale = 1` and advances the
-  timeline directly in seconds. A one-shot clip therefore takes the full source duration to play.
+  timeline directly in seconds. A one-shot clip therefore takes the full trimmed source span to
+  play. Sampling uses `LoopOnce` + `clampWhenFinished`, so the last key is the true source end pose
+  (not a `LoopRepeat` wrap to frame 0), and the first key is the take pose at `1/60 s` (no bind
+  snap).
 - **Do not** time-scale these clips above 1× when wiring Phases 2–4. Gameplay timing (ball impulse,
   contact window, etc.) must be aligned to the clip at 1× (markers / source seconds), not by speeding
   the animation up.

@@ -119,11 +119,19 @@ function retargetClip(file, meta) {
   }
   const mixer = new THREE.AnimationMixer(source)
   const action = mixer.clipAction(clip)
+  // Source FBX clips start with one bind/T-pose frame at t=0 then jump to the real take on
+  // frame 1 (1/60 s). Trim that lead-in (keeps playback 1x), and sample with LoopOnce so the
+  // final key is the true source end pose instead of LoopRepeat wrapping back to frame 0.
+  const keyStep = clip.tracks[0]?.times?.[1] - clip.tracks[0]?.times?.[0]
+  const leadIn = Number.isFinite(keyStep) && keyStep > 0 && keyStep < 0.1 ? keyStep : 0
+  action.setLoop(THREE.LoopOnce, 1)
+  action.clampWhenFinished = true
   action.play()
 
   const worldQ = new THREE.Quaternion()
   const sourceRestWorld = new Map()
   const sourceRestHips = new THREE.Vector3()
+  // t=0 is the source bind/T-pose lead-in frame; use it as the retarget rest reference.
   mixer.setTime(0)
   source.updateMatrixWorld(true)
   for (const [targetName, bone] of sourceBones) {
@@ -132,10 +140,12 @@ function retargetClip(file, meta) {
   sourceBones.get('Hips').getWorldPosition(sourceRestHips)
   const heightScale = targetRestHipsY / Math.max(1e-6, sourceRestHips.y)
 
-  // Inclusive endpoint sampling: `frames` samples span [0, source duration] uniformly,
-  // so the clip keeps the source duration at 1x playback regardless of the sampling rate.
+  // Inclusive endpoint sampling over [leadIn, source end], uniformly at the output rate.
   const sourceDuration = Number(clip.duration.toFixed(5))
-  const frames = Math.max(2, Math.round(clip.duration * fps) + 1)
+  const rawPlaybackDuration = Math.max(1 / fps, clip.duration - leadIn)
+  const duration = Number(rawPlaybackDuration.toFixed(5))
+  const sourceStart = Number(leadIn.toFixed(5))
+  const frames = Math.max(2, Math.round(rawPlaybackDuration * fps) + 1)
   const times = []
   const tracks = Object.fromEntries(JOINT_ORDER.map(name => [name, []]))
   const hipsY = []
@@ -144,7 +154,7 @@ function retargetClip(file, meta) {
   const invParent = new THREE.Quaternion()
 
   function sampleAt(time) {
-    const t = Math.min(clip.duration, Math.max(0, time))
+    const t = Math.min(clip.duration, Math.max(leadIn, time))
     mixer.setTime(t)
     source.updateMatrixWorld(true)
     parentWorld.clear()
@@ -167,9 +177,9 @@ function retargetClip(file, meta) {
   }
 
   for (let i = 0; i < frames; i++) {
-    const time = clip.duration * i / (frames - 1)
+    const time = rawPlaybackDuration * i / (frames - 1)
     times.push(Number(time.toFixed(5)))
-    sampleAt(time)
+    sampleAt(leadIn + time)
   }
   mixer.stopAllAction()
   if (sourceBones.size === 0) throw new Error('retarget: empty skeleton mapping')
@@ -185,9 +195,9 @@ function retargetClip(file, meta) {
     sourceUnit: 'cm',
     fps,
     playbackSpeed: 1,
-    sourceStart: 0,
+    sourceStart,
     sourceDuration,
-    duration: sourceDuration,
+    duration,
     frameCount: frames,
     heightScale: Number(heightScale.toFixed(6)),
     targetRig: 'PlayerRig field/keeper skeleton (19 bones)',
@@ -207,7 +217,9 @@ function validate(result) {
   if (result.times.length !== n || result.hipsY.length !== n) throw new Error(`${result.id}: sample count mismatch`)
   if (result.times[0] !== 0 || Math.abs(result.times[n - 1] - result.duration) > 1e-5) throw new Error(`${result.id}: times must span [0, duration]`)
   for (let i = 1; i < n; i++) if (!(result.times[i] > result.times[i - 1])) throw new Error(`${result.id}: times not strictly increasing`)
-  if (Math.abs(result.duration - result.sourceDuration) > 1e-9) throw new Error(`${result.id}: duration must equal source duration at 1x`)
+  if (Math.abs(result.duration - (result.sourceDuration - result.sourceStart)) > 2e-5) {
+    throw new Error(`${result.id}: duration must equal trimmed source span at 1x`)
+  }
   // Inclusive endpoints: frameCount = round(duration * fps) + 1, so (frameCount - 1) / fps lands within half a frame.
   if (Math.abs((n - 1) / result.fps - result.duration) > 1 / result.fps + 1e-5) throw new Error(`${result.id}: frame count does not match duration/fps`)
   for (const joint of JOINT_ORDER) {

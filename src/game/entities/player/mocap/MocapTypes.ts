@@ -43,11 +43,11 @@ export interface MocapClipData {
   fps: number
   /** Real-time playback rate contract: always 1x. */
   playbackSpeed: 1
-  /** Source clip segment start in seconds (full clip, untrimmed). */
+  /** Source clip segment start in seconds (one bind/T-pose lead-in frame is trimmed at 1x speed). */
   sourceStart: number
-  /** Source FBX clip duration in seconds (intended playback duration at 1x). */
+  /** Full source FBX clip duration in seconds. */
   sourceDuration: number
-  /** Derived clip duration in seconds; equals sourceDuration. */
+  /** Derived clip duration in seconds; equals sourceDuration - sourceStart at 1x speed. */
   duration: number
   /** Inclusive endpoint sample count; `(frameCount - 1) / fps` approximates `duration`. */
   frameCount: number
