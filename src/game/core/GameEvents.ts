@@ -5,6 +5,7 @@ export type GameEvent =
   | { kind: 'save' }
   | { kind: 'post' }
   | { kind: 'tackle' }
+  | { kind: 'special' }
   | { kind: 'whistle' }
   | { kind: 'fullTime' }
 

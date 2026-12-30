@@ -2,6 +2,7 @@ import { KeeperDebug } from './KeeperDebug'
 import type { PitchConfig } from '../../shared/types/game'
 import { getFieldBounds } from '../core/FieldBounds'
 import { useEffect, useMemo, useRef } from 'react'
+import { useStore } from 'zustand'
 import { BallCollider, CapsuleCollider, RigidBody, useBeforePhysicsStep, type RapierRigidBody } from '@react-three/rapier'
 import { gameRuntime } from '../core/GameRuntime'
 import { PLAYER_ASSET_CONFIG } from '../core/AssetConfig'
@@ -23,6 +24,8 @@ export function Goalkeeper({ x, pitch }: { x: number; pitch: PitchConfig }) {
     line:halfLength, halfWidth, height:pitch.goalHeight,
   }), [halfLength,halfWidth,pitch.goalHeight])
   const rig = useMemo(() => createKeeper(), [])
+  // Hidden in the close-up of a special shot, so no one stands before the lens.
+  const closeUp = useStore(match, state => !!state.special)
   useEffect(() => () => disposeSkeletons(rig.root), [rig])
   useEffect(() => () => {
     if (gameRuntime.homeMotion === motion) gameRuntime.homeMotion = null
@@ -49,7 +52,7 @@ export function Goalkeeper({ x, pitch }: { x: number; pitch: PitchConfig }) {
   return <>
     {import.meta.env.DEV && new URLSearchParams(location.search).has('keeperDebug') &&
       <KeeperDebug motion={motion} rig={rig} team={team}/>}
-    <primitive object={rig.root} dispose={null} />
+    <primitive object={rig.root} visible={!closeUp} dispose={null} />
     <NameTag team={team} number={1} headTop={1.08} anchor={rig.root} />
     <RigidBody ref={body} type="kinematicPosition" colliders={false} position={[x, 0.77, 0]} name={x<0?'home-keeper':'goalkeeper'}>
       <CapsuleCollider collisionGroups={0x00020001} args={[0.39 * scale, 0.265 * scale]} />

@@ -13,6 +13,9 @@ import { GoalCamera, impactPoint, type GoalCameraPose, type GoalCameraScene } fr
 /** Seconds to ease back to the broadcast camera when a goal result is cut short (R/reset). */
 const EARLY_RETURN = 0.22
 
+/** Metres: how far the close-up stands, its height and the height it looks at. Slightly low. */
+const CLOSE_UP = { distance: 1.95, height: 0.8, look: 1.16 }
+
 export function SidelineCamera() {
   const cameraRef = useRef<THREE.PerspectiveCamera>(null)
   const motion = useRef(new BroadcastMotion())
@@ -34,6 +37,20 @@ export function SidelineCamera() {
   useFrame((_, delta) => {
     const camera = cameraRef.current
     if (!camera || match.getState().paused) return
+
+    // The close-up of a special shot. The broadcast motion rests, so the cut back is exact.
+    if (match.getState().special) {
+      const { playerPosition: p, playerFacing: facing } = gameRuntime
+      // In front and three quarters round, on the side towards the middle of the pitch, so no fence is in the way.
+      const turn = Math.sin(facing) * (p.z > 0 ? 1 : -1) > 0 ? 0.6 : -0.6
+      camera.position.set(p.x + Math.sin(facing + turn) * CLOSE_UP.distance, CLOSE_UP.height, p.z + Math.cos(facing + turn) * CLOSE_UP.distance)
+      camera.lookAt(p.x, CLOSE_UP.look, p.z)
+      if (camera.zoom !== 1) {
+        camera.zoom = 1
+        camera.updateProjectionMatrix()
+      }
+      return
+    }
 
     const state = match.getState()
     const challenge = !!state.challenge

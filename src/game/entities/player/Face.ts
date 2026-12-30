@@ -28,11 +28,11 @@ export function createFace(root: THREE.Object3D) {
   const faces = EXPRESSIONS.map((_, i) => root.getObjectByName(`Face${i}`)!)
   let shown = 0, wait = 1 + Math.random() * 4
   const look = root.getObjectByName('Look')!
-  return (expression: Expression, dt: number) => {
+  return (expression: Expression, dt: number, straight = false) => {
     // The anime cheat: running along the touchline, the head turns part-way to the camera (+z) so the face reads.
     // Facing the camera or away, it stays put. The body, feet and nose still show the true direction.
     const along = root.matrixWorld.elements[8] / (Math.hypot(root.matrixWorld.elements[8], root.matrixWorld.elements[10]) || 1)
-    const turn = -Math.sign(along) * TURN * THREE.MathUtils.smoothstep(Math.abs(along), 0.6, 0.95)
+    const turn = straight ? 0 : -Math.sign(along) * TURN * THREE.MathUtils.smoothstep(Math.abs(along), 0.6, 0.95)
     look.rotation.y += (turn - look.rotation.y) * (1 - Math.exp(-10 * dt))
     wait -= dt
     if (wait < -0.12) wait = 1.2 + Math.random() * 4

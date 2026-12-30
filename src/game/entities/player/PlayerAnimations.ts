@@ -1,8 +1,16 @@
 import * as THREE from 'three'
 import { BODY, HEAD_CENTER } from './PlayerRig'
+import { STRIKE_CONTACT } from '../../core/GameConfig'
 import type { PlayerAnimation } from '../../../shared/types/animation'
 
 export const ACTION_DURATION = { kick: 0.65, pass: 0.5, tackle: 0.85, fall: 1.3, celebrate: 1.8 } as const
+/** Foot contact times shared with BallControlSystem (GameConfig): kick 0.25 s, pass 0.19 s. */
+export const CONTACT_TIME = STRIKE_CONTACT
+/** Authored wind-up peak, contact and follow-through times (seconds) for the kick and pass clips. */
+export const STRIKE_TIMING = {
+  kick: { wind: 0.14, contact: STRIKE_CONTACT.kick, follow: STRIKE_CONTACT.kick + 0.11 },
+  pass: { wind: 0.1, contact: STRIKE_CONTACT.pass, follow: STRIKE_CONTACT.pass + 0.08 },
+} as const
 const joints = ['Hips', 'Spine', 'Head', 'LeftArm', 'RightArm', 'LeftForearm', 'RightForearm', 'LeftThigh', 'RightThigh', 'LeftShin', 'RightShin'] as const
 type Joint = typeof joints[number]
 type Vec3 = [number, number, number]
@@ -17,6 +25,15 @@ function keys(t: number, list: [number, number][]) {
   while (i < list.length - 1 && list[i][0] < t) i++
   const [a, from] = list[i - 1], [b, to] = list[i]
   return THREE.MathUtils.lerp(from, to, THREE.MathUtils.smoothstep(t, a, b))
+}
+
+/** Two-bone leg IK: foot target `z` metres ahead and `drop` metres below the hip joint. Returns [thigh, shin] X rotations. */
+function leg(targetZ: number, drop: number): [number, number] {
+  const l1 = BODY.field.knee, l2 = BODY.field.sole
+  const d = Math.min(Math.hypot(targetZ, drop), l1 + l2 - 0.004)
+  const knee = Math.acos(THREE.MathUtils.clamp((d * d - l1 * l1 - l2 * l2) / (2 * l1 * l2), -1, 1))
+  const thigh = Math.atan2(targetZ, drop) + Math.atan2(l2 * Math.sin(knee), l1 + l2 * Math.cos(knee))
+  return [-thigh, knee]
 }
 
 /** `t` runs from 0 to 1 over the clip. */
@@ -37,37 +54,76 @@ function pose(name: ClipName, t: number, duration: number): Pose {
     p.LeftShin = [0.36 + 0.05 * double, 0, 0]
     p.RightShin = [0.14 + 0.05 * double, 0, 0]
   } else if (name === 'walk' || name === 'run' || name === 'sprint') {
-    const [a, lean, bounce, flight, elbow] = name === 'walk' ? [0.45, 0.08, 0.02, 0, 0.55] : name === 'run' ? [0.85, 0.28, 0.05, 0.06, 1.4] : [1.12, 0.62, 0.05, 0.1, 1.75]
-    // Feet strike at 0 and half way, fly in between.
-    p.air = flight * (1 - double) / 2
-    p.squash = bounce * double
-    p.Spine = [lean, 0.16 * wave, 0.05 * wave]
-    p.Head = [-lean * 0.7, -0.12 * wave, 0]
-    // The knee drives higher in front than the leg trails behind.
-    const leg = (swing: number) => swing * (swing < 0 ? 1.2 : 0.9) - lean * 0.45
-    p.LeftThigh = [leg(a * wave), 0, 0]
-    p.RightThigh = [leg(-a * wave), 0, 0]
-    p.LeftShin = [Math.max(0, -Math.sin(t * Math.PI * 2 + 0.65)) * a * 1.7 + 0.12, 0, 0]
-    p.RightShin = [Math.max(0, Math.sin(t * Math.PI * 2 + 0.65)) * a * 1.7 + 0.12, 0, 0]
-    p.LeftArm = [-a * 1.1 * wave, 0, -0.2 - a * 0.12]
-    p.RightArm = [a * 1.1 * wave, 0, 0.2 + a * 0.12]
-    p.LeftForearm = [-elbow + 0.35 * wave, 0, 0]
-    p.RightForearm = [-elbow - 0.35 * wave, 0, 0]
+    // A real gait cycle: each foot has a planted stance moving smoothly back, then a lifted swing forward.
+    // Knees bend through IK so the feet clear the turf without ever sinking, and the pelvis/torso shift weight over the stance leg.
+    const c = name === 'walk'
+      ? { duty: 0.56, stride: 0.15, drop: 0.82, flex: 0.018, lift: 0.14, flight: 0, arm: 0.52, elbow: 0.55, lean: 0.07, hipTwist: 0.05, shoulderTwist: 0.12, pelvisRoll: 0.028, spineRoll: 0.07, out: 0.05 }
+      : name === 'run'
+        ? { duty: 0.42, stride: 0.25, drop: 0.79, flex: 0.038, lift: 0.29, flight: 0.06, arm: 0.95, elbow: 1.2, lean: 0.22, hipTwist: 0.075, shoulderTwist: 0.21, pelvisRoll: 0.045, spineRoll: 0.11, out: 0.08 }
+        : { duty: 0.34, stride: 0.30, drop: 0.78, flex: 0.05, lift: 0.39, flight: 0.11, arm: 1.28, elbow: 1.55, lean: 0.40, hipTwist: 0.095, shoulderTwist: 0.29, pelvisRoll: 0.055, spineRoll: 0.14, out: 0.10 }
+    const step = (phase: number) => {
+      const u = phase - Math.floor(phase)
+      if (u < c.duty) {
+        // Stance: linear backward travel keeps the planted foot from sliding forward; the knee loads at mid-stance.
+        const k = u / c.duty
+        return { z: c.stride * (1 - 2 * k), drop: c.drop - c.flex * Math.sin(Math.PI * k) }
+      }
+      // Swing: the foot lifts quickly off the toe, tucks under the hip and reaches forward for the next strike.
+      const v = (u - c.duty) / (1 - c.duty)
+      const reach = v * v * (3 - 2 * v), lift = Math.pow(Math.sin(Math.PI * v), 0.85)
+      return { z: c.stride * (2 * reach - 1), drop: c.drop - c.lift * lift }
+    }
+    const l = step(t), r = step(t + 0.5)
+    const [lt, lk] = leg(l.z, l.drop), [rt, rk] = leg(r.z, r.drop)
+    p.LeftThigh = [lt, 0, 0]
+    p.RightThigh = [rt, 0, 0]
+    p.LeftShin = [lk, 0, 0]
+    p.RightShin = [rk, 0, 0]
+    // Flight windows between toe-off and the opposite strike, only for run and sprint.
+    const window = 0.5 - c.duty
+    let air = 0
+    if (window > 0) {
+      const w = ((t % 0.5) - c.duty) / window
+      if (w > 0 && w < 1) air = c.flight * Math.sin(Math.PI * w)
+    }
+    p.air = air
+    const c1 = Math.cos(t * Math.PI * 2), s1 = Math.sin(t * Math.PI * 2)
+    // Hips lead the stride (left leg forward at t = 0), shoulders counter-rotate, torso leans over the stance leg.
+    p.Hips = [0, c.hipTwist * c1, -c.pelvisRoll * s1]
+    p.Spine = [c.lean, -(c.hipTwist + c.shoulderTwist) * c1, c.spineRoll * s1]
+    p.Head = [-c.lean * 0.62, c.shoulderTwist * 0.85 * c1, -c.spineRoll * 0.5 * s1]
+    // Opposite arm swings forward with the leading leg; elbows pump with the shoulder line.
+    p.LeftArm = [c.arm * c1, 0, -0.2 - c.out]
+    p.RightArm = [-c.arm * c1, 0, 0.2 + c.out]
+    p.LeftForearm = [-(c.elbow + 0.28 * c1), 0, 0]
+    p.RightForearm = [-(c.elbow - 0.28 * c1), 0, 0]
   } else if (name === 'kick' || name === 'pass') {
-    // Wind up, snap through the ball at 0.25 s, follow through, recover.
-    const s = t * duration, size = name === 'kick' ? 1 : 0.6
-    const curve = (wind: number, hit: number, follow: number) => size * keys(s, [[0, 0], [0.14, wind], [0.25, hit], [0.34, follow], [duration, 0]])
-    p.RightThigh = [curve(1.5, -0.65, -2.1), name === 'pass' ? curve(-0.4, -1.1, -1.2) : 0, 0]
-    p.RightShin = [curve(2.3, 0.2, 0.05), 0, 0]
-    p.LeftThigh = [curve(-0.35, -0.25, 0.1), 0, curve(-0.15, -0.2, -0.1)]
-    p.LeftShin = [curve(0.55, 0.45, 0.2), 0, 0]
-    p.Spine = [curve(0.32, 0.08, -0.4), curve(0.75, -0.1, -0.75), curve(0.05, -0.25, -0.18)]
-    p.Head = [curve(0.1, 0.3, 0.1), curve(-0.4, 0.05, 0.4), 0]
-    p.LeftArm = [curve(-1.2, -0.6, 0.6), 0, -0.2 + curve(-1.4, -1.3, -0.9)]
-    p.RightArm = [curve(0.95, 0.25, -1), 0, 0.2 + curve(0.7, 1.1, 1.1)]
-    p.LeftForearm = p.RightForearm = [curve(-0.5, -0.4, -0.3), 0, 0]
-    p.squash = curve(0.1, -0.04, -0.09)
-    p.air = Math.max(0, curve(-0.05, 0, 0.06))
+    // Kick strikes at 0.25 s, pass at 0.19 s, matching BallControlSystem. Both plant the support foot,
+    // coil back, snap through the ball and follow through before settling into the ready pose.
+    const s = t * duration, kick = name === 'kick', amount = kick ? 1 : 0.58
+    const { wind, contact, follow } = STRIKE_TIMING[name]
+    const settle = duration * 0.72
+    const at = (start: number, windValue: number, hit: number, through: number, end = start) =>
+      keys(s, [[0, start], [wind, windValue], [contact, hit], [follow, through], [settle, (through + end) / 2], [duration, end]])
+    // Support leg stays planted while the knee loads and releases; the kicking foot is aimed with IK.
+    const supportZ = kick ? 0.22 : 0.20, supportDrop = kick ? at(0.8, 0.75, 0.755, 0.8) : at(0.79, 0.755, 0.76, 0.8)
+    const kickZ = kick ? at(-0.03, -0.48, 0.47, 0.34) : at(-0.03, -0.34, 0.43, 0.4)
+    const kickDrop = kick ? at(0.79, 0.56, 0.64, 0.4) : at(0.785, 0.58, 0.69, 0.55)
+    const [lt, lk] = leg(supportZ, supportDrop), [rt, rk] = leg(kickZ, kickDrop)
+    p.LeftThigh = [lt, 0, 0]
+    p.LeftShin = [lk, 0, 0]
+    p.RightThigh = [rt, 0, 0]
+    p.RightShin = [rk, 0, 0]
+    const lean = kick ? at(0.07, 0.22, 0.05, -0.12, 0.07) : at(0.07, 0.16, 0.05, -0.04, 0.07)
+    const twist = amount * at(0, 0.5, -0.08, -0.5, 0)
+    const roll = amount * at(0, 0.12, 0.1, 0.03, 0)
+    p.Spine = [lean, twist, roll]
+    p.Head = [at(0.04, 0.14, 0.26, 0.02, 0.04), -0.72 * twist, -0.5 * roll]
+    // Arms counterbalance the kicking leg: lead arm forward in the wind-up, trail arm follows through.
+    p.LeftArm = [amount * at(0, -1.05, -0.55, 0.7, 0), 0, -0.22 - amount * at(0, 0.85, 0.75, 0.45, 0)]
+    p.RightArm = [amount * at(0, 0.85, 0.2, -0.95, 0), 0, 0.22 + amount * at(0, 0.55, 0.6, 0.35, 0)]
+    p.LeftForearm = [-0.35 + amount * at(0, -0.7, -0.25, -0.45, 0), 0, 0]
+    p.RightForearm = [-0.35 + amount * at(0, -0.75, -0.25, -0.3, 0), 0, 0]
   } else if (name === 'tackle') {
     // Drop fast, slide low with one leg out and the other tucked, then scramble up.
     const down = keys(t, [[0, 0], [0.18, 1], [0.74, 1], [1, 0]])

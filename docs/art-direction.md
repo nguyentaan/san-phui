@@ -36,6 +36,7 @@ The turf is a much used neighbourhood pitch ([Turf.ts](../src/game/scene/environ
 
 - Japanese sports anime: about five heads tall, small head, long slim limbs, a real neck, loose sleeves, wide shorts, slim boots with a pale sole. Coolness comes from pose, line and hair, not from accessories or extra trim. Original neighbourhood players, never a real footballer, a known character or a real club crest.
 - Flat colour with one crisp step of shadow (`celMap` in [toon.ts](../src/game/scene/toon.ts)) and a finer ink line (`fineInk` in [outline.ts](../src/game/scene/outline.ts)).
+- The ball never shrinks to a dot: on a small screen it is drawn up to 1.6 times its size to stay about 12 CSS pixels across (`ballScale` in [BroadcastMotion.ts](../src/game/camera/BroadcastMotion.ts)).
 - Team colour, big italic back number and facing direction must read at the match camera, on a phone too. Boots are dark so the ball stands out.
 - Skeleton sizes are in `BODY` ([PlayerRig.ts](../src/game/entities/player/PlayerRig.ts)). The head is a loft that tapers to a pointed chin (`headShape`), and its bone is scaled slightly down.
 - Faces are painted in code ([PlayerArt.ts](../src/game/entities/player/PlayerArt.ts)) and projected straight from the front: sharp upper lash, tall layered iris with two highlights, slanted brows, a small nose shadow, a restrained mouth that opens wide for effort, joy and pain. No blush on players. One patch per expression, each on its own bone, and only one has a size at a time.
@@ -89,6 +90,8 @@ School-yard things drawn with the street's ink line ([index.css](../src/index.cs
 - A side is always named, never shown by colour alone.
 - Effects are flat shapes with an ink edge ([comic.ts](../src/game/entities/comic.ts)): sharp straight ticks and dust puffs, no glow. They listen to game events and never change the match. `prefers-reduced-motion` drops the bursts, speed lines and slam; the F4 goal cinematic falls back to the calm title/card above.
 - Paper, chalk and wood are CSS. No image files.
+
+The special shot cuts to a three-quarter close-up of the shooter, slightly low, with only that player on the pitch. Over it lie DOM speed lines with a clear middle and a torn red strip with the shirt number, the player's name and the move's name, lettered like the neighbourhood boards. Each red outfield number has its own name in [SpecialCut.tsx](../src/app/components/SpecialCut.tsx). Reduced motion keeps the cut and stills the lines, the strip and the gauge.
 
 ## Budget
 

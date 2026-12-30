@@ -2,7 +2,7 @@ import { createStore } from 'zustand/vanilla'
 import type { PitchConfig } from '../../shared/types/game'
 import { CUP } from '../core/CupConfig'
 import { getFieldBounds } from '../core/FieldBounds'
-import { CHALLENGE_CONFIG, DIFFICULTY_CONFIG, SIZE_CONFIG, type BlueSkill, type Difficulty } from '../core/GameConfig'
+import { CHALLENGE_CONFIG, DIFFICULTY_CONFIG, SIZE_CONFIG, SPECIAL_CONFIG, type BlueSkill, type Difficulty } from '../core/GameConfig'
 import { emit } from '../core/GameEvents'
 import { playerName, type TeamSide } from '../core/Roster'
 import { boundaryRestart, canScoreDirect, kickoffAfter, type Restart } from './Restarts'
@@ -55,6 +55,10 @@ export interface MatchState {
   aim: number
   /** Latest goal scorer, kept during the result phase and cleared on reset/new play/save/miss. */
   scorer: MatchScorer | null
+  /** The special shot gauge, 0 to 100 in steps of 5. */
+  energy: number
+  /** Set while the close-up of a special shot holds the match still. */
+  special: { number: number } | null
   /** Set at full time. */
   summary: MatchSummary | null
 }
@@ -68,7 +72,7 @@ const CELEBRATION_MATCH = 2.8
 
 const store = createStore<MatchState>(() => ({
   phase: { kind: 'playing' }, size: 5, difficulty: 'normal', paused: false, number: 10,
-  goals: 0, away: 0, saves: 0, clock: MATCH_LENGTH, seconds: RESTART_LIMIT, challenge: null, cup: null, chargingPass: false, power: 0, struck: null, aim: 0, scorer: null, summary: null,
+  goals: 0, away: 0, saves: 0, clock: MATCH_LENGTH, seconds: RESTART_LIMIT, challenge: null, cup: null, chargingPass: false, power: 0, struck: null, aim: 0, scorer: null, energy: 0, special: null, summary: null,
 }))
 
 /** Read-only outside this file. Change the match through the commands below. */
@@ -78,10 +82,40 @@ let elapsed = 0
 let remaining = MATCH_LENGTH
 // Counted here and published once at full time, so a match in play does not re-render the HUD.
 let tally = { red: 0, blue: 0, tackles: 0, redTime: 0 }
+/** The exact gauge and the time left of the close-up. */
+let gauge = 0
+let closeUp = 0
 
 function enter(phase: Phase, changes: Partial<MatchState> = {}) {
   elapsed = 0
-  store.setState({ ...changes, phase })
+  // A change of phase always ends the close-up.
+  store.setState({ special: null, ...changes, phase })
+}
+
+/** Fill red's gauge. Shooting practice stays full, and the challenge has none. */
+function fill(amount: number) {
+  const { size, challenge, energy } = store.getState()
+  if (!size || challenge) return
+  gauge = Math.min(100, gauge + amount)
+  // Published in steps, so the HUD does not render each frame.
+  const step = Math.floor(gauge / 5) * 5
+  if (step !== energy) store.setState({ energy: step })
+}
+
+/** The special shot, if the gauge is full. The caller checks that the shooter has the ball. */
+export function startSpecial() {
+  const { phase, paused, energy, challenge, special, size, number } = store.getState()
+  if (phase.kind !== 'playing' || paused || energy < 100 || challenge || special) return false
+  gauge = size ? 0 : 100
+  closeUp = SPECIAL_CONFIG.seconds
+  store.setState({ energy: gauge, special: { number }, power: 0 })
+  emit({ kind: 'special' })
+  return true
+}
+
+export function tickSpecial(dt: number) {
+  if (!store.getState().special || (closeUp -= dt) > 0) return
+  store.setState({ special: null })
 }
 
 /** Start a new match, or shooting practice, from nil-nil. */
@@ -129,7 +163,8 @@ function readSaved(key: string) {
 export function startChallenge() {
   const best = readSaved(bestKey)
   startMatch(0)
-  store.setState({ challenge: { attempt: 0, points: 0, best, hit: false, record: false } })
+  gauge = 0
+  store.setState({ energy: 0, challenge: { attempt: 0, points: 0, best, hit: false, record: false } })
 }
 
 /** Continue the cup from the saved round. */
@@ -152,7 +187,8 @@ export function setMode(size: number) {
 function startMatch(size: number) {
   remaining = MATCH_LENGTH
   tally = { red: 0, blue: 0, tackles: 0, redTime: 0 }
-  enter({ kind: 'playing' }, { ...store.getInitialState(), size, difficulty: store.getState().difficulty })
+  gauge = size ? 0 : 100
+  enter({ kind: 'playing' }, { ...store.getInitialState(), size, difficulty: store.getState().difficulty, energy: gauge })
 }
 
 /** Takes effect at once, without restarting the match. */
@@ -166,10 +202,10 @@ export function togglePause() {
   if (paused || phase.kind !== 'fullTime') store.setState({ paused: !paused })
 }
 
-/** Leaving the window pauses a match, but not shooting practice. */
+/** Leaving the window pauses a match, but not shooting practice, unless a special shot is on its way. */
 export function pauseMatch() {
-  const { size, paused } = store.getState()
-  if (size && !paused) togglePause()
+  const { size, paused, special } = store.getState()
+  if ((size || special) && !paused) togglePause()
 }
 
 /** Changing the mode now would throw away a match in progress. */
@@ -248,6 +284,8 @@ export function score(result: MatchResult, goalZ = 0, touchId?: number | null) {
     away: state.away + Number(result === 'away'), goals: state.goals + Number(result === 'goal'),
     saves: state.saves + Number(result === 'save'), power: 0, aim: 0,
   })
+  if (result === 'goal') fill(SPECIAL_CONFIG.goal)
+  if (result === 'away') fill(SPECIAL_CONFIG.conceded)
   if (result === 'miss') return
   emit(result === 'save' ? { kind: 'save' } : { kind: 'goal', team: result === 'goal' ? 1 : -1 })
 }
@@ -274,10 +312,16 @@ export function setShot(shot: Partial<Pick<MatchState, 'power' | 'struck' | 'aim
   store.setState(shot)
 }
 
-/** Count a strike for the full-time summary. */
-export function recordStrike(kind: 'kick' | 'pass' | 'tackle', team: number) {
-  if (kind === 'kick') tally[team > 0 ? 'red' : 'blue']++
-  if (kind === 'tackle') tally.tackles++
+/** Count a strike for the full-time summary and the gauge. The special shot does not fill it again. */
+export function recordStrike(kind: 'kick' | 'pass' | 'tackle', team: number, special = false) {
+  if (kind === 'kick') {
+    tally[team > 0 ? 'red' : 'blue']++
+    if (team > 0 && !special) fill(SPECIAL_CONFIG.shot)
+  }
+  if (kind === 'tackle') {
+    tally.tackles++
+    fill(SPECIAL_CONFIG.tackle)
+  }
 }
 
 function finish() {
@@ -299,7 +343,10 @@ export function tick(dt: number, lastTeam = 1) {
   const { phase, seconds, size, clock, cup, goals, away } = store.getState()
   if (phase.kind === 'playing' && size) {
     remaining -= dt
-    if (lastTeam > 0) tally.redTime += dt
+    if (lastTeam > 0) {
+      tally.redTime += dt
+      fill(dt * SPECIAL_CONFIG.perSecond)
+    }
     // A level cup match plays on for a golden goal, with the clock held at 0.
     if (remaining <= 0 && !(cup && goals === away)) return finish()
     const left = Math.max(0, Math.ceil(remaining))

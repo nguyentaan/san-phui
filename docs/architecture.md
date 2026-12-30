@@ -103,7 +103,7 @@ stateDiagram-v2
 
 - **Binds:** all
 - **Prevents:** direct writes that skip a rule, such as scoring twice for one goal.
-- **Rule:** only `Match.ts` calls `setState` on the store. Other files call named commands: `setMode`, `setDifficulty`, `resetPlay`, `score`, `beginRestart`, `resumePlay`, `setShot`, `setControlled`, `startChallenge`, `startCup`, `pauseMatch`, `recordStrike` and `tick`. A start from the address or the device type is one command in `main.tsx`, before React renders. `resetPlay` starts a rematch after full time. `togglePause` does nothing after full time. The exported store has no `setState`, so a direct write fails the build. Any file may read. A command that is illegal in the current phase does nothing.
+- **Rule:** only `Match.ts` calls `setState` on the store. Other files call named commands: `setMode`, `setDifficulty`, `resetPlay`, `score`, `beginRestart`, `resumePlay`, `setShot`, `setControlled`, `startSpecial`, `tickSpecial`, `startChallenge`, `startCup`, `pauseMatch`, `recordStrike` and `tick`. A start from the address or the device type is one command in `main.tsx`, before React renders. `resetPlay` starts a rematch after full time. `togglePause` does nothing after full time. The exported store has no `setState`, so a direct write fails the build. Any file may read. A command that is illegal in the current phase does nothing.
 - **Trade-off:** a few more function names, in exchange for one place to look when the score is wrong.
 
 ### AD-3: The phase is one value
@@ -147,7 +147,7 @@ type Phase =
 
 - **Binds:** sound
 - **Prevents:** sound or effects code changing the match.
-- **Rule:** the core emits `kick`, `post`, `goal`, `save`, `whistle` and `fullTime` from `src/game/core/GameEvents.ts`. Listeners play sound or effects and never call match commands. This needs a list of callbacks, not a library.
+- **Rule:** the core emits `kick`, `post`, `goal`, `save`, `tackle`, `special`, `whistle` and `fullTime` from `src/game/core/GameEvents.ts`. Listeners play sound or effects and never call match commands. This needs a list of callbacks, not a library.
 
 ### AD-8: Every input source goes through InputManager
 
@@ -186,6 +186,19 @@ type Phase =
 - **Binds:** `Goalkeeper.tsx`, `KeeperMotion.ts`, `match-sim.mjs`, `BallStep.ts`, `ChibiPlayer.tsx`
 - **Prevents:** balance drifting when the goal celebration length changes.
 - **Rule:** `Goalkeeper.tsx` and `match-sim.mjs` skip `KeeperMotion.update` while `playStopped()` (goal result or full time), so keeper state, pose, position, fatigue and timers are frozen for the whole result; `KeeperMotion.update` also early-returns when passed `finished`. On the first frame of every kickoff restart, `KeeperMotion.resetForKickoff()` sets a canonical ready stance/position directly (state `READY`, depth 1, z 0, no lock/reach/action pose) without logging an invalid transition. The squad rests during the result and the ball resets at kickoff, so 1.65 s and 2.8 s results produce identical kickoff conditions (covered by `check-duel.mjs` `Result-duration independence passed`).
+
+### AD-14: A close-up is a freeze, not a phase
+
+- **Binds:** special shot
+- **Prevents:** a cut that changes the phase it must return to, or a clock that runs behind it.
+- **Rule:** `startSpecial` sets `special` in the store and `tickSpecial` clears it after its time, from the game loop's `dt` (AD-4). While it is set, `<Physics>` is paused, `GameLoop.ts` runs no gameplay step and the camera shows the close-up; `paused` works on top of it. Any change of phase clears it. Name tags hide during it, as in the goal cinematic (AD-12), and a goal from the special shot plays that cinematic like any other. The shot itself is a normal kick after the cut, struck through `strikeBall` (AD-6).
+- **Gauge:** `Match.ts` owns `energy`, filled by `recordStrike`, `score` and `tick`, and published in steps of 5.
+
+### AD-15: Movement integrates by trapezoid, independent of frame rate
+
+- **Binds:** `MovementSystem.ts`, `ChibiPlayer.tsx`, `SquadRestarts.ts`, `check-duel.mjs`
+- **Prevents:** frame-rate-dependent travel distance from semi-implicit Euler or an off-pitch restart handoff.
+- **Rule:** `updateMovement` advances position with `0.5 * (v_old + v_new) * dt` after limiting the velocity change, preserving the 6.4/9.2 m/s caps, acceleration/deceleration, plant-foot 2.6 m/s turn cap and `1 - exp(-16 * dt)` facing rotation. `ChibiPlayer.tsx` and `match-sim.mjs` publish `gameRuntime.playerVelocity` from the new movement state velocity instead of the old `displacement / dt` shortcut, so ball-touch prediction keeps its pre-trapezoid behaviour. `updateTackle` integrates the slide speed curve `10 * max(0, 1 - (t/0.5)^2)` trapezoidally over `[t, t + dt]` along the fixed facing (won speed capped at 6 m/s), without carrying pre-slide velocity into the first slide step. `SquadRestarts.startRestart(r, bounds)` stores the active pitch bounds and `takeHandoff()` clamps the human handoff inside the pitch minus the player radius (`BallStep.ts` passes its bounds), so corner/line takers are legal before the restart resolves. `check-duel.mjs` `Player movement precision checks passed` covers P1-01…P1-09 and reports steady-speed spreads and 30↔120 FPS position drift.
 
 ## Conventions
 

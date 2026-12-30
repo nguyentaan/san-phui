@@ -25,6 +25,7 @@ const RULES = {
     'Giữ Chuyền hoặc SÚT để lấy lực, thả để đá.',
     'Xoạc / Bổng: mất bóng thì xoạc, có bóng thì chuyền bổng.',
     'Đổi người: sang đồng đội gần bóng nhất khi không cầm bóng.',
+    'Thanh NỘ đầy và có bóng bên sân đối thủ: bấm nút NỘ để tung chiêu.',
   ],
 }
 
@@ -58,7 +59,7 @@ function TouchPauseMenu() {
 
 /** The whole interface on a touch device: the five-shot challenge or a match. */
 export function TouchHUD() {
-  const { phase, paused, challenge, size } = useStore(match)
+  const { phase, paused, challenge, size, special } = useStore(match)
   const { muted } = useStore(sound)
   if (!challenge && !size) return null
   const rival = readRival(location.search)
@@ -69,7 +70,7 @@ export function TouchHUD() {
   return (
     <>
       <div onContextMenu={event => event.preventDefault()}
-        className="pointer-events-none absolute inset-0 touch-none select-none text-ink [-webkit-touch-callout:none]">
+        className={`pointer-events-none absolute inset-0 touch-none select-none text-ink [-webkit-touch-callout:none] ${special ? 'invisible' : ''}`}>
         <header className={`absolute inset-x-4 top-4 flex justify-between ${cinematic ? 'hidden' : ''}`}>
           {challenge && !fullTime && <div role="group" aria-label={`${shotLabel(challenge, playing, ' trên ')}, ${challenge.points} điểm${challenge.best ? `, kỷ lục ${challenge.best}` : ''}${rival === null ? '' : `, ${rivalLabel(rival).toLowerCase()}`}`}
             className="panel flex h-12 flex-col justify-center px-3.5">

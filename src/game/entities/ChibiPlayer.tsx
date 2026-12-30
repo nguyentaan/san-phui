@@ -1,7 +1,7 @@
 import type { Squad } from '../systems/Squad'
 import { restartAngle } from '../systems/Restarts'
 import { useStore } from 'zustand'
-import { chargeKick } from '../systems/KickControl'
+import { chargeKick, trySpecial } from '../systems/KickControl'
 import { aimAtGoal } from '../systems/BallControlSystem'
 import { celebrationOver, match, resetPlay, setShot, tick } from '../systems/Match'
 import { useRef } from 'react'
@@ -31,7 +31,9 @@ export function ChibiPlayer({ spawn, pitch, squad }: { squad?: Squad; spawn: Vec
   const visual = useRef<THREE.Group>(null)
   const arrow = useRef<THREE.Group>(null)
   const animation = useRef<PlayerAnimationState['current']>('idle')
-  const action = useRef<{ name: keyof typeof ACTION_DURATION; time: number } | null>(null)
+  const action = useRef<{ name: keyof typeof ACTION_DURATION; time: number; special?: boolean } | null>(null)
+  const afterCloseUp = useRef(false)
+  const closeUp = useStore(match, state=>!!state.special)
   const movement = useRef<MovementState>({ position: { ...spawn }, velocity: { x: 0, z: 0 }, facing: Math.PI / 2 })
   const restartShot = useRef(0)
   const initial = useRef(true)
@@ -52,6 +54,7 @@ export function ChibiPlayer({ spawn, pitch, squad }: { squad?: Squad; spawn: Vec
     const input = challenge ? { ...charge, style: 'normal' as const } : charge
     const { key, style } = input
     const through = inputManager.consume('KeyW')
+    const specialKey = inputManager.consume('KeyX')
     const alternate = inputManager.consume('KeyA')
     const direction = inputManager.getMoveDirection()
     // No switching mid-action, or a missed tackle would cost nothing.
@@ -116,6 +119,7 @@ export function ChibiPlayer({ spawn, pitch, squad }: { squad?: Squad; spawn: Vec
       for (const key of ['KeyC','KeyF']) inputManager.consume(key)
       action.current = null
       gameRuntime.action = null
+      gameRuntime.specialShot = afterCloseUp.current = false
       if (!red) {
         defendRestart(state, direction, sprinting, dt, bounds, restart, squad.players)
       } else {
@@ -141,6 +145,12 @@ export function ChibiPlayer({ spawn, pitch, squad }: { squad?: Squad; spawn: Vec
       return
     }
     restartShot.current = 0
+    if (reset || restart) afterCloseUp.current = false
+    // Legal only for a free player. The close-up starts on this frame and nothing moves until it ends.
+    if (specialKey && ready && !restart && !key && trySpecial(state.facing, squad?.hasKeepers ?? true)) {
+      afterCloseUp.current = true
+      return
+    }
     if (result) tick(dt)
     if (reset || celebrationOver()) {
       inputManager.setAim(0)
@@ -162,22 +172,30 @@ export function ChibiPlayer({ spawn, pitch, squad }: { squad?: Squad; spawn: Vec
       animation.current = result === 'goal' || (fullTime && goals > away) ? 'celebrate' : 'idle'
       if (fullTime && arrow.current) arrow.current.visible = false
       return
+    } else if (afterCloseUp.current) {
+      // The normal kick, with full power. `shootBall` gives it the special velocity.
+      afterCloseUp.current = false
+      action.current = { name: 'kick', time: 0, special: true }
+      gameRuntime.ballActionConsumed = false
+      gameRuntime.shotPower = 1
+      gameRuntime.shotStyle = 'normal'
     } else if (strike || (ready && alternate && !gameRuntime.controllingBall && squad)) {
       action.current = { name: strike ?? 'tackle', time: 0 }
       gameRuntime.ballActionConsumed = false
     }
     if (!challenge && !reset && !result && !(squad?.holdingStep && squad.untouched?.team === 1)) {
-      const { x, z } = state.position
       if (action.current?.name === 'tackle') updateTackle(state, action.current.time, gameRuntime.ballActionConsumed, dt, bounds.halfLength, bounds.halfWidth)
       else updateMovement(state, direction, sprinting, dt, bounds.halfLength, bounds.halfWidth, gameRuntime.controllingBall)
       if (squad && action.current?.name !== 'tackle') separatePlayers(state, squad.players, bounds)
-      if (dt > 0) gameRuntime.playerVelocity.set((state.position.x - x) / dt, 0, (state.position.z - z) / dt)
+      // Trapezoidal position integration changed the old displacement/dt shortcut; report the movement state's velocity.
+      gameRuntime.playerVelocity.set(state.velocity.x, 0, state.velocity.z)
       if (match.getState().aim !== inputManager.shotDirection()) setShot({ aim: inputManager.shotDirection() })
     }
     // Snapshot direction at release. Movement during follow-through cannot steer a shot.
     if (challenge && match.getState().aim !== inputManager.shotDirection()) setShot({ aim: inputManager.shotDirection() })
-    if (action.current?.name !== 'kick' || action.current.time === 0) {
-      aimAtGoal(gameRuntime.ballPosition, bounds.halfLength, pitch.goalWidth, inputManager.shotDirection(), squad && !squad.hasKeepers ? state.facing : undefined)
+    // The special shot aims again up to the strike, or a running shooter's wind-up would carry it wide.
+    if (action.current?.name !== 'kick' || action.current.time === 0 || action.current.special) {
+      aimAtGoal(gameRuntime.ballPosition, bounds.halfLength, pitch.goalWidth, inputManager.shotDirection(), squad && !squad.hasKeepers ? state.facing : undefined, action.current?.special)
     }
     if (arrow.current) {
       arrow.current.position.x = arrow.current.position.z = 0
@@ -203,6 +221,7 @@ export function ChibiPlayer({ spawn, pitch, squad }: { squad?: Squad; spawn: Vec
     animation.current = (squad?.holdingStep && squad.untouched?.team === 1 ? gameRuntime.strikeKind : null) ?? action.current?.name ?? (speed < 0.15 ? 'idle' : speed < 3 ? 'walk' : sprinting ? 'sprint' : 'run')
     gameRuntime.action = action.current?.name as PlayerAnimation ?? null
     gameRuntime.actionTime = action.current?.time ?? 0
+    gameRuntime.specialShot = !!action.current?.special && !gameRuntime.ballActionConsumed
     gameRuntime.playerPosition.set(state.position.x, BODY_CENTER_Y, state.position.z)
     if (gameRuntime.resetBall) gameRuntime.playerVelocity.set(0, 0, 0)
     gameRuntime.playerFacing = state.facing
@@ -211,12 +230,12 @@ export function ChibiPlayer({ spawn, pitch, squad }: { squad?: Squad; spawn: Vec
   return <RigidBody ref={body} type="kinematicPosition" colliders={false} position={[spawn.x, BODY_CENTER_Y, spawn.z]} name="human-player">
     <CapsuleCollider args={[HALF_HEIGHT, PLAYER_CONFIG.radius]} />
     <group ref={arrow} position={[0, -BODY_CENTER_Y + 0.035, 0]}>
-      <mesh renderOrder={5} position={[0, 0, 1.21]} rotation={[Math.PI / 2, 0, 0]}>
+      <mesh visible={!closeUp} renderOrder={5} position={[0, 0, 1.21]} rotation={[Math.PI / 2, 0, 0]}>
         <coneGeometry args={[0.105, 0.23, 4]} />
         <meshBasicMaterial color="#ffda68" transparent depthTest={false} depthWrite={false} />
       </mesh>
     </group>
-    <mesh renderOrder={6} position={[0, 1.42, 0]} rotation={[0, 0, Math.PI]}>
+    <mesh visible={!closeUp} renderOrder={6} position={[0, 1.42, 0]} rotation={[0, 0, Math.PI]}>
       <coneGeometry args={[0.125, 0.22, 4]} />
       <meshBasicMaterial color="#ffda68" transparent depthTest={false} depthWrite={false} />
     </mesh>
@@ -224,7 +243,7 @@ export function ChibiPlayer({ spawn, pitch, squad }: { squad?: Squad; spawn: Vec
       <group position={[0, -BODY_CENTER_Y, 0]}>
         <PlayerModel team="home" number={number} scale={PLAYER_ASSET_CONFIG.scale} animation={animation} />
       </group>
-      <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, -BODY_CENTER_Y + 0.02, 0]}>
+      <mesh visible={!closeUp} rotation={[-Math.PI / 2, 0, 0]} position={[0, -BODY_CENTER_Y + 0.02, 0]}>
         <ringGeometry args={[0.48, 0.56, 40]} />
         <meshBasicMaterial color="#F5CB68" />
       </mesh>

@@ -13,6 +13,7 @@ import { readRival } from './challengeLink'
 import { BONUS, inBonus, rivalLabel, shotLabel } from './challengeText'
 import { pitchFor } from '../../game/core/GameConfig'
 import { Radar } from './Radar'
+import { Gauge } from './Gauge'
 import { FOCUS } from './touch'
 import { PauseMenu } from './PauseMenu'
 import type { MapConfig } from '../../shared/types/game'
@@ -23,7 +24,7 @@ function Key({ children, className = '' }: { children: string; className?: strin
 }
 
 export function HUD({ mapConfig }: { mapConfig: MapConfig }) {
-  const { phase, clock, seconds, number, size, paused, away, goals, saves, power, aim, chargingPass, scorer, summary, challenge, cup } = useStore(match)
+  const { phase, clock, seconds, number, size, paused, away, goals, saves, power, aim, chargingPass, scorer, summary, challenge, cup, special } = useStore(match)
   const { muted } = useStore(sound)
   const pitch = useMemo(() => pitchFor(mapConfig.pitch, size), [mapConfig.pitch, size])
   const restart = phase.kind === 'restart' ? phase.restart : null
@@ -41,7 +42,7 @@ export function HUD({ mapConfig }: { mapConfig: MapConfig }) {
   const message = fullTime ? !challenge : !teamGoal && !!(result || restart)
   return (<>
     {/* A match goal plays the full-screen F4 cinematic: hide standard HUD chrome, keeping PauseMenu usable when paused. */}
-    <div inert={paused} className={`pointer-events-none absolute inset-0 flex flex-col justify-between p-5 text-ink ${teamGoal ? 'hidden' : ''}`}>
+    <div inert={paused} className={`pointer-events-none absolute inset-0 flex flex-col justify-between p-5 text-ink ${teamGoal ? 'hidden' : special ? 'invisible' : ''}`}>
       <header className="flex items-start justify-between gap-2">
         <div className="flex items-center gap-2.5 font-comic font-black">
           <div className="board flex items-center gap-2 px-2.5 py-0.5">
@@ -141,11 +142,14 @@ export function HUD({ mapConfig }: { mapConfig: MapConfig }) {
       </div>
       </div>
       <footer className="flex items-end justify-between gap-2">
+        <div className="flex flex-col items-start gap-2.5">
+        <Gauge />
         <div className="panel px-4 py-2">
           <div className="font-comic text-base font-black">{controlledTag}
             <span className="ml-2 text-xs text-team-red">{challenge ? '5 cú sút' : cup ? `Trận ${cup.round + 1}/${CUP.length}` : MODES[size]}</span>
           </div>
           <div className="text-[11px] font-semibold">{keeperControl ? 'Thủ môn · ↑↓←→ di chuyển' : size === 1 ? 'Sút theo hướng mặt' : <>Góc sút · {aim < 0 ? 'Trái' : aim > 0 ? 'Phải' : 'Giữa'}</>}</div>
+        </div>
         </div>
         {size > 0 && <div className="absolute bottom-4 left-1/2 hidden -translate-x-1/2 sm:block"><Radar pitch={pitch} /></div>}
         <div className="say flex flex-col items-end gap-1.5 text-[13px]">

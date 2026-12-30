@@ -1,5 +1,11 @@
 # SÂN PHỦI · Lộ trình phát triển
 
+BảB?n v0.41.1 cho cầu thủ di chuyển như nhau ở mọi tốc độ khung hình (đóng góp của nguyentaan, lúc đầu đánh số 0.38.1).
+
+Bản v0.39.1 vẽ bóng to hơn trên màn hình nhỏ để dễ thấy (không đổi vật lý hay luật; cần thử trên điện thoại thật).
+
+Bản v0.39.0 thêm cú sút đặc biệt: thanh NỘ đầy thì nhấn X để quay cận cảnh và tung chiêu. Lần đầu chỉ đội đỏ có. Cần người chơi thử để chỉnh tốc độ đầy thanh và tỉ lệ ghi bàn.
+
 Bản v0.37.1 có camera thấp và gần hơn, mặt sân mòn đầy nắng, trời mây, tán lá viền khung hình, bảng hiệu xóm dưới chân lưới, cỏ hoa ven sân, bảng điểm phấn, khung giấy vở, chữ truyện tranh và hiệu ứng nét mực, sân chiều muộn theo nét hoạt hình, cầu thủ phong cách anime thể thao (khoảng năm đầu thân, tóc mảng lớn, có biểu cảm), và khu phố vẽ tay với xe bánh mì, cà phê vỉa hè, bảng hiệu, hàng xóm đứng xem (đợt làm lại hình ảnh), có chế độ tập sút, thử thách 5 cú sút chơi được bằng cảm ứng và gửi được kèo cho bạn bè, trận 3v3 đá được bằng cảm ứng (chưa thử trên điện thoại thật), thi đấu 1v1 gôn tôm và 2v2 đến 5v5, giải khu phố ba trận (chỉ trên máy tính), ba mức khó và bảng thống kê cuối trận. Vòng tròn giữa sân dùng bán kính 3 m. Vạch khu phạt đền và luật dùng chung cung 6 m tính từ hai cột dọc.
 
 ## Việc cần sửa

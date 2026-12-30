@@ -1,13 +1,65 @@
 # SÂN PHỦI · Version history
 
-## v0.39.0 · Standard gamepad support
+## v0.42.0 · Standard gamepad support
 
 - Added standard-mapping (`Gamepad.mapping === "standard"`) gamepad support through the shared `InputManager` path. `GameLoop.ts` polls `InputManager.pollGamepads(paused)` once per frame before pause handling; no React state, component rules or simulation changes. Missing/throwing Gamepad APIs, no pad, disconnected pads and non-standard mappings are safe no-ops.
 - Mapping: left stick axes 0/1 = analog movement with radial dead zone 0.18 and magnitude clamped to 1, >0.9 sets sprint; left stick never changes aim. D-pad left/right/up sets aim -1/+1/0 (matches/penalty/challenge shot corners). A = KeyD shoot (hold charges, release commits once; double-tap within 240 ms is a low shot); B = KeyS pass; X = KeyA tackle/loft (including set-piece charge); Y = KeyQ switch player; LB = KeyW through ball/set-piece charge; RB = KeyZ curl modifier for shots (not the keyboard-arrow close-dribble modifier); RT = KeyE sprint; Start = Escape pause/resume. Other buttons ignored.
 - Input source discipline: a separate pad stick field leaves the touch stick untouched (touch stick wins while active; pad stick is next; keyboard direction is fallback; documented in AD-8). Gamepad actions call the existing `hold`/`release`/`press`/`setAim`/`setPadStick` methods with per-source tracking, so simultaneous keyboard + pad holds on the same key stay alive until both release and release commits once. Edge detection means holding a button does not repeat. While paused only Start is read; action holds/stick are ignored and dropped, and a button held across pause must be released and pressed fresh after resume (no ghost shots). Blur, visibility loss and disconnect drop pad keys, cancel pending charges without firing and clear the pad stick; neutral input is required after blur/reset before acting again. `clearHeld()` clears pad stick and per-source holds.
 - UI/docs: added Vietnamese gamepad mapping to `README.md` and compact controller rows to `PauseMenu.tsx` help; updated `docs/architecture.md` AD-8 with gamepad polling/mapping/precedence/cleanup.
 - `check-duel.mjs` adds deterministic mock-`navigator.getGamepads` checks (saving/restoring the property descriptor; fake standard pads; explicit timestamps) for absent/throwing APIs, non-standard/disconnected pads, stick dead zone/analog magnitude/diagonal/sprint/no-aim/touch precedence, D-pad aim edges, A charge/release/single-commit/double-tap low, B pass, X tackle-vs-loft/set-piece, Y switch, LB through, RB+A curl, RT sprint, Start/paused behavior and no-ghost resume, blur/visibility cleanup, disconnect charge/stick cancellation and simultaneous keyboard+pad holds. Summary line: `Gamepad input checks passed {...}`.
-- Version **0.39.0** synced in `package.json`, both root `package-lock.json` entries and `index.html`; `@opencode-ai/sdk` entries preserved. No simulation/balance changes: targeted 5v5 normal scripted `75% (4.8–2.4) e3e349f3` and run-in matrix `45/30/35/0/15/0%` are byte-for-byte identical to v0.38.0. Build, lint (full + scoped), `check-duel.mjs`, `keeper-arena.mjs` (normal/easy/hard seed 1729), `keeper-scenes.mjs` and `browser-check.mjs` (all 26 checks, no errors) pass.
+- Version **0.42.0** (originally numbered 0.39.0 on v0.38.0) synced in `package.json`, both root `package-lock.json` entries and `index.html`; `@opencode-ai/sdk` entries preserved. No simulation/balance changes: targeted 5v5 normal scripted `75% (4.8–2.4) e3e349f3` and run-in matrix `45/30/35/0/15/0%` are byte-for-byte identical to v0.38.0. Build, lint (full + scoped), `check-duel.mjs`, `keeper-arena.mjs` (normal/easy/hard seed 1729), `keeper-scenes.mjs` and `browser-check.mjs` (all 26 checks, no errors) pass.
+
+## v0.41.1 · Frame-rate independent player movement (P1)
+
+Originally numbered 0.39.2 on v0.39.1; merged after v0.41.0 as 0.41.1.
+
+- Fixed the P1-08 integration gap: `MovementSystem.updateMovement` now advances position with trapezoidal integration (`0.5 * (v_old + v_new) * dt`) after limiting the velocity change, and `updateTackle` integrates the slide speed curve `10 * max(0, 1 - (t/0.5)^2)` trapezoidally over `[t, t + dt]` along the fixed facing. Steady speeds stay 6.4 m/s walking / 9.2 m/s sprinting, acceleration/deceleration/plant-foot 2.6 m/s cap and facing rotation `1 - exp(-16 * dt)` are unchanged; tackle/follow-through/stun timings are unchanged.
+- Kept the gameplay sequence parity after the integration fix: `ChibiPlayer.tsx` and `match-sim.mjs` publish `gameRuntime.playerVelocity` from the movement state's velocity instead of the old `displacement / dt` shortcut (the old semi-implicit integrator made those identical), so ball-touch prediction behaves as before. (`ChibiPlayer.tsx` also drops the now-unneeded pre-movement position snapshot for that calculation.)
+- `SquadRestarts.takeHandoff()` now clamps the human restart handoff inside the active pitch minus the player radius, and `BallStep` passes its bounds to `startRestart(r, bounds)`; red line/corner takers are no longer placed outside the fence before the restart resolves (P1-09).
+- Measured P1-08 sequence (2 s: walk ramp, sprint ramp, 0.2 s turn, 0.3 s turn back, 0.5 s slide) at 30/60/120 FPS from an unclamped start: walk and sprint steady speed spread 0, slide peak speed spread 0, final position difference **0.0163 m** (30 vs 120 FPS) and **0.0055 m** (60 vs 120 FPS), versus the audit baseline of about 0.114 m sprint / 0.122 m slide / 0.113 m mixed (> the 0.10 m limit).
+- Added deterministic P1 checks to `check-duel.mjs` (no wall clock/RNG, fresh `MovementState`, Rapier worlds freed): P1-01 keyboard/opposite-cancel/diagonal/analog stick; P1-02 speeds, ball-control cap and plant-foot cut; P1-03 acceleration/stop responsiveness at 30/60/120 FPS; P1-04 facing rotation formula and convergence; P1-05 corner/direction/FPS bounds and finite positions; P1-06 separation 0.72 m, tangential slide, boundary clamp cases and tackle skip; P1-07 slide curve/straight line/no-steer, reach/cone/time/height boundaries, `strikeBall` 6 m/s along facing, durations and stun; P1-08 scripted 2 s comparison; P1-09 restart exclusions sizes 1–5, both-team handoff legality and corner/fence conflict revert. Summary line: `Player movement precision checks passed {...}`.
+- Balance before (v0.38.0 base, 20 seeds from seed 1) and after (v0.38.1; all exits 0; deterministic trajectories shift because accurate integration changes path timing):
+
+  | Mode / scripted player | v0.38.0 before | v0.38.1 after | Delta |
+  |---|---|---|---|
+  | Run-in 3v3 normal | 45% (2.8–1.9) `290c27aa` | 40% (2.7–2.7) `818fdb1e` | −5 pp |
+  | Run-in 3v3 hard | 30% (2.6–3.5) `1cfebbd9` | 30% (2.9–3.6) `187f6b38` | 0 pp |
+  | Run-in 4v4 normal | 35% (4.3–4.3) `6bdd97fc` | 35% (4.0–5.0) `a00aa4b1` | 0 pp |
+  | Run-in 4v4 hard | 0% (1.6–6.2) `3f118ca2` | 0% (1.3–8.1) `032261e6` | 0 pp |
+  | Run-in 5v5 normal | 15% (1.7–2.9) `ab6ecd2b` | 30% (1.9–2.9) `33441aae` | +15 pp |
+  | Run-in 5v5 hard | 0% (1.2–5.2) `b9596b3b` | 0% (1.0–5.2) `25ae35e2` | 0 pp |
+  | Scripted 5v5 normal | 75% (4.8–2.4) `e3e349f3` | 60% (5.0–2.5) `07be35d0` | −15 pp |
+
+  All run-ins remain ≤40% (under the 50% G-05 ceiling) and no row moves by more than 15 pp from the v0.38.0 baseline; the 5v5 normal run-in (+15 pp) and scripted normal (−15 pp) sit exactly at the 15 pp boundary after deterministic trajectory divergence.
+- `npm run build`, `npm run lint` (full and scoped), `node check-duel.mjs`, `node keeper-arena.mjs` (normal/easy/hard seed 1729), `node keeper-scenes.mjs` and `node browser-check.mjs` (all 26 checks incl. upstream theme, F1–F4 and goal cinematics; no console errors) pass. Version synced to 0.38.1 in `package.json`, root `package-lock.json` entries and `index.html`; `@opencode-ai/sdk` preserved.
+- 5v5 on Vừa eased after this change: blue chases the ball at 6.3 m/s instead of 6.8 (Dễ 5.8). Scripted player, seeds 7001–7160: 55% wins (4.8–3.3) before, 79% (5.7–1.9) after, main 78%. Run-in, seeds 7001–7080: 16% before, 29% after. Other sizes and levels are unchanged.
+
+## v0.41.0 · Goalkeeper dive and distribution polish
+
+- Keeper dives and jump catches now carry a stronger airborne arc: shoulders, arms and legs scissor toward the ball while the commit and contact poses stay on then-established collision path.
+- Clean catches are cushioned and cradled onto the landing side while the ball is dead; recovery unwinds the chest and brings the gloves back up.
+- Keeper kick deliveries use a smoother bounded wind-up arc, and arm deliveries add a post-release follow-through sweep without changing release velocity or origin.
+- Keeper scene checks now split metre and radian channels and sample post-release follow-through.
+
+## v0.40.0 · Smoother footwork and strikes
+
+- Refined outfield strides, shot wind-up and follow-through, and the shorter inside-foot pass.
+- Ball contact timing, movement speeds, and controls are unchanged.
+
+## v0.39.1 · A ball you can see on a phone
+
+Physics, rules, AI, camera and controls are unchanged.
+
+- On a small screen the ball is drawn larger so that it stays about 12 CSS pixels across, at most 1.6 times its size. On an 844×390 screen the ball at the far line grows from about 7 to 11.5 pixels. Only the drawing changes: touches, saves and goals use the same 0.17 m ball.
+- A window where the ball already has 12 pixels, such as 1440×900 or a 1280×800 match, looks as before.
+
+## v0.39.0 · The special shot (NỘ)
+
+- A gauge named NỘ fills as red plays: shot +6, tackle won +12, goal +10, goal conceded +15, and 0.6 for each second on the ball. A new match starts empty; shooting practice is always full; the five-shot challenge has none.
+- With the gauge full and the ball in the other half, X (or the round NỘ button on touch screens) freezes play for 0.95 s for a close-up of the shooter with speed lines, the player’s name and the name of the move, then the kick. It goes into a corner 1.45 times as fast as the hardest normal shot and almost always scores. With the aim in the middle it picks the corner farther from the blue keeper. A goal from it plays the goal cinematic as usual.
+- On a phone held sideways the gauge sits under the score board, so it does not cover the red goalkeeper.
+- The shot has a bigger, hotter trail and burst, and a rising synth stab.
+- Without X, rules and match results are unchanged.
 
 ## v0.38.0 · Integrated feedback sprint (F1–F4) on v0.37.1
 

@@ -28,6 +28,8 @@ export const gameRuntime = {
   lofted: false,
   throughPass: false,
   shotAngle: Math.PI / 2,
+  /** Aim: -1 or 1 a corner, 0 the middle, or null when the shot follows the player's facing. */
+  shotAim: 0 as number | null,
   defenderGap: Infinity,
   fieldPlayers: [] as ReadonlyArray<{x: number; z: number; side: number; number?: number}>,
   homeMotion: null as KeeperMotion | null,
@@ -45,6 +47,10 @@ export const gameRuntime = {
   awayHands: new THREE.Vector3(),
   strikeTeam: 1,
   powerShot: false,
+  /** The kick in progress is a special shot. */
+  specialShot: false,
+  /** `strikeId` of the last special shot, for its bigger trail. */
+  specialStrikeId: -1,
   netImpact: { y: 0, z: 0, speed: 0, delay: 0 },
   homeKeeperPosition: new THREE.Vector3(),
   keeperPosition: new THREE.Vector3(100, 0, 0),
