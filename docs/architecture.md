@@ -220,7 +220,7 @@ type Phase =
 
 Animation types live in `shared/types/animation.ts`, so `core/` and `systems/` do not import from `entities/`.
 
-Outfield animation runs on Three.js built-ins: `AnimationMixer`/`AnimationAction` play `AnimationClip`/`QuaternionKeyframeTrack` clips, `AnimationAction.timeScale` synchronises stride cadence to ground speed, and `AnimationUtils.makeClipAdditive` builds the upper-body lean/bank additive layer. Keeper motion remains the procedural `KeeperRig.pose` driven by `KeeperMotion` so its skeleton and kinematic colliders stay in step.
+Outfield animation runs on Three.js built-ins: `AnimationMixer`/`AnimationAction` play `AnimationClip`/`QuaternionKeyframeTrack` clips, `AnimationAction.timeScale` synchronises stride cadence to ground speed, and `AnimationUtils.makeClipAdditive` builds the upper-body lean/bank additive layer. Keeper motion remains the procedural `KeeperRig.pose` driven by `KeeperMotion` so its skeleton and kinematic colliders stay in step. Phase 1 locomotion (15-clip set, pure state machine, marker/event table and runtime plant-foot IK) is specified in `docs/animation-system.md`; `?animDebug=1` opens the animation laboratory.
 
 ## Stack
 

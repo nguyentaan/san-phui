@@ -1,0 +1,37 @@
+.anim-debug { display: grid; grid-template-columns: minmax(0, 1fr) 390px; width: 100%; height: 100dvh; overflow: hidden; background: #101a20; color: #fff6df; font-family: var(--font-sans, "Be Vietnam Pro", "Segoe UI", sans-serif); }
+.anim-debug-canvas { position: relative; min-width: 0; min-height: 0; }
+.anim-debug-panel { overflow-y: auto; padding: 20px 20px 24px; background: #173c32; border-left: 3px solid #0c241d; }
+.anim-debug-eyebrow { margin: 0 0 4px; font-size: 10px; font-weight: 800; letter-spacing: .14em; color: #edc974; }
+.anim-debug-panel h1 { margin: 0; font: 900 32px/1.05 var(--font-comic, "Grandstander", sans-serif); letter-spacing: -.03em; }
+.anim-debug-sub { margin: 4px 0 16px; font-size: 12px; color: #b9d7c8; }
+.anim-debug-panel h2 { margin: 16px 0 8px; font-size: 11px; text-transform: uppercase; letter-spacing: .12em; color: #edc974; }
+.anim-debug-state { display: grid; gap: 6px; padding: 12px 14px; border: 1px solid #ffffff26; border-radius: 8px; background: #0d2a23; }
+.anim-debug-state>div { display: flex; justify-content: space-between; gap: 12px; align-items: baseline; font-size: 11px; }
+.anim-debug-state span { color: #9ab8aa; }
+.anim-debug-state strong { color: #fff6df; font-weight: 700; text-align: right; }
+.anim-debug-controls { display: grid; gap: 12px; margin-top: 14px; }
+.anim-debug-controls label { display: grid; gap: 5px; font-size: 11px; font-weight: 700; color: #c9dfd4; }
+.anim-debug-controls select, .anim-debug-controls input[type="range"] { width: 100%; }
+.anim-debug-controls select { padding: 8px; border: 1px solid #ffffff33; border-radius: 6px; background: #0d2a23; color: #fff6df; font: 600 12px var(--font-sans, sans-serif); }
+.anim-debug-controls input[type="range"] { accent-color: #edc974; }
+.anim-debug-buttons { display: flex; flex-wrap: wrap; gap: 6px; }
+.anim-debug-buttons button, .anim-debug-segment button { padding: 7px 10px; border: 1px solid #ffffff33; border-radius: 6px; background: #0d2a23; color: #fff6df; font: 700 11px var(--font-sans, sans-serif); cursor: pointer; }
+.anim-debug-buttons button:hover, .anim-debug-segment button:hover { background: #1a4a3e; }
+.anim-debug-buttons button.primary, .anim-debug-segment button.on { background: #b93225; border-color: #ffd23f; }
+.anim-debug-segment { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; font-size: 11px; color: #c9dfd4; }
+.anim-debug-segment span { margin-right: 4px; font-weight: 700; }
+.anim-debug-toggles { display: grid; grid-template-columns: 1fr 1fr; gap: 6px 10px; font-size: 11px; color: #d7ebe1; }
+.anim-debug-toggles label { display: flex; align-items: center; gap: 6px; font-weight: 600; }
+.anim-debug-toggles input { accent-color: #edc974; }
+.anim-debug-markers { margin-top: 8px; }
+.anim-debug-marker-grid { display: grid; gap: 4px; }
+.anim-debug-marker-grid>div { display: flex; justify-content: space-between; gap: 8px; padding: 5px 8px; border-radius: 5px; background: #0d2a23; font-size: 10px; }
+.anim-debug-marker-grid>div[data-present="false"] { opacity: .45; }
+.anim-debug-marker-grid span { color: #9ab8aa; }
+.anim-debug-marker-grid strong { text-align: right; font-weight: 600; }
+.anim-debug-hint { margin: 12px 0 0; font-size: 10px; line-height: 1.5; color: #91ad9f; }
+.anim-debug-hint code { padding: 1px 4px; border-radius: 3px; background: #0d2a23; color: #edc974; }
+@media (max-width: 860px) {
+  .anim-debug { grid-template-columns: 1fr; grid-template-rows: minmax(240px, 45vh) minmax(0, 1fr); overflow-y: auto; height: auto; min-height: 100dvh; }
+  .anim-debug-panel { border-left: 0; border-top: 3px solid #0c241d; }
+}
