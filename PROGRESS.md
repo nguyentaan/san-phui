@@ -12,9 +12,9 @@
 | Repository state at initialization | Pre-existing uncommitted `package.json` / `package-lock.json` change adding `@opencode-ai/sdk@^1.19.6`; preserved untouched and excluded from initialization checkpoint. |
 | OpenCode | 1.19.6 |
 | Runtime | Node v24.21.0, npm 11.19.0, Windows / PowerShell |
-| Active branch | `feature/movement-framerate-independence` (stacked on integrated v0.38.0 `02f77d8`); N1 QA PASS, commit pending; integration branch `feature/f4-goal-cinematics` pushed as `origin/feature/feedback-sprint-v0.38`, PR #37 |
-| Current phase | **Post-feedback essential features** — feedback sprint v0.38.0 integrated with upstream & PR #37 open; N1 movement precision (v0.38.1) Done; next N2 gamepad support. |
-| Current task | **N2 — Gamepad support** (next branch/PR). |
+| Active branch | `feature/post-v0.44-polish` (v0.45.0); PR #47 open against `main`; QA cycle 2 re-review in progress on commit `2e21c0f`. |
+| Current phase | **Post-v0.44 polish (R2)** — goal net ripple/camera/title, off-ball S switch, match intro transition; version 0.45.0 prepared. |
+| Current task | **R2 — PR #47 merge + v0.45.0 GitHub Release** after QA cycle-2 PASS. |
 | Blockers | None. See "Environment notes and open risks". |
 
 ## Status legend
@@ -147,6 +147,13 @@ Both custom agents are reusable by the Lead for every future task via the `subag
 | F3-1 | Player names + scorer attribution | `game-developer` | `qa-reviewer` (cycle-1 review) | **PASS** (F3-01…F3-05 + G-01…G-12; no Blocker/Major) | `docs/reviews/2026-12-30-f3-player-names.md`; roster 10 unique diacritic names; nameplates 10 at 5v5 desktop/phone landscape readable; HUD `#10 · TUẤN`; goal moment `VÀO!! · #10 TUẤN`; scorer tests incl. own goal/fallback/clears; build 0 (666 modules), lint 0, check-duel/keeper-arena/scenes 0, balance 65% digest unchanged; browser-check pass 16 checks, 9 screenshots inspected | 2026-12-30 |
 | F4-1 | Cinematic goal celebrations — cycle 1 | `game-developer` | `qa-reviewer` | **FAIL** (2 Major: G-05 balance regression 4v4 run-in 55% from keeper simulation during longer result; impact beat missing rendered ball/staging invalid; Minors HUD/nameplate clutter, reduced-motion evidence, 1v1 pitch) | QA cycle-1 report; fixes delegated | 2026-12-30 |
 | F4-2 | F4 cycle-2 rework: freeze keeper during result + canonical kickoff reset (1.65 vs 2.8 parity); real Rapier ball corner-goal staging; impact camera/overlay recomposition; HUD/nameplate hide; live reduced motion + browser emulation; 1v1 active pitch; early reset easing | `game-developer` | `qa-reviewer` (cycle-2 re-review) | **PASS** (F4-01…F4-06 + G-01…G-12; no Blocker/Major) | `docs/reviews/2026-12-30-f4-goal-cinematics.md`; check-duel `Result-duration independence passed`; balance: 5v5 normal 75%, run-in 45/30/35/0/15/0% all ≤50%; build/lint 0 (667 modules, 0.37.0); keeper-arena normal/easy/hard 0; keeper-scenes 0; browser-check 26 checks true, errors [], screenshots inspected (real ball at net corner, clean hero/phone/own-goal/reduced) | 2026-12-30 |
+
+## R2 post-v0.44 polish cycle log
+
+| Cycle | Task | Implementer | Reviewer | Verdict | Evidence | Date |
+|---|---|---|---|---|---|---|
+| R2-1 | Goal net ripple/camera/title, off-ball S switch, match intro (v0.45.0, PR #47) | `game-developer` ×2 + Lead integration | `qa-reviewer` (session `ses_d39f11daeffeKDo5vz5vkZOnmT`) | **BLOCKED** (R2-03/R2-04 PASS; B1 QA allowlist missing motion-checks; B2 intro visual/auto-dismiss evidence; B3 net motion not headless-tested; N1 comment, N2 PROGRESS) | QA report in conversation; build/lint/check-duel/keeper-arena normal+easy+hard/keeper-scenes/browser-check 27 checks exit 0; Lead browser visual confirmed VÀO accent, net bulge/ripple and keeper-free impact camera | 2026-12-30 |
+| R2-2 | Extract pure net motion module + deterministic net tests; CSS-animation intro lifetime + deterministic browser-check intro capture/auto-dismiss/phone/reduced/key-skip; QA allowlist motion-checks; GoalCamera root comment | `game-developer` ×2 + Lead | `qa-reviewer` (cycle-2 re-review) | pending | commit `2e21c0f` on PR #47; build/lint/motion-checks/check-duel local exit 0; browser-check 27 checks pass in implementer run | 2026-12-30 |
 
 ## Feedback task packets
 
