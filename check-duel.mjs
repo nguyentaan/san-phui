@@ -569,6 +569,38 @@ const {onGameEvent}=await import('./src/game/core/GameEvents.ts')
 }
 console.log('Game event checks passed')
 
+// The last ten seconds tick once each, and only while the clock runs.
+{
+  const {startCup}=await import('./src/game/systems/Match.ts')
+  const heard=[]
+  const stop=onGameEvent(event=>{ if(event.kind==='tick') heard.push(event.left) })
+  const run=seconds=>{ for(let t=0;t<seconds;t+=0.25) tick(0.25) }
+  const countdown=[10,9,8,7,6,5,4,3,2,1]
+  setMode(0)
+  setMode(3)
+  tick(168)
+  assert.equal(match.getState().clock,12)
+  run(4.5)
+  togglePause(); run(5); togglePause()
+  beginRestart(throwIn); run(3); resumePlay()
+  assert.deepEqual(heard,[10,9,8])
+  run(10)
+  assert.equal(phase(),'fullTime')
+  assert.deepEqual(heard.splice(0),countdown)
+  resetPlay()
+  tick(168); run(12)
+  assert.deepEqual(heard.splice(0),countdown,'A rematch ticks again')
+  // A cup golden goal holds the clock at 0, in silence.
+  startCup()
+  tick(179.5)
+  assert.deepEqual(heard.splice(0),[1])
+  run(5)
+  assert.deepEqual([phase(),match.getState().clock,heard],['playing',0,[]])
+  stop()
+  setMode(0)
+}
+console.log('Last ten seconds checks passed')
+
 // Difficulty: survives new matches, and only changes blue.
 const {setDifficulty}=await import('./src/game/systems/Match.ts')
 const {DIFFICULTY_CONFIG}=await import('./src/game/core/GameConfig.ts')

@@ -8,6 +8,7 @@ export type GameEvent =
   | { kind: 'special' }
   | { kind: 'whistle' }
   | { kind: 'fullTime' }
+  | { kind: 'tick'; left: number }
 
 const listeners = new Set<(event: GameEvent) => void>()
 
