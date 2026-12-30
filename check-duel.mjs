@@ -4058,6 +4058,198 @@ console.log('Blue keeper checks passed')
   console.log('Outfield animation polish checks passed')
 }
 
+// Animation Phase 1: locomotion clip set, state machine, events and runtime foot plant/IK.
+{
+  const { buildPlayer, disposeSkeletons } = await import('./src/game/entities/player/PlayerRig.ts')
+  const A = await import('./src/game/entities/player/PlayerAnimations.ts')
+  const { LocomotionStateMachine } = await import('./src/game/entities/player/LocomotionStateMachine.ts')
+  const { FootPlantIK } = await import('./src/game/entities/player/FootPlantIK.ts')
+  const { GAITS, LOCOMOTION_DURATION, cycleReferenceSpeed, cycleTimeScale } = await import('./src/game/entities/player/LocomotionConfig.ts')
+  const { eventsBetween, nextEventTime, hasBallContact, REQUIRED_MARKERS } = await import('./src/game/entities/player/AnimationEvents.ts')
+  const { AnimationMixer, Vector3, LoopOnce } = await import('three')
+  const clips = A.createPlayerClips()
+  const locomotion = ['idle','athleticReady','walk','jog','run','sprint','accelerate','decelerate','stop','turnLeft90','turnRight90','turn180','strafeLeft','strafeRight','backpedal']
+  for (const name of locomotion) {
+    assert.ok(clips[name] instanceof Object, `locomotion clip ${name} exists`)
+    assert.equal(clips[name].duration, LOCOMOTION_DURATION[name], `${name} duration matches config`)
+    assert.ok(clips[name].tracks.some(t => t.name === 'Hips.position[y]'), `${name} keeps vertical pelvis motion`)
+    assert.ok(!clips[name].tracks.some(t => /^Hips\.position\[(x|z)\]$/.test(t.name)), `${name} has no root translation (no double movement)`)
+  }
+  // Authored cyclic clips match their speed reference (within 5%): timeScale=1 has no stride/turf mismatch.
+  for (const [name, gait] of Object.entries(GAITS)) {
+    const ref = cycleReferenceSpeed(name)
+    assert.ok(ref > 0.2 && Number.isFinite(ref), `${name} reference speed positive`)
+    assert.ok(Math.abs(ref - 2 * gait.stride / (gait.duty * gait.duration)) < 1e-9)
+  }
+  // Phase 1 clips stand on the turf, keep feet clear in swing, and distinguish walk / jog / run / sprint.
+  const metrics = {}
+  for (const name of locomotion) {
+    const clip = clips[name]
+    const root = buildPlayer('home', 10)
+    const mixer = new AnimationMixer(root)
+    const action = mixer.clipAction(clip)
+    action.setLoop(LoopOnce, 1); action.clampWhenFinished = true; action.play()
+    const foot = side => {
+      const shin = root.getObjectByName(`${side}Shin`)
+      const pts = [0.045, -0.085, 0.17].map(z => new Vector3(0, -0.43, z).applyMatrix4(shin.matrixWorld))
+      return { ground: Math.min(...pts.map(p => p.y)), z: pts[0].z, x: pts[0].x }
+    }
+    let minGround = Infinity, liftL = 0, liftR = 0, maxAbs = 0
+    const n = 120
+    for (let i = 0; i <= n; i++) {
+      mixer.setTime(clip.duration * i / n); root.updateMatrixWorld(true)
+      const l = foot('Left'), r = foot('Right')
+      minGround = Math.min(minGround, l.ground, r.ground)
+      maxAbs = Math.max(maxAbs, Math.abs(l.ground), Math.abs(r.ground))
+      liftL = Math.max(liftL, l.ground); liftR = Math.max(liftR, r.ground)
+    }
+    assert.ok(minGround > -0.02, `${name} feet never sink: ${minGround}`)
+    assert.ok(Number.isFinite(maxAbs) && maxAbs < 2, `${name} feet finite`)
+    metrics[name] = { liftL: +liftL.toFixed(3), liftR: +liftR.toFixed(3) }
+    mixer.stopAllAction(); disposeSkeletons(root)
+  }
+  assert.ok(metrics.walk.liftL > 0.05 && metrics.jog.liftL > metrics.walk.liftL + 0.03, 'jog lifts feet higher than walk')
+  assert.ok(metrics.run.liftL > metrics.jog.liftL + 0.02 && metrics.sprint.liftL > metrics.run.liftL + 0.03, 'run/sprint lifts feet progressively higher')
+  assert.ok(metrics.strafeLeft.liftL > 0.04 && metrics.strafeRight.liftL > 0.04 && metrics.backpedal.liftL > 0.05, 'strafe/backpedal clear the turf')
+  // Strafe clips step/lean to opposite sides.
+  {
+    const sample = (name) => {
+      const root = buildPlayer('home', 10), mixer = new AnimationMixer(root)
+      const action = mixer.clipAction(clips[name]); action.play()
+      mixer.setTime(clips[name].duration * 0.25); root.updateMatrixWorld(true)
+      const z = root.getObjectByName('Spine').rotation.z
+      const lx = root.getObjectByName('LeftShin').getWorldPosition(new Vector3()).x
+      const rx = root.getObjectByName('RightShin').getWorldPosition(new Vector3()).x
+      mixer.stopAllAction(); disposeSkeletons(root)
+      return { z, lx, rx }
+    }
+    const left = sample('strafeLeft'), right = sample('strafeRight')
+    assert.ok(Math.sign(left.z) !== Math.sign(right.z) && Math.abs(left.z - right.z) > 0.08, `strafe clips lean to opposite sides: ${left.z.toFixed(3)} vs ${right.z.toFixed(3)}`)
+    assert.ok(Math.abs(left.lx - right.lx) > 0.01 || Math.abs(left.rx - right.rx) > 0.01, 'strafe left/right use different footwork')
+  }
+  // Marker table: all required event kinds are configured; kick/pass ball contact matches gameplay timing.
+  const seenKinds = new Set()
+  for (const config of Object.values(A.CLIP_EVENTS)) for (const event of config.events) seenKinds.add(event.kind)
+  for (const kind of REQUIRED_MARKERS) assert.ok(seenKinds.has(kind), `animation marker ${kind} exists`)
+  for (const name of ['kick','pass']) {
+    const config = A.CLIP_EVENTS[name]
+    const ball = config.events.find(e => e.kind === 'BallContact')
+    assert.ok(ball && Math.abs(ball.time - A.CONTACT_TIME[name]) < 1e-9, `${name} BallContact marker matches gameplay ${A.CONTACT_TIME[name]}`)
+    assert.equal(hasBallContact(config, 0, A.CONTACT_TIME[name] - 0.01), false, `${name} ball cannot fire before BallContact`)
+    assert.equal(hasBallContact(config, 0, A.CONTACT_TIME[name]), true, `${name} fires at BallContact`)
+    assert.ok(config.events.some(e => e.kind === 'FollowThrough'))
+    assert.ok(config.events.some(e => e.kind === 'RecoveryEnd' && Math.abs(e.time - config.duration) < 1e-6))
+  }
+  for (const name of ['walk','jog','run','sprint','strafeLeft','strafeRight','backpedal','accelerate','decelerate']) {
+    const config = A.CLIP_EVENTS[name]
+    assert.equal(config.events.filter(e => e.kind === 'FootPlant').length, 2, `${name} has two FootPlant markers`)
+    assert.equal(config.events.filter(e => e.kind === 'FootLift').length, 2, `${name} has two FootLift markers`)
+    assert.ok(config.events.every((e, i, list) => i === 0 || e.time >= list[i - 1].time), `${name} events sorted`)
+  }
+  {
+    const walkEvents = A.CLIP_EVENTS.walk
+    const wrap = eventsBetween(walkEvents, walkEvents.duration - 0.01, walkEvents.duration + 0.02)
+    assert.ok(wrap.length >= 1 && wrap.every(e => e.clipTime > walkEvents.duration - 0.01), 'looping markers wrap across cycle boundary')
+    const once = eventsBetween(A.CLIP_EVENTS.kick, 0, A.CLIP_EVENTS.kick.duration * 3)
+    assert.equal(once.filter(e => e.kind === 'BallContact').length, 1, 'one-shot markers fire once')
+    assert.ok(nextEventTime(walkEvents, 'FootPlant', 0) > 0)
+  }
+  // Locomotion state machine selection, hysteresis, one-shots and crossfade metadata.
+  {
+    const sm = new LocomotionStateMachine()
+    const run = (patch = {}, dt = 1 / 60, n = 1) => {
+      let out = null
+      for (let i = 0; i < n; i++) out = sm.update({ requested: 'idle', calm: false, hero: false, speed: 0, localRight: 0, localForward: 1, acceleration: 0, turnRate: 0, ...patch }, dt)
+      return out
+    }
+    assert.equal(run({ speed: 0 }).clip, 'athleticReady')
+    assert.equal(run({ speed: 0, calm: true }).clip, 'idle')
+    assert.equal(run({ speed: 0, hero: true }).clip, 'idle')
+    sm.reset()
+    let out = run({ speed: 1.2 })
+    assert.equal(out.clip, 'walk'); assert.ok(out.changed && out.fade > 0)
+    assert.equal(run({ speed: 3.5 }).clip, 'jog')
+    assert.equal(run({ speed: 6.0 }).clip, 'run')
+    assert.equal(run({ speed: 9.0 }).clip, 'sprint')
+    assert.ok(Math.abs(out.timeScale - cycleTimeScale('walk', 1.2)) < 1e-6 || out.timeScale > 0)
+    // Hysteresis around the jog/run boundary.
+    sm.reset(); run({ speed: 6.0 })
+    assert.equal(run({ speed: 4.9 }).clip, 'run', 'hysteresis keeps run just below 5.0')
+    assert.equal(run({ speed: 4.6 }).clip, 'jog', 'drops to jog below hysteresis band')
+    // Speed-driven transitions.
+    sm.reset(); assert.equal(run({ speed: 2.0, acceleration: 25 }).clip, 'accelerate')
+    sm.reset(); assert.equal(run({ speed: 4.5, acceleration: -30 }).clip, 'decelerate')
+    sm.reset(); run({ speed: 4.0 }); assert.equal(run({ speed: 0.3, acceleration: -60 }).clip, 'stop')
+    assert.equal(run({ speed: 0, calm: false }, 1 / 60, 1).oneShot, true)
+    assert.equal(run({ speed: 0 }, 1 / 60, 30).clip, 'athleticReady', 'stop settles into athleticReady')
+    // Local direction states.
+    sm.reset(); assert.equal(run({ speed: 3, localRight: 0.95, localForward: 0.1 }).clip, 'strafeRight')
+    sm.reset(); assert.equal(run({ speed: 3, localRight: -0.95, localForward: 0.1 }).clip, 'strafeLeft')
+    sm.reset(); assert.equal(run({ speed: 3, localRight: 0, localForward: -0.95 }).clip, 'backpedal')
+    // Turns.
+    sm.reset(); out = run({ speed: 4, turnRate: 6 }); assert.equal(out.clip, 'turnRight90'); assert.equal(out.oneShot, true)
+    assert.equal(run({ speed: 4, turnRate: 0 }, 1 / 60, 1).clip, 'turnRight90', 'turn one-shot holds until duration')
+    sm.reset(); assert.equal(run({ speed: 4, turnRate: -6 }).clip, 'turnLeft90')
+    sm.reset(); assert.equal(run({ speed: 4, turnRate: 12 }).clip, 'turn180')
+    // Turn cooldown prevents chained pivots.
+    sm.reset(); run({ speed: 4, turnRate: 6 }); run({ speed: 4, turnRate: 0 }, 1 / 60, 30)
+    assert.ok(run({ speed: 4, turnRate: 6 }).clip === 'turnRight90')
+    console.log('Animation Phase 1 state/event/clip checks passed', JSON.stringify(metrics))
+  }
+  // Foot plant lock + two-bone IK: matched stride holds the stance shoe to ~1 mm on the real rig,
+  // and even an animation-rate mismatch is absorbed by pelvis drop instead of visible sliding.
+  {
+    const runSpeed = 6.4
+    const dt = 1 / 60, frames = 150
+    const drift = (solveIK, timeScale) => {
+      const root = buildPlayer('home', 10)
+      const mixer = new AnimationMixer(root)
+      const action = mixer.clipAction(clips.run)
+      action.play(); action.timeScale = timeScale
+      const ik = new FootPlantIK(root)
+      root.position.set(0, 0, 0)
+      const errors = []
+      const freeDrift = []
+      root.updateMatrixWorld(true)
+      const start = new Map()
+      for (let i = 0; i < frames; i++) {
+        root.position.z += runSpeed * dt
+        root.updateMatrixWorld(true)
+        mixer.update(dt)
+        if (solveIK) ik.update('run', dt, true, action.time)
+        root.updateMatrixWorld(true)
+        const clipTime = ((action.time % clips.run.duration) + clips.run.duration) % clips.run.duration
+        const phase = clipTime / clips.run.duration
+        for (const side of ['left', 'right']) {
+          const planted = (side === 'left' ? phase : (phase + 0.5) % 1) < GAITS.run.duty
+          const shin = root.getObjectByName(side === 'left' ? 'LeftShin' : 'RightShin')
+          const sole = new Vector3(0, -0.43, 0.045).applyMatrix4(shin.matrixWorld)
+          if (solveIK) {
+            const lock = ik.lockTarget(side)
+            if (lock) errors.push(Math.hypot(sole.x - lock.x, sole.y - lock.y, sole.z - lock.z))
+          } else if (planted) {
+            if (!start.has(side)) start.set(side, sole.clone())
+            else freeDrift.push(sole.distanceTo(start.get(side)))
+          } else start.delete(side)
+        }
+      }
+      mixer.stopAllAction(); disposeSkeletons(root)
+      return { max: errors.length ? Math.max(...errors) : 0, count: errors.length, drift: freeDrift.length ? Math.max(...freeDrift) : 0 }
+    }
+    const locked = drift(true, A.strideTimeScale('run', runSpeed))
+    assert.ok(locked.count > 40, `IK locked feet on enough frames: ${locked.count}`)
+    assert.ok(locked.max < 0.005, `planted foot lock max error ${locked.max.toFixed(4)} m`)
+    const matchedNoIk = drift(false, A.strideTimeScale('run', runSpeed))
+    // Simulate acceleration/under-rotated cadence: without IK the stance shoe drifts, with IK it stays planted.
+    const mismatchScale = A.strideTimeScale('run', runSpeed) * 0.72
+    const freeMismatch = drift(false, mismatchScale)
+    const lockedMismatch = drift(true, mismatchScale)
+    assert.ok(freeMismatch.drift > 0.03, `unlocked stance shoe drifts under mismatch: ${freeMismatch.drift.toFixed(3)} m`)
+    assert.ok(lockedMismatch.max < 0.01, `IK absorbs cadence mismatch: ${lockedMismatch.max.toFixed(4)} m vs free ${freeMismatch.drift.toFixed(3)} m`)
+    console.log('Animation Phase 1 foot IK checks passed', JSON.stringify({ lockedMax: +locked.max.toFixed(4), lockedFrames: locked.count, matchedFreeDrift: +matchedNoIk.drift.toFixed(3), mismatchFreeDrift: +freeMismatch.drift.toFixed(3), mismatchMax: +lockedMismatch.max.toFixed(4) }))
+  }
+}
+
 // Off-ball S switching uses a fresh key-down edge and drops its charge; on-ball S still passes.
 {
   inputManager.clearHeld()

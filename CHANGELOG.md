@@ -1,5 +1,15 @@
 # SÂN PHỦI · Version history
 
+## v0.46.0 - Animation Phase 1: 15-clip locomotion, state machine, markers, foot IK and debug lab
+
+- Added the full Phase 1 locomotion set (`idle`, `athleticReady`, `walk`, `jog`, `run`, `sprint`, `accelerate`, `decelerate`, `stop`, `turnLeft90`, `turnRight90`, `turn180`, `strafeLeft`, `strafeRight`, `backpedal`) on the existing semi-chibi rig without changing proportions, clothing, hair, skeleton, camera or gameplay rules.
+- Added a pure deterministic `LocomotionStateMachine` (direction-aware strafes/backpedal, acceleration/braking clips, hysteresis speed bands, stop/pivot one-shots with cooldowns, calm/hero idle) and threshold-driven crossfades; cyclic clips remain speed-synced to real ground speed with normalized stride phase carried across switches.
+- Added configurable `FootPlant`/`FootLift`/`BallContact`/`FollowThrough`/`RecoveryEnd` markers shared by clips, tests and debug tools. Existing `kick`/`pass` ball-contact timing is unchanged (`STRIKE_CONTACT`), preserving "no ball movement before BallContact".
+- Added runtime two-bone plant-foot lock/IK after `AnimationMixer.update` with pelvis drop instead of leg stretch; deterministic tests cover matched-cadence and cadence-mismatch lock accuracy versus unlocked drift. The existing 19-bone rig has no ankle bone, so shoe pitch still follows the authored shin (documented limitation).
+- Added Animation Debug Mode at `/?animDebug=1`: clip selector, speed slider, play/pause, frame step, timeline, front/side/three-quarter cameras, skeleton overlay, foot-contact rings, ball-contact marker, root-motion arrow and live marker readout.
+- Added `docs/animation-system.md` (audit, architecture, marker contract, mocap pack audit, limitations) and `mocap-retarget.mjs`, an offline Three.js `FBXLoader` tool that rebases the licensed Rokoko/Anderson Rohr mocap pack onto the game skeleton for future phases. The supplied pack has no locomotion cycles, so Phase 1 locomotion stays procedural planted-foot gait behind the clip/event seam; raw FBX is not committed.
+- Tests: `check-duel.mjs` verifies all 15 clips (duration, no XZ root motion, ground penetration/lift, strafe mirroring), marker coverage/wrap timing, state-machine transitions/hysteresis/one-shots, and real-rig IK lock. `motion-checks.mjs` updated run duty/stride tuning for the mixer-rate check. Version synced to **0.46.0** in `package.json`, `package-lock.json` and `index.html`.
+
 ## v0.45.0 · Visible net ripples, clear “VÀO!!!” title, S switch and match intro
 
 - Goal net impact is now unmistakable: the 1px line net was replaced with a lightweight procedural ribbon mesh (back, roof and sides; ~2.1k triangles for a full goal, ~604 for 1v1) that bulges around the real ball and sends a travelling ripple across the back panel with in-plane sway. Physics unchanged; the existing back-net spring tests still pass, and vertices reset after the result.

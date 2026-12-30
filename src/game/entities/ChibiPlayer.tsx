@@ -19,6 +19,7 @@ import type { PlayerAnimation, PlayerAnimationState } from '../../shared/types/a
 import { PlayerModel } from './player/PlayerModel'
 import { NameTag } from './NameTag'
 import { ACTION_DURATION } from './player/PlayerAnimations'
+import type { PlayerMotionSample } from './player/LocomotionStateMachine'
 
 const BODY_CENTER_Y = PLAYER_CONFIG.height / 2
 const HALF_HEIGHT = Math.max(0.01, (PLAYER_CONFIG.height - PLAYER_CONFIG.radius * 2) / 2)
@@ -36,6 +37,40 @@ export function ChibiPlayer({ spawn, pitch, squad }: { squad?: Squad; spawn: Vec
   const afterCloseUp = useRef(false)
   const closeUp = useStore(match, state=>!!state.special)
   const movement = useRef<MovementState>({ position: { ...spawn }, velocity: { x: 0, z: 0 }, facing: Math.PI / 2 })
+  const motion = useRef<PlayerMotionSample>({ speed: 0, localRight: 0, localForward: 1, acceleration: 0, turnRate: 0 })
+  const previousSpeed = useRef(0)
+  const previousFacing = useRef(Math.PI / 2)
+  const publishMotion = (vx: number, vz: number, facing: number, dt: number, inputX = 0, inputZ = 0) => {
+    const speed = Math.hypot(vx, vz)
+    const inputLength = Math.hypot(inputX, inputZ)
+    let mx = inputX, mz = inputZ
+    if (inputLength > 0.01) {
+      mx /= inputLength
+      mz /= inputLength
+    } else if (speed > 0.05) {
+      mx = vx / speed
+      mz = vz / speed
+    } else {
+      mx = 0
+      mz = 0
+    }
+    const cf = Math.cos(facing), sf = Math.sin(facing)
+    const localRight = mx * cf - mz * sf
+    const localForward = mx * sf + mz * cf
+    const step = Math.max(dt, 1e-4)
+    const acceleration = (speed - previousSpeed.current) / step
+    const delta = Math.atan2(Math.sin(facing - previousFacing.current), Math.cos(facing - previousFacing.current))
+    // Ignore facing teleports from handoffs/restarts so they never fire a pivot clip.
+    const turnRate = Math.abs(delta) > 1.5 ? 0 : THREE.MathUtils.clamp(delta / step, -24, 24)
+    const m = motion.current
+    m.speed = speed
+    m.localRight = localRight
+    m.localForward = inputLength > 0.01 || speed > 0.05 ? localForward : 1
+    m.acceleration = THREE.MathUtils.clamp(Number.isFinite(acceleration) ? acceleration : 0, -120, 120)
+    m.turnRate = Number.isFinite(turnRate) ? turnRate : 0
+    previousSpeed.current = speed
+    previousFacing.current = facing
+  }
   const restartShot = useRef(0)
   const initial = useRef(true)
   const bounds = getFieldBounds(pitch)
@@ -148,6 +183,7 @@ export function ChibiPlayer({ spawn, pitch, squad }: { squad?: Squad; spawn: Vec
       const moving = restartSpeed > 0.35
       groundSpeed.current = restartSpeed
       animation.current = gameRuntime.action ?? (moving ? sprinting ? 'sprint' : 'run' : 'idle')
+      publishMotion(state.velocity.x, state.velocity.z, state.facing, dt, direction.x, direction.z)
       gameRuntime.playerPosition.set(state.position.x, BODY_CENTER_Y, state.position.z)
       gameRuntime.playerVelocity.set(state.velocity.x, 0, state.velocity.z)
       gameRuntime.playerFacing = state.facing
@@ -161,6 +197,7 @@ export function ChibiPlayer({ spawn, pitch, squad }: { squad?: Squad; spawn: Vec
     if (specialKey && ready && !restart && !key && trySpecial(state.facing, squad?.hasKeepers ?? true)) {
       afterCloseUp.current = true
       groundSpeed.current = 0
+      publishMotion(0, 0, state.facing, dt)
       return
     }
     if (result) tick(dt)
@@ -184,6 +221,7 @@ export function ChibiPlayer({ spawn, pitch, squad }: { squad?: Squad; spawn: Vec
     } else if (result || fullTime) {
       animation.current = result === 'goal' || (fullTime && goals > away) ? 'celebrate' : 'idle'
       groundSpeed.current = 0
+      publishMotion(0, 0, state.facing, dt)
       if (fullTime && arrow.current) arrow.current.visible = false
       return
     } else if (afterCloseUp.current) {
@@ -233,6 +271,7 @@ export function ChibiPlayer({ spawn, pitch, squad }: { squad?: Squad; spawn: Vec
     }
     const speed = Math.hypot(state.velocity.x, state.velocity.z)
     groundSpeed.current = speed
+    publishMotion(state.velocity.x, state.velocity.z, state.facing, dt, direction.x, direction.z)
     animation.current = (squad?.holdingStep && squad.untouched?.team === 1 ? gameRuntime.strikeKind : null) ?? action.current?.name ?? (speed < 0.15 ? 'idle' : speed < 3 ? 'walk' : sprinting ? 'sprint' : 'run')
     gameRuntime.action = action.current?.name as PlayerAnimation ?? null
     gameRuntime.actionTime = action.current?.time ?? 0
@@ -256,7 +295,7 @@ export function ChibiPlayer({ spawn, pitch, squad }: { squad?: Squad; spawn: Vec
     </mesh>
     <group ref={visual}>
       <group position={[0, -BODY_CENTER_Y, 0]}>
-        <PlayerModel team="home" number={number} scale={PLAYER_ASSET_CONFIG.scale} animation={animation} speed={groundSpeed} />
+        <PlayerModel team="home" number={number} scale={PLAYER_ASSET_CONFIG.scale} animation={animation} speed={groundSpeed} motion={motion} />
       </group>
       <mesh visible={!closeUp} rotation={[-Math.PI / 2, 0, 0]} position={[0, -BODY_CENTER_Y + 0.02, 0]}>
         <ringGeometry args={[0.48, 0.56, 40]} />

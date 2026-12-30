@@ -1,0 +1,204 @@
+import * as THREE from 'three'
+import { BODY } from './PlayerRig'
+import { CYCLE_LOCOMOTION, GAITS, ONE_SHOT_LOCOMOTION, type CycleLocomotionClip } from './LocomotionConfig'
+
+const SOLE_Z = 0.045
+const SOLE_POINTS = [
+  [0, -BODY.field.sole, SOLE_Z],
+  [0, -BODY.field.sole, SOLE_Z - 0.13],
+  [0, -BODY.field.sole, SOLE_Z + 0.125],
+] as const
+/** Rest-space vector from knee to the shoe sole reference point. */
+const SOLE_LOCAL = new THREE.Vector3(0, -BODY.field.sole, SOLE_Z)
+const PLANT_ENTER = 0.022
+const PLANT_EXIT = 0.048
+const MAX_REACH_MARGIN = 0.001
+
+type FootSide = 'left' | 'right'
+
+const IK_CLIPS = new Set<string>([...CYCLE_LOCOMOTION, ...ONE_SHOT_LOCOMOTION])
+
+/**
+ * Runtime plant-foot lock + analytic two-bone leg IK for the existing semi-chibi rig.
+ * It runs after AnimationMixer.update: when a clip places a shoe on the turf it remembers
+ * that world-space contact point and rotates Thigh/Shin so the planted shoe stays put while
+ * gameplay root motion moves the body. When the clip lifts the shoe, the lock releases and
+ * the authored swing takes over. No bones/geometry/root motion are added.
+ */
+export class FootPlantIK {
+  readonly root: THREE.Object3D
+  private readonly hips: THREE.Bone
+  private readonly bones: Record<FootSide, { thigh: THREE.Bone; shin: THREE.Bone }>
+  private readonly locks: Record<FootSide, THREE.Vector3 | null> = { left: null, right: null }
+  private readonly planted: Record<FootSide, boolean> = { left: false, right: false }
+  private readonly l1 = BODY.field.knee
+  private readonly l2 = SOLE_LOCAL.length()
+  private clip = ''
+
+  // Scratch objects reused every frame (no per-frame allocations).
+  private readonly sole = new THREE.Vector3()
+  private readonly p = new THREE.Vector3()
+  private readonly hip = new THREE.Vector3()
+  private readonly knee = new THREE.Vector3()
+  private readonly target = new THREE.Vector3()
+  private readonly dir = new THREE.Vector3()
+  private readonly pole = new THREE.Vector3()
+  private readonly a = new THREE.Vector3()
+  private readonly b = new THREE.Vector3()
+  private readonly q1 = new THREE.Quaternion()
+  private readonly q2 = new THREE.Quaternion()
+  private readonly q3 = new THREE.Quaternion()
+  private readonly rootQ = new THREE.Quaternion()
+  private readonly vNoAlloc = new THREE.Vector3()
+
+  constructor(root: THREE.Object3D) {
+    this.root = root
+    const get = (name: string) => {
+      const bone = root.getObjectByName(name)
+      if (!(bone instanceof THREE.Bone)) throw new Error(`FootPlantIK: missing bone ${name}`)
+      return bone
+    }
+    this.hips = get('Hips')
+    this.bones = {
+      left: { thigh: get('LeftThigh'), shin: get('LeftShin') },
+      right: { thigh: get('RightThigh'), shin: get('RightShin') },
+    }
+  }
+
+  reset() {
+    this.locks.left = this.locks.right = null
+    this.planted.left = this.planted.right = false
+    this.clip = ''
+  }
+
+  release() { this.reset() }
+
+  isLocked(side: FootSide) { return this.locks[side] !== null }
+
+  lockTarget(side: FootSide): THREE.Vector3 | null { return this.locks[side] }
+
+  /** Call after AnimationMixer.update and before scene rendering. */
+  update(clip: string, dt: number, active = true, clipTime = 0) {
+    if (!active || !(dt > 0)) return
+    if (!IK_CLIPS.has(clip)) {
+      this.reset()
+      return
+    }
+    const clipChanged = clip !== this.clip
+    // A new one-shot clip starts with no inherited foot lock; cyclic changes keep the planted foot.
+    if (clipChanged && !(clip in GAITS)) {
+      this.locks.left = this.locks.right = null
+      this.planted.left = this.planted.right = false
+    }
+    this.clip = clip
+    this.root.updateMatrixWorld(true)
+    this.root.getWorldQuaternion(this.rootQ)
+    // Ground height is the character root's own y; PlayerModel roots sit on the pitch.
+    const groundY = this.root.getWorldPosition(this.a).y
+    const gait = GAITS[clip as CycleLocomotionClip]
+    const phase = gait ? ((clipTime % gait.duration) + gait.duration) % gait.duration / gait.duration : 0
+    for (const side of ['left', 'right'] as const) {
+      if (gait) {
+        // Exact FootPlant..FootLift windows from the authored marker schedule.
+        const p = side === 'left' ? phase : (phase + 0.5) % 1
+        this.updateLeg(side, groundY, p < gait.duty)
+      } else {
+        this.updateLeg(side, groundY, undefined)
+      }
+    }
+    // Keep the cached transforms coherent for any caller that inspects the rig immediately.
+    this.root.updateMatrixWorld(true)
+  }
+
+  private worldSole(side: FootSide, out: THREE.Vector3) {
+    const shin = this.bones[side].shin
+    return out.copy(SOLE_LOCAL).applyMatrix4(shin.matrixWorld)
+  }
+
+  private localGroundClearance(side: FootSide, groundY: number) {
+    const shin = this.bones[side].shin
+    let minY = Infinity
+    for (const point of SOLE_POINTS) {
+      this.p.set(point[0], point[1], point[2]).applyMatrix4(shin.matrixWorld)
+      if (this.p.y < minY) minY = this.p.y
+    }
+    return minY - groundY
+  }
+
+  private updateLeg(side: FootSide, groundY: number, scheduledPlanted?: boolean) {
+    const clearance = this.localGroundClearance(side, groundY)
+    // Cyclic gaits use the marker schedule exactly; one-shot clips fall back to a clearance window.
+    const planted = scheduledPlanted === undefined
+      ? (this.planted[side] ? clearance <= PLANT_EXIT : clearance <= PLANT_ENTER)
+      : scheduledPlanted
+    this.planted[side] = planted
+    if (!planted) {
+      this.locks[side] = null
+      return
+    }
+    let lock = this.locks[side]
+    if (!lock) {
+      this.worldSole(side, this.sole)
+      lock = this.sole.clone()
+      this.locks[side] = lock
+    }
+    this.solve(side, lock)
+  }
+
+  private solve(side: FootSide, targetWorld: THREE.Vector3) {
+    const { thigh, shin } = this.bones[side]
+    // Current knee (thigh origin) and target in world space.
+    thigh.getWorldPosition(this.hip)
+    this.target.copy(targetWorld)
+    this.dir.subVectors(this.target, this.hip)
+    let rawDistance = this.dir.length()
+    const minReach = Math.abs(this.l1 - this.l2) + 0.01
+    const maxReach = this.l1 + this.l2 - MAX_REACH_MARGIN
+    // If the authored pelvis is a few centimetres too high for the locked foot, let the pelvis
+    // sink instead of stretching or dragging the planted shoe. Mixer.update resets it next frame.
+    if (rawDistance > maxReach) {
+      this.hips.position.y -= rawDistance - maxReach
+      this.hips.updateMatrixWorld(true)
+      thigh.getWorldPosition(this.hip)
+      this.dir.subVectors(this.target, this.hip)
+      rawDistance = this.dir.length()
+    }
+    const distance = THREE.MathUtils.clamp(rawDistance, minReach, maxReach)
+    if (rawDistance < 1e-6) return
+    this.dir.multiplyScalar(1 / rawDistance)
+    // Pole direction: character-forward projected perpendicular to the hip->foot line.
+    this.pole.set(0, 0, 1).applyQuaternion(this.rootQ)
+    this.pole.addScaledVector(this.dir, -this.pole.dot(this.dir))
+    if (this.pole.lengthSq() < 1e-6) this.pole.set(0, 1, 0)
+    else this.pole.normalize()
+    const a = (this.l1 * this.l1 - this.l2 * this.l2 + distance * distance) / (2 * distance)
+    const h = Math.sqrt(Math.max(0, this.l1 * this.l1 - a * a))
+    // Desired knee position in world space.
+    this.knee.copy(this.hip).addScaledVector(this.dir, a).addScaledVector(this.pole, h)
+
+    // --- Thigh: rotate its local -Y axis to point at the desired knee ---
+    thigh.getWorldQuaternion(this.q1)
+    this.a.set(0, -1, 0).applyQuaternion(this.q1)
+    this.b.subVectors(this.knee, this.hip).normalize()
+    this.q2.setFromUnitVectors(this.a, this.b)
+    const newThighWorld = this.q3.copy(this.q2).multiply(this.q1)
+    const parent = thigh.parent
+    if (parent) parent.getWorldQuaternion(this.q2)
+    else this.q2.identity()
+    thigh.quaternion.copy(this.q2.invert().multiply(newThighWorld))
+    thigh.updateMatrixWorld(true)
+
+    // --- Shin: rotate the sole reference vector from the updated knee onto the lock target ---
+    shin.getWorldQuaternion(this.q1)
+    this.a.copy(SOLE_LOCAL).applyQuaternion(this.q1).normalize()
+    shin.getWorldPosition(this.vNoAlloc)
+    this.b.subVectors(this.target, this.vNoAlloc)
+    if (this.b.lengthSq() < 1e-8) return
+    this.b.normalize()
+    this.q2.setFromUnitVectors(this.a, this.b)
+    const newShinWorld = this.q3.copy(this.q2).multiply(this.q1)
+    thigh.getWorldQuaternion(this.q2)
+    shin.quaternion.copy(this.q2.invert().multiply(newShinWorld))
+    shin.updateMatrixWorld(true)
+  }
+}
