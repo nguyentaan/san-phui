@@ -1,5 +1,14 @@
 # SÂN PHỦI · Version history
 
+## v0.45.0 · Visible net ripples, clear “VÀO!!!” title, S switch and match intro
+
+- Goal net impact is now unmistakable: the 1px line net was replaced with a lightweight procedural ribbon mesh (back, roof and sides; ~2.1k triangles for a full goal, ~604 for 1v1) that bulges around the real ball and sends a travelling ripple across the back panel with in-plane sway. Physics unchanged; the existing back-net spring tests still pass, and vertices reset after the result.
+- Goal impact camera keeps the goalkeeper out of the shot: it now sits closer to the goal line on the pitch side and offsets to the side away from the goal-side keeper, solving for at least 0.85 m perpendicular sightline clearance while preserving mirroring, pitch bounds, focus framing and 1v1 small-goal support. `motion-checks.mjs` adds a 300-case clearance suite.
+- “VÀO!!!” keeps its Vietnamese diacritics: the ribbon clip-path moved to pseudo-elements so the grave accent is no longer clipped, the title is now pale yellow with a heavier ink outline on a darker red/blue ribbon, and expensive full-screen blend/filter effects were removed. Layout still fits desktop 1280x800 and phone landscape 844x390.
+- Off-ball player switch on **S**: a fresh `S` press when the human does not have the ball in open play switches once to the nearest red teammate and discards its charge, so releasing S cannot pass/tackle; holding S does not repeat, on-ball S still charges/passes as before, and Q still works. HUD and pause help mention S/Q; touch `Chuyền` shares the same `InputManager` edge.
+- New comic match-intro transition on entering/starting a play: shown on initial load after the first drawn frame, on mode changes (1v1–5v5, 5 cú sút, cup), cup rounds and rematches, but not on kickoffs/restarts/goals/R resets. `matchSerial` increments only in `startMatch`; the overlay auto-dismisses in 1.6 s (1.4 s reduced motion), can be skipped by pointer or key, never pauses the clock or changes rules, and sits below PauseMenu and above GoalMoment.
+- Tests: `check-duel.mjs` adds InputManager S-edge/discard and matchSerial trigger checks; `motion-checks.mjs` adds keeper-clearance; `browser-check.mjs` verifies the match intro appears/skips and dismisses it before screenshots. Version synced to **0.45.0** in `package.json`, both root `package-lock.json` entries and `index.html`; all existing gates and keeper/balance suites pass.
+
 ## v0.44.0 · Speed-synced strides and additive lean from Three.js animation built-ins
 
 - Walk/run/sprint playback cadence now follows each player's real ground speed through `AnimationAction.timeScale` (human uses the movement velocity; bots measure visual displacement and ignore teleport/reset jumps). Stride phase still carries across clip changes.

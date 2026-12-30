@@ -1,4 +1,3 @@
-import { BALL_CONFIG } from '../core/AssetConfig'
 import { gameRuntime } from '../core/GameRuntime'
 import { useStore } from 'zustand'
 import { match, targetFor } from '../systems/Match'
@@ -13,12 +12,25 @@ import { PALETTE } from '../../shared/constants/palette'
 import type { PitchConfig } from '../../shared/types/game'
 import { DEFAULT_PITCH } from '../core/GameConfig'
 import { CENTER_RADIUS, PENALTY_RADIUS, getFieldBounds } from '../core/FieldBounds'
+import { buildNetMesh, deformNetMesh, resetNetMesh, type NetMesh } from './netMotion'
 
 const APRON = toon({ color: '#5FA83C' })
 const CONCRETE_RUNOFF = toon({ color: '#C4A982' })
 const LINE_MATERIAL = new THREE.MeshBasicMaterial({ color: PALETTE.lineWhite })
 const POST_MATERIAL = toon({ color: '#FFFFFF' })
-const NET_MATERIAL = new THREE.LineBasicMaterial({ color: '#DCE8EC', transparent: true, opacity: 0.38 })
+// Procedural ribbons read as a real net from the goal close-up; lines were too thin to see it move.
+const NET_MATERIAL = new THREE.MeshBasicMaterial({
+  color: '#E8F3F6',
+  transparent: true,
+  opacity: 0.82,
+  side: THREE.DoubleSide,
+  depthWrite: false,
+})
+
+interface PitchNet {
+  mesh: NetMesh
+  geometry: THREE.BufferGeometry
+}
 
 const postRadius = 0.06
 const GOAL_POST_GEOMETRY = new THREE.CylinderGeometry(postRadius, postRadius, 1, 10)
@@ -176,43 +188,41 @@ function Goal({ side, halfLength, config }: GoalProps) {
 
   const target = useStore(match, state => state.challenge && side === 1 && state.phase.kind === 'playing'
     ? targetFor(state.challenge.attempt) : null)
-  const netGeometry = useMemo(
-    () => buildNetGeometry(goalWidth, goalHeight, goalDepth),
-    [goalWidth, goalHeight, goalDepth],
-  )
+  const net = useMemo<PitchNet>(() => {
+    const mesh = buildNetMesh(goalWidth, goalHeight, goalDepth)
+    const geometry = new THREE.BufferGeometry()
+    geometry.setAttribute('position', new THREE.BufferAttribute(mesh.base.slice(), 3))
+    geometry.setIndex(mesh.indices)
+    return { mesh, geometry }
+  }, [goalWidth, goalHeight, goalDepth])
+  useEffect(() => () => net.geometry.dispose(), [net])
   const pulse = useRef(0)
-  const back = useMemo(() => {
-    const points = netGeometry.getAttribute('position')
-    const indices: number[] = []
-    for (let i = 0; i < points.count; i++) {
-      if (Math.abs(points.getX(i) - goalDepth) < 0.001) indices.push(i)
-    }
-    return indices
-  }, [netGeometry, goalDepth])
   useFrame((_, delta) => {
     const { paused, phase } = match.getState()
     if (paused) return
     const scored = phase.kind === 'result' && phase.result === (side === 1 ? 'goal' : 'away')
-    if (!scored && pulse.current === 0) return
-    pulse.current = scored ? pulse.current + Math.min(delta, 0.05) : 0
-    const hit = gameRuntime.netImpact
-    const t = Math.max(0, pulse.current - hit.delay)
-    const amplitude = Math.min(0.52, hit.speed * 0.03)
-    const ball = gameRuntime.ballPosition
-    const stretch = scored ? Math.max(0, side * ball.x - halfLength - goalDepth + BALL_CONFIG.radius) : 0
-    const points = netGeometry.getAttribute('position')
-    for (const i of back) {
-      const z = points.getZ(i), y = points.getY(i)
-      const distance = Math.hypot(z - hit.z, y - hit.y)
-      const local = Math.max(0, t - distance * 0.045)
-      const wave = Math.sin(local * 19) * Math.exp(-5.6 * local)
-      const pinned = Math.min(1, (halfGoal - Math.abs(z)) * 4, y * 6, (goalHeight * 0.9 - y) * 5)
-      const contact = Math.hypot(z - ball.z, y - ball.y)
-      const pocket = stretch * Math.exp(-3.5 * Math.max(0, contact - 0.22) ** 2)
-      const ripple = amplitude * wave * Math.exp(-distance * 1.35)
-      const offset = stretch > 0 ? Math.max(pocket, ripple) : ripple
-      points.setX(i, goalDepth + offset * Math.max(0,pinned))
+    const points = net.geometry.getAttribute('position') as THREE.BufferAttribute
+    const positions = points.array as Float32Array
+    if (!scored) {
+      // Reset every back-panel vertex to its rest position once the goal result ends.
+      if (pulse.current !== 0) {
+        pulse.current = 0
+        resetNetMesh(net.mesh, positions)
+        points.needsUpdate = true
+      }
+      return
     }
+    pulse.current += Math.min(delta, 0.05)
+    deformNetMesh(net.mesh, positions, {
+      elapsed: pulse.current,
+      side,
+      halfLength,
+      goalDepth,
+      halfGoal,
+      backTop: goalHeight * 0.9,
+      ball: gameRuntime.ballPosition,
+      impact: gameRuntime.netImpact,
+    })
     points.needsUpdate = true
   })
 
@@ -249,58 +259,9 @@ function Goal({ side, halfLength, config }: GoalProps) {
       <mesh position={[frontX + side * (goalDepth / 2), 0.04, -halfGoal]} rotation={[0, 0, Math.PI / 2]} material={POST_MATERIAL} scale={[0.5, goalDepth, 0.5]} geometry={GOAL_POST_GEOMETRY} />
       <mesh position={[frontX + side * (goalDepth / 2), 0.04, halfGoal]} rotation={[0, 0, Math.PI / 2]} material={POST_MATERIAL} scale={[0.5, goalDepth, 0.5]} geometry={GOAL_POST_GEOMETRY} />
 
-      <lineSegments geometry={netGeometry} material={NET_MATERIAL} position={[frontX, 0, 0]} scale={[side, 1, 1]} />
+      <mesh geometry={net.geometry} material={NET_MATERIAL} position={[frontX, 0, 0]} scale={[side, 1, 1]} frustumCulled={false} />
     </group>
   )
 }
 
-/** Wireframe net covering back, roof and sides (local +X points outward from goal line). */
-function buildNetGeometry(width: number, height: number, depth: number): THREE.BufferGeometry {
-  const points: number[] = []
-  const push = (x1: number, y1: number, z1: number, x2: number, y2: number, z2: number) => {
-    points.push(x1, y1, z1, x2, y2, z2)
-  }
-  const half = width / 2
-  const backTop = height * 0.9
-  const stepsZ = 24
-  const stepsY = 12
-  const stepsX = 6
 
-  // Split strands at every intersection so only the pocket around the ball stretches.
-  for (let i = 0; i <= stepsZ; i++) {
-    const z = -half + width * i / stepsZ
-    for (let j = 0; j <= stepsY; j++) {
-      const y = backTop * j / stepsY
-      if (i < stepsZ) push(depth,y,z,depth,y,z + width / stepsZ)
-      if (j < stepsY) push(depth,y,z,depth,y + backTop / stepsY,z)
-    }
-  }
-  // Roof
-  for (let i = 0; i <= stepsZ; i++) {
-    const z = -half + (width * i) / stepsZ
-    push(0, height, z, depth, backTop, z)
-  }
-  for (let i = 0; i <= stepsX; i++) {
-    const t = i / stepsX
-    const x = depth * t
-    const y = height - (height - backTop) * t
-    push(x, y, -half, x, y, half)
-  }
-  // Sides
-  for (const z of [-half, half]) {
-    for (let i = 0; i <= stepsX; i++) {
-      const t = i / stepsX
-      const x = depth * t
-      const y = height - (height - backTop) * t
-      push(x, 0, z, x, y, z)
-    }
-    for (let j = 0; j <= stepsY; j++) {
-      const t = j / stepsY
-      push(0, height * t, z, depth, backTop * t, z)
-    }
-  }
-
-  const geometry = new THREE.BufferGeometry()
-  geometry.setAttribute('position', new THREE.Float32BufferAttribute(points, 3))
-  return geometry
-}

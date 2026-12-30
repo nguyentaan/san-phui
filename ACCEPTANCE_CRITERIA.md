@@ -218,6 +218,16 @@ Reference frames from the product owner: (1) a close-up of the ball hitting the 
 | N2-05 | Player-facing gamepad mapping documented in Vietnamese in README and pause help; AD-8/CHANGELOG updated; version synced (0.39.0); zero simulation/balance change (balance digests identical); all existing gates/browser checks pass. | A + R + M |
 | N2-06 | Physical controller hardware check in a real browser (stick/sprint, A charge/release/low, D-pad aim, Start pause/resume, disconnect mid-charge); mocked Gamepad API tests + browser smoke if hardware unavailable, recorded as NOT VERIFIED otherwise. | M |
 
+## R2 - Post-v0.44 polish (goal net/title, S switch, match intro)
+
+| ID | Criterion | Evidence |
+|---|---|---|
+| R2-01 | Goal net visibly reacts on every goal (both goals, all sizes including 1v1 small goals): procedural net strands are readable and the back net shows a clear pocket/bulge plus a travelling ripple with in-plane motion, resets after the result, and preserves the existing Rapier net stretch/return physics assertions in `check-duel.mjs`. | A + R + M |
+| R2-02 | Goal impact camera frames the ball and rippling net without the goal-side goalkeeper blocking the view (side offset away from the keeper on the pitch side, never behind the net), while keeping mirroring, pitch bounds, ball/impact tracking, focus and 1v1 tests passing. | A + R + M |
+| R2-03 | Hero title renders full Vietnamese diacritics as `VÀO!!!` with the grave accent visible (no clip-path clipping) and clear contrast on both red and blue ribbons, fits desktop 1280x800 and phone landscape 844x390, preserves existing goal-overlay test selectors/custom properties, and avoids unnecessary heavy full-screen blend/mask cost. | A + R + M |
+| R2-04 | When the human does not have the ball in open play, a fresh S press switches to the nearest red teammate once per press; holding S does not repeat, releasing S does not pass/tackle, S while holding the ball/restart keeps its existing charge/pass behavior, and Q continues to work. Touch and gamepad B map through the same InputManager without regressions; help copy mentions S. | A + R + M |
+| R2-05 | A comic Vietnamese match-intro transition shows when entering/starting a new match (initial load after the first drawn frame, mode change 1v1-5v5/challenge/cup, rematch) but not on ordinary kickoffs/restarts; it auto-dismisses (~1.4-1.8 s), can be skipped, does not block focus/rules or pause the clock, stays below PauseMenu and above GoalMoment, fits desktop and phone landscape, and respects `prefers-reduced-motion: reduce` with a calm fade. | A + R + M |
+
 ## Completion rule
 
 A requirement in `GOAL.md` / `ROADMAP.md` is marked **Done** in `PROGRESS.md` only when:

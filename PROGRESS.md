@@ -12,9 +12,9 @@
 | Repository state at initialization | Pre-existing uncommitted `package.json` / `package-lock.json` change adding `@opencode-ai/sdk@^1.19.6`; preserved untouched and excluded from initialization checkpoint. |
 | OpenCode | 1.19.6 |
 | Runtime | Node v24.21.0, npm 11.19.0, Windows / PowerShell |
-| Active branch | `feature/movement-framerate-independence` (stacked on integrated v0.38.0 `02f77d8`); N1 QA PASS, commit pending; integration branch `feature/f4-goal-cinematics` pushed as `origin/feature/feedback-sprint-v0.38`, PR #37 |
-| Current phase | **Post-feedback essential features** — feedback sprint v0.38.0 integrated with upstream & PR #37 open; N1 movement precision (v0.38.1) Done; next N2 gamepad support. |
-| Current task | **N2 — Gamepad support** (next branch/PR). |
+| Active branch | `main` after PR #47 merge (`feature/post-v0.44-polish` @ `160b8e3` reviewed); v0.45.0 released. |
+| Current phase | **Post-v0.44 polish (R2)** — goal net ripple/camera/title, off-ball S switch, match intro transition; v0.45.0 Done. |
+| Current task | **None** — R2 complete (QA cycle-2 PASS); release `v0.45.0` published. |
 | Blockers | None. See "Environment notes and open risks". |
 
 ## Status legend
@@ -148,6 +148,13 @@ Both custom agents are reusable by the Lead for every future task via the `subag
 | F4-1 | Cinematic goal celebrations — cycle 1 | `game-developer` | `qa-reviewer` | **FAIL** (2 Major: G-05 balance regression 4v4 run-in 55% from keeper simulation during longer result; impact beat missing rendered ball/staging invalid; Minors HUD/nameplate clutter, reduced-motion evidence, 1v1 pitch) | QA cycle-1 report; fixes delegated | 2026-12-30 |
 | F4-2 | F4 cycle-2 rework: freeze keeper during result + canonical kickoff reset (1.65 vs 2.8 parity); real Rapier ball corner-goal staging; impact camera/overlay recomposition; HUD/nameplate hide; live reduced motion + browser emulation; 1v1 active pitch; early reset easing | `game-developer` | `qa-reviewer` (cycle-2 re-review) | **PASS** (F4-01…F4-06 + G-01…G-12; no Blocker/Major) | `docs/reviews/2026-12-30-f4-goal-cinematics.md`; check-duel `Result-duration independence passed`; balance: 5v5 normal 75%, run-in 45/30/35/0/15/0% all ≤50%; build/lint 0 (667 modules, 0.37.0); keeper-arena normal/easy/hard 0; keeper-scenes 0; browser-check 26 checks true, errors [], screenshots inspected (real ball at net corner, clean hero/phone/own-goal/reduced) | 2026-12-30 |
 
+## R2 post-v0.44 polish cycle log
+
+| Cycle | Task | Implementer | Reviewer | Verdict | Evidence | Date |
+|---|---|---|---|---|---|---|
+| R2-1 | Goal net ripple/camera/title, off-ball S switch, match intro (v0.45.0, PR #47) | `game-developer` ×2 + Lead integration | `qa-reviewer` (session `ses_d39f11daeffeKDo5vz5vkZOnmT`) | **BLOCKED** (R2-03/R2-04 PASS; B1 QA allowlist missing motion-checks; B2 intro visual/auto-dismiss evidence; B3 net motion not headless-tested; N1 comment, N2 PROGRESS) | QA report in conversation; build/lint/check-duel/keeper-arena normal+easy+hard/keeper-scenes/browser-check 27 checks exit 0; Lead browser visual confirmed VÀO accent, net bulge/ripple and keeper-free impact camera | 2026-12-30 |
+| R2-2 | Extract pure net motion module + deterministic net tests; CSS-animation intro lifetime + deterministic browser-check intro capture/auto-dismiss/phone/reduced/key-skip; QA allowlist motion-checks; GoalCamera root comment | `game-developer` ×2 + Lead | `qa-reviewer` (cycle-2 re-review) | **PASS** (R2-01…R2-05 + G-01…G-12; no Blocker/Major; Minors: A<0 keeper-clearance branch not in 300-case grid, headless intro dismiss timing subject to SwiftShader frame delay) | QA report `docs/reviews/2026-12-30-r2-post-v0.44.md`; HEAD `160b8e3`; motion-checks exit 0 (`goalImpact 300 cases minClearance 0.841 m`, `netMotion pocketPeak 0.459/ripple normal 0.249/sway 0.091/resetExact true`); build/lint (scoped+full)/check-duel/keeper-arena normal+easy+hard/keeper-scenes/browser-check 27 checks exit 0; `00-match-intro.png`, `04-intro-phone.png`, `07-intro-reduced-phone.png`, goal screenshots inspected; `VÀO!!!` accent verified | 2026-12-30 |
+
 ## Feedback task packets
 
 ### F1 — Critical goalkeeper reflex speed and smoothness (cycle 1/5, delegate first)
@@ -224,4 +231,5 @@ No remote push performed or authorized.
 - 2026-12-29 — Recorded completed balance matrix, QA PASS report link, real subagent delegation evidence, QA Minor fixes, P1 readiness findings and criteria clarifications.
 - 2026-12-30 — Added feedback sprint F1–F4 criteria; F1 cycle 1 implemented + QA BLOCKED (manual); cycle 2 rework after product-owner playtest; QA PASS; F1 marked Done; Yuka spike evaluated and rejected/removed.
 - 2026-12-30 — F2 implemented (cycle 2 PASS after rebound-lock fix), F3 names/scorer PASS, F4 cinematics PASS (cycle 2 after balance/impact fixes); synced upstream `origin/main` v0.37.1 with QA merge PASS as v0.38.0; merge commit `e462ac5`; pushed `feature/feedback-sprint-v0.38`, opened PR #37.
-- 2026-12-30 — N1 frame-rate independent movement implemented (v0.38.1), QA PASS with no Blocker/Major/Minor; full P1 suite added; PR pending.
+- 2026-12-30 - N1 frame-rate independent movement implemented (v0.38.1), QA PASS with no Blocker/Major/Minor; full P1 suite added; PR pending.
+- 2026-12-30 - R2 post-v0.44 polish (v0.45.0) goal net ribbon/ripple + keeper-clear camera + VÀO diacritic fix, off-ball S switch, match intro transition; QA cycle 1 BLOCKED on verification gaps, cycle 2 PASS; PR #47 merged and GitHub Release v0.45.0 published.

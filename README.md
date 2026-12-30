@@ -8,7 +8,7 @@ Chọn **5 cú sút** để thử ghi bàn vào góc có vòng vàng. Dùng **1 
 
 Trong trận đấu, giữ **S**, **A** hoặc **W** khi đá biên và phạt góc để canh lực, thả phím để chuyền. Phím mũi tên chọn đồng đội được khoanh vòng; S, A và W chuyền cho người đó, còn D đá theo hướng mũi tên. Khi đối thủ giao bóng hoặc đá phạt, dùng phím mũi tên để chọn vị trí phòng ngự. Nhấn **P** để đổi chế độ và độ khó.
 
-Dùng phím mũi tên để di chuyển và ngắm. Giữ **S** để tăng lực chuyền hoặc **D** để tăng lực sút, thả phím để đá. **E** chạy nhanh, **W** chọc khe, **Z + D** sút xoáy, nhấn **D** hai lần để sút chìm. **A** chuyền bổng khi có bóng và xoạc khi không có bóng. **Q** đổi người khi phòng thủ. Nhấn **P** để xem hướng dẫn.
+Dùng phím mũi tên để di chuyển và ngắm. Giữ **S** để tăng lực chuyền hoặc **D** để tăng lực sút, thả phím để đá. **E** chạy nhanh, **W** chọc khe, **Z + D** sút xoáy, nhấn **D** hai lần để sút chìm. **A** chuyền bổng khi có bóng và xoạc khi không có bóng. **S** hoặc **Q** đổi người khi không cầm bóng. Nhấn **P** để xem hướng dẫn.
 
 ### Tay cầm
 
@@ -17,7 +17,7 @@ Trình duyệt hỗ trợ tay cầm chuẩn (USB/Bluetooth, `mapping: "standard"
 - **Cần trái**: di chuyển analog (vùng chết nhỏ ở giữa); đẩy hết cỡ để chạy nhanh. Cần trái không đổi hướng ngắm. Khi đang dùng cần cảm ứng thì cần cảm ứng được ưu tiên.
 - **D-pad**: trái/phải ngắm góc trái/phải (`-1` / `+1`), lên ngắm giữa (`0`) — dùng cho trận đấu, đá phạt và thử thách 5 cú sút.
 - **A**: sút — giữ để tăng lực, thả để đá; nhấn **A** hai lần liên tiếp để sút chìm. Trong thử thách 5 cú sút, **A** là nút sút.
-- **B**: chuyền (giữ để tăng lực, thả để chuyền).
+- **B**: chuyền (giữ để tăng lực, thả để chuyền); khi không cầm bóng, nhấn **B** để đổi người.
 - **X**: xoạc khi không có bóng / chuyền bổng khi có bóng; ở đá phạt, giữ **X** để canh lực chuyền bổng.
 - **Y**: đổi người khi phòng thủ.
 - **LB**: chọc khe (giữ để canh lực ở đá phạt).

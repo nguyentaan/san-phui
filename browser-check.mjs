@@ -145,6 +145,59 @@ async function main() {
     summary.screenshots.push(file)
   }
   const key = (type, code, keyName) => evaluate(`window.dispatchEvent(new KeyboardEvent('${type}', { code: '${code}', key: '${keyName}', bubbles: true }))`)
+  const waitFor = async (check, timeout = 6000) => {
+    const end = Date.now() + timeout
+    while (Date.now() < end) {
+      if (await check()) return true
+      await sleep(100)
+    }
+    return false
+  }
+  const skipIntro = async () => {
+    await evaluate(`(() => {
+      const el = document.querySelector('.match-intro')
+      if (el) el.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }))
+      return !!el
+    })()`)
+    return waitFor(() => evaluate(`!document.querySelector('.match-intro')`), 2500)
+  }
+  const fitsRect = (rect, viewport) => !!rect && !!viewport && rect[0] >= -2 && rect[1] >= -2 &&
+    rect[0] + rect[2] <= viewport[0] + 2 && rect[1] + rect[3] <= viewport[1] + 2
+  // Poll inside the page so detection and optional animation freezing happen in one task on slow renderers.
+  const waitIntro = ({ label = '', timeout = 4000, pause = false } = {}) => evaluate(`new Promise(resolve => {
+    const started = performance.now()
+    const label = ${JSON.stringify(label)}
+    const look = () => {
+      const el = document.querySelector('.match-intro')
+      if (el && (!label || el.textContent.includes(label))) {
+        let pausedAnimations = 0
+        if (${pause ? 'true' : 'false'}) {
+          const animations = document.getAnimations()
+          for (const animation of animations) {
+            animation.pause()
+            const end = animation.effect?.getComputedTiming?.().endTime ?? 420
+            animation.currentTime = Math.min(420, end * 0.35)
+          }
+          pausedAnimations = animations.length
+        }
+        const card = el.querySelector('.match-intro-card')
+        const wipe = el.querySelector('.match-intro-wipe')
+        const rect = card?.getBoundingClientRect()
+        const cardStyle = card ? getComputedStyle(card) : null
+        const rootStyle = getComputedStyle(el)
+        return resolve({
+          role: el.getAttribute('role'), text: el.textContent, serial: el.dataset.serial, reduced: el.dataset.reduced,
+          animationName: rootStyle.animationName, animationDuration: rootStyle.animationDuration, pausedAnimations,
+          cardOpacity: cardStyle?.opacity ?? null, cardAnimationName: cardStyle?.animationName ?? null,
+          wipeDisplay: wipe ? getComputedStyle(wipe).display : null,
+          cardRect: rect ? [rect.x, rect.y, rect.width, rect.height] : null, viewport: [innerWidth, innerHeight],
+        })
+      }
+      if (performance.now() - started > ${timeout}) return resolve(null)
+      setTimeout(look, 16)
+    }
+    look()
+  })`)
   const keeper = () => evaluate(`(() => {
     const runtime = window.__sanPhuiRuntime, blue = runtime?.awayMotion
     return blue ? { state: blue.state, events: blue.events, attempts: blue.attempts, delay: blue.delay,
@@ -165,16 +218,13 @@ async function main() {
     return { title: document.title, canvas: canvas ? [canvas.width, canvas.height] : null,
       webgl: !!gl, contextLost: gl ? gl.isContextLost() : null, keys: Object.keys(window.__sanPhuiRuntime || {}).length }
   })()`)
+  // R2: a new-play match intro appears after the first drawn frame. Freeze its CSS animations so the
+  // capture is deterministic on slow SwiftShader, and verify the card is actually painted and fits.
+  summary.intro = {}
+  summary.intro.initial = await waitIntro({ timeout: 6000, pause: true })
+  await shot('00-match-intro.png')
+  summary.intro.initialSkipped = await skipIntro()
   await shot('01-initial.png')
-
-  const waitFor = async (check, timeout = 6000) => {
-    const end = Date.now() + timeout
-    while (Date.now() < end) {
-      if (await check()) return true
-      await sleep(100)
-    }
-    return false
-  }
 
   // F3: HUD controlled card and on-pitch nameplates are present at kickoff.
   await waitFor(() => evaluate(`(window.__sanPhuiRuntime?.nameTags ?? 0) >= 10`), 4000)
@@ -210,6 +260,11 @@ async function main() {
     return !!button
   })()`)
   summary.modes.oneVsOneClicked = await click('1v1')
+  // Do not pause this one: its CSS lifetime must auto-dismiss on its own after the mode change.
+  summary.intro.oneVsOne = await waitIntro({ label: '1v1', timeout: 3500 })
+  const dismissStart = Date.now()
+  summary.intro.oneVsOneAutoDismissed = await waitFor(() => evaluate(`!document.querySelector('.match-intro')`), 5000)
+  summary.intro.oneVsOneDismissMs = Date.now() - dismissStart
   await waitFor(() => evaluate(`!window.__sanPhuiRuntime.homeMotion && !window.__sanPhuiRuntime.awayMotion`), 5000)
   summary.modes.oneVsOne = await evaluate(`(() => {
     const pressed = [...document.querySelectorAll('button')].filter(b => b.getAttribute('aria-pressed') === 'true').map(b => b.textContent.trim())
@@ -218,6 +273,22 @@ async function main() {
   })()`)
   await shot('03-1v1.png')
   summary.modes.fiveVsFiveClicked = await click('5v5')
+  // Pause the 5v5 intro, verify the phone-landscape card fits, then skip it with a key press.
+  summary.intro.fiveVsFive = await waitIntro({ label: '5v5', timeout: 3500, pause: true })
+  await send('Emulation.setDeviceMetricsOverride', { width: 844, height: 390, deviceScaleFactor: 1, mobile: false })
+  await sleep(80)
+  summary.intro.fiveVsFivePhone = await evaluate(`(() => {
+    const el = document.querySelector('.match-intro')
+    const card = el?.querySelector('.match-intro-card')
+    const rect = card?.getBoundingClientRect()
+    return el ? { animationName: getComputedStyle(el).animationName, cardOpacity: card ? getComputedStyle(card).opacity : null,
+      cardRect: rect ? [rect.x, rect.y, rect.width, rect.height] : null, viewport: [innerWidth, innerHeight] } : null
+  })()`)
+  await shot('04-intro-phone.png')
+  await key('keydown', 'Enter', 'Enter')
+  summary.intro.keySkipped = await waitFor(() => evaluate(`!document.querySelector('.match-intro')`), 2500)
+  await key('keyup', 'Enter', 'Enter')
+  await send('Emulation.setDeviceMetricsOverride', { width: 1280, height: 800, deviceScaleFactor: 1, mobile: false })
   await waitFor(() => evaluate(`!!window.__sanPhuiRuntime.homeMotion && !!window.__sanPhuiRuntime.awayMotion`), 5000)
   summary.modes.fiveVsFive = await evaluate(`(() => {
     const pressed = [...document.querySelectorAll('button')].filter(b => b.getAttribute('aria-pressed') === 'true').map(b => b.textContent.trim())
@@ -302,6 +373,11 @@ async function main() {
   // F4: a real-physics match goal drives the impact/hero cinematic, the rendered ball sits in the net,
   // standard HUD/nameplates hide, pause freezes everything, reduced motion is respected live and state is restored.
   if (summary.devBridge) {
+    // Reduced-motion intro on a phone-landscape viewport: calm static card, no wipe panels, still fits.
+    await send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'reduce' }] })
+    await waitFor(() => evaluate(`window.matchMedia('(prefers-reduced-motion: reduce)').matches === true`), 2500)
+    await send('Emulation.setDeviceMetricsOverride', { width: 844, height: 390, deviceScaleFactor: 1, mobile: false })
+    await sleep(150)
     // Clean 5v5 scene so the human #10 is on the pitch and the ball body handle exists.
     await evaluate(`(async () => {
       const M = window.__sanPhuiCheckMatch
@@ -309,6 +385,12 @@ async function main() {
       await new Promise(resolve => setTimeout(resolve, 140))
       M.setMode(5)
     })()`)
+    summary.intro.reduced = await waitIntro({ label: '5v5', timeout: 5000, pause: true })
+    if (summary.intro.reduced) await shot('07-intro-reduced-phone.png')
+    summary.intro.reducedSkipped = await skipIntro()
+    await send('Emulation.setEmulatedMedia', { media: '', features: [] })
+    await send('Emulation.setDeviceMetricsOverride', { width: 1280, height: 800, deviceScaleFactor: 1, mobile: false })
+    summary.intro.mediaRestored = await waitFor(() => evaluate(`window.matchMedia('(prefers-reduced-motion: reduce)').matches === false`), 2500)
     await waitFor(() => evaluate(`(window.__sanPhuiRuntime?.nameTags ?? 0) >= 10 && !!window.__sanPhuiRuntime?.homeMotion && !!window.__sanPhuiBallBody`), 6000)
     await sleep(350)
 
@@ -587,6 +669,23 @@ async function main() {
       summary.goalCinematic.scorer?.ownGoal === false && impactOk && heroOk && ballOk)
   }
 
+  const intro = summary.intro || {}
+  const introFits = record => fitsRect(record?.cardRect, record?.viewport)
+  summary.checks.matchIntro = !!(
+    intro.initial && intro.initial.role === 'status' && String(intro.initial.text).includes('SÂN PHỦI') &&
+    intro.initial.pausedAnimations > 0 && Number(intro.initial.cardOpacity) > 0.5 && introFits(intro.initial) &&
+    String(intro.initial.animationName).includes('match-intro-lifetime') && intro.initialSkipped &&
+    intro.oneVsOne && String(intro.oneVsOne.text).includes('1v1') &&
+    String(intro.oneVsOne.animationName).includes('match-intro-lifetime') &&
+    intro.oneVsOneAutoDismissed && Number.isFinite(intro.oneVsOneDismissMs) &&
+    intro.fiveVsFive && String(intro.fiveVsFive.text).includes('5v5') &&
+    intro.fiveVsFivePhone && Number(intro.fiveVsFivePhone.cardOpacity) > 0.5 && introFits(intro.fiveVsFivePhone) &&
+    intro.keySkipped && intro.reduced && intro.reduced.reduced === 'true' &&
+    String(intro.reduced.animationName).includes('match-intro-reduced') &&
+    intro.reduced.wipeDisplay === 'none' && intro.reduced.cardAnimationName === 'none' &&
+    Number(intro.reduced.cardOpacity) > 0.5 && introFits(intro.reduced) &&
+    intro.reducedSkipped && intro.mediaRestored
+  )
   summary.checks.webgl = summary.page.webgl && summary.page.contextLost === false
   summary.checks.noErrors = summary.errors.length === 0
   summary.pass = Object.values(summary.checks).every(Boolean)

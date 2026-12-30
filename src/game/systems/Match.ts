@@ -31,6 +31,8 @@ export interface MatchSummary {
 
 export interface MatchState {
   phase: Phase
+  /** Bumped only when a new match, challenge, cup run or rematch starts; match intros watch it. */
+  matchSerial: number
   /** Players per side. Zero is shooting practice. */
   size: number
   difficulty: Difficulty
@@ -71,7 +73,7 @@ const CELEBRATION_PRACTICE = 1.65
 const CELEBRATION_MATCH = 2.8
 
 const store = createStore<MatchState>(() => ({
-  phase: { kind: 'playing' }, size: 5, difficulty: 'normal', paused: false, number: 10,
+  phase: { kind: 'playing' }, matchSerial: 0, size: 5, difficulty: 'normal', paused: false, number: 10,
   goals: 0, away: 0, saves: 0, clock: MATCH_LENGTH, seconds: RESTART_LIMIT, challenge: null, cup: null, chargingPass: false, power: 0, struck: null, aim: 0, scorer: null, energy: 0, special: null, summary: null,
 }))
 
@@ -185,10 +187,11 @@ export function setMode(size: number) {
 }
 
 function startMatch(size: number) {
+  const matchSerial = store.getState().matchSerial + 1
   remaining = MATCH_LENGTH
   tally = { red: 0, blue: 0, tackles: 0, redTime: 0 }
   gauge = size ? 0 : 100
-  enter({ kind: 'playing' }, { ...store.getInitialState(), size, difficulty: store.getState().difficulty, energy: gauge })
+  enter({ kind: 'playing' }, { ...store.getInitialState(), size, difficulty: store.getState().difficulty, energy: gauge, matchSerial })
 }
 
 /** Takes effect at once, without restarting the match. */

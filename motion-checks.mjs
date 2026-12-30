@@ -279,4 +279,222 @@ assert.equal(stepSpeed({ x: 0, z: 0 }, { x: 2, z: 0 }, 1 / 60), 0, 'teleport/res
 assert.equal(stepSpeed({ x: 0, z: 0 }, { x: 0.2, z: 0 }, Number.NaN), 0)
 assert.equal(stepSpeed({ x: 0, z: 0 }, { x: 0.25, z: 0 }, 1 / 60), 12, 'visual speed is capped')
 
+// --- 7. Goal impact camera keeps the goal-side keeper out of the ball/net sightline. ---
+{
+  const { GoalCamera } = await import('./src/game/camera/GoalCamera.ts')
+  const camera = new GoalCamera()
+  const pitch = { halfLength: 13.6, halfWidth: 8.6, goalWidth: 4.4, goalHeight: 2.1, goalDepth: 1.5 }
+  const impactScene = (side, keeperZ, impactZ, elapsed) => ({
+    elapsed, duration: 2.8, goalSide: side, pitch,
+    keepers: [
+      { team: 1, x: -12.6, z: side === -1 ? keeperZ : 0 },
+      { team: -1, x: 12.6, z: side === 1 ? keeperZ : 0 },
+    ],
+    ballPosition: { x: side * 13.95, y: 0.8, z: impactZ },
+    netImpact: { y: 0.85, z: impactZ, speed: 18, delay: 0.05 },
+  })
+  // Horizontal distance from the keeper to the camera -> impact sightline, when the keeper lies on it.
+  const sightlineClearance = (pose, keeper) => {
+    const dx = pose.target.x - pose.position.x
+    const dz = pose.target.z - pose.position.z
+    const lengthSq = dx * dx + dz * dz
+    if (lengthSq < 1e-9) return 0
+    const u = ((keeper.x - pose.position.x) * dx + (keeper.z - pose.position.z) * dz) / lengthSq
+    if (u <= 0 || u >= 1) return Infinity
+    const px = pose.position.x + dx * u
+    const pz = pose.position.z + dz * u
+    return Math.hypot(keeper.x - px, keeper.z - pz)
+  }
+  let cases = 0
+  let minClearance = Infinity
+  let minPitchMargin = Infinity
+  for (const side of [1, -1]) {
+    for (const keeperZ of [-1.6, -0.8, 0, 0.55, 1.4]) {
+      for (const impactZ of [-1.8, -1.2, 0, 0.5, 1.4, 1.9]) {
+        for (const elapsed of [0, 0.2, 0.4, 0.6, 0.79]) {
+          const pose = camera.sample(impactScene(side, keeperZ, impactZ, elapsed))
+          assert.ok(pose.active && pose.phase === 'impact', `impact pose at ${elapsed}`)
+          const pitchMargin = pitch.halfLength - side * pose.position.x
+          minPitchMargin = Math.min(minPitchMargin, pitchMargin)
+          assert.ok(pitchMargin >= 1.0, `impact camera stays on the pitch side of the goal line (${pitchMargin.toFixed(2)} m)`)
+          assert.ok(Math.abs(pose.position.x) <= 12.8, `impact camera x inside bounds (${pose.position.x})`)
+          assert.ok(Math.abs(pose.position.z) <= 7.72, `impact camera z inside bounds (${pose.position.z})`)
+          const keeper = { x: side * 12.6, z: keeperZ }
+          const clearance = sightlineClearance(pose, keeper)
+          if (Number.isFinite(clearance)) {
+            minClearance = Math.min(minClearance, clearance)
+            assert.ok(clearance >= 0.8, `keeper clear of sightline at side ${side} keeperZ ${keeperZ} impactZ ${impactZ} t ${elapsed}: ${clearance.toFixed(3)} m`)
+          }
+          cases++
+        }
+      }
+    }
+  }
+  // Mirrored goals share the same z framing for symmetric scenes.
+  const plus = camera.sample(impactScene(1, 1.4, 1.4, 0.3))
+  const minus = camera.sample(impactScene(-1, 1.4, 1.4, 0.3))
+  assert.ok(Math.abs(plus.position.x + minus.position.x) < 1e-6, 'impact camera mirrors in x')
+  assert.ok(Math.abs(plus.position.z - minus.position.z) < 1e-6, 'impact camera keeps z when mirrored')
+  metrics.goalImpact = { cases, minKeeperClearance: +minClearance.toFixed(3), minPitchMargin: +minPitchMargin.toFixed(3) }
+}
+
+// --- 8. Goal net geometry and pocket/ripple deformation (R2-01 / R2-02, pure TS module). ---
+{
+  const { buildNetMesh, deformNetMesh, resetNetMesh, NET_MOTION } = await import('./src/game/scene/netMotion.ts')
+  const halfLength = 13.6
+  const full = { width: 4.4, height: 2.1, depth: 1.5 }
+  const small = { width: 1.6, height: 1.2, depth: 0.9 }
+
+  const checkMesh = (label, size) => {
+    const mesh = buildNetMesh(size.width, size.height, size.depth)
+    const vertexCount = mesh.base.length / 3
+    const backTop = size.height * 0.9
+    const half = size.width / 2
+    assert.ok(vertexCount > 0 && mesh.base.length % 3 === 0, `${label}: position buffer size`)
+    assert.ok(mesh.base.every(Number.isFinite), `${label}: finite rest positions`)
+    assert.ok(mesh.zPlane.length === mesh.backVertexCount && mesh.yPlane.length === mesh.backVertexCount && mesh.weight.length === mesh.backVertexCount, `${label}: back-panel metadata length`)
+    assert.ok(mesh.zPlane.every(Number.isFinite) && mesh.yPlane.every(Number.isFinite) && mesh.weight.every(Number.isFinite), `${label}: finite back-panel metadata`)
+    assert.ok(mesh.backVertexCount > 0 && mesh.backVertexCount < vertexCount, `${label}: back panel is a proper leading subset`)
+    assert.ok(mesh.indices.length > 0 && mesh.indices.length % 3 === 0, `${label}: triangle index count`)
+    assert.equal(mesh.triangleCount, mesh.indices.length / 3, `${label}: reported triangle count`)
+    for (let i = 0; i < mesh.indices.length; i += 3) {
+      const a = mesh.indices[i], b = mesh.indices[i + 1], c = mesh.indices[i + 2]
+      for (const idx of [a, b, c]) assert.ok(Number.isInteger(idx) && idx >= 0 && idx < vertexCount, `${label}: index in range`)
+      assert.ok(a !== b && b !== c && a !== c, `${label}: triangle has distinct vertices`)
+    }
+    for (let i = 0; i < mesh.backVertexCount; i++) {
+      assert.ok(Math.abs(mesh.base[i * 3] - size.depth) < 1e-5, `${label}: back vertex sits on the back plane`)
+      assert.ok(Math.abs(mesh.zPlane[i]) <= half + 0.03, `${label}: back z inside panel`)
+      assert.ok(mesh.yPlane[i] >= -0.03 && mesh.yPlane[i] <= backTop + 0.03, `${label}: back y inside panel`)
+      assert.ok(mesh.weight[i] >= 0 && mesh.weight[i] <= 1, `${label}: weight in [0, 1]`)
+    }
+    let pinned = 0, free = 0, maxWeight = 0
+    for (let i = 0; i < mesh.backVertexCount; i++) {
+      const w = mesh.weight[i]
+      maxWeight = Math.max(maxWeight, w)
+      if (w === 0) pinned++
+      if (w > 0) free++
+      const onEdge = Math.abs(mesh.zPlane[i]) >= half - 1e-9 || Math.abs(mesh.yPlane[i]) <= 1e-9 || Math.abs(mesh.yPlane[i] - backTop) <= 1e-9
+      if (onEdge) assert.equal(w, 0, `${label}: frame edge vertex is pinned (z ${mesh.zPlane[i]}, y ${mesh.yPlane[i]})`)
+    }
+    assert.ok(pinned > 0, `${label}: pinned edge vertices exist`)
+    assert.ok(free > 0, `${label}: free interior vertices exist`)
+    assert.ok(Math.abs(maxWeight - 1) < 1e-6, `${label}: interior reaches full weight`)
+    return { mesh, vertexCount, pinned, free }
+  }
+  const fullNet = checkMesh('full goal', full)
+  const smallNet = checkMesh('1v1 goal', small)
+  assert.ok(fullNet.mesh.triangleCount >= 1800 && fullNet.mesh.triangleCount <= 2600, `full goal triangle range (${fullNet.mesh.triangleCount})`)
+  assert.ok(fullNet.mesh.backVertexCount >= 1500, `full goal back panel size (${fullNet.mesh.backVertexCount})`)
+  assert.ok(smallNet.mesh.triangleCount >= 450 && smallNet.mesh.triangleCount <= 800, `1v1 goal triangle range (${smallNet.mesh.triangleCount})`)
+  assert.ok(smallNet.mesh.backVertexCount >= 300, `1v1 goal back panel size (${smallNet.mesh.backVertexCount})`)
+  assert.ok(smallNet.mesh.triangleCount < fullNet.mesh.triangleCount && smallNet.mesh.backVertexCount < fullNet.mesh.backVertexCount, '1v1 net is smaller than the full goal net')
+
+  const baseInput = (over = {}) => ({
+    elapsed: 0.4, side: 1, halfLength, goalDepth: full.depth, halfGoal: full.width / 2, backTop: full.height * 0.9,
+    ball: { x: halfLength - 2, y: 0.4, z: 0 }, impact: null, ...over,
+  })
+  const run = (mesh, input) => {
+    const positions = new Float32Array(mesh.base)
+    deformNetMesh(mesh, positions, input)
+    return positions
+  }
+  const diffStats = (mesh, positions) => {
+    let maxX = 0, minX = 0, maxY = 0, maxZ = 0, moved = 0
+    for (let i = 0; i < mesh.backVertexCount; i++) {
+      const dx = positions[i * 3] - mesh.base[i * 3]
+      const dy = positions[i * 3 + 1] - mesh.base[i * 3 + 1]
+      const dz = positions[i * 3 + 2] - mesh.base[i * 3 + 2]
+      maxX = Math.max(maxX, dx); minX = Math.min(minX, dx)
+      maxY = Math.max(maxY, Math.abs(dy)); maxZ = Math.max(maxZ, Math.abs(dz))
+      if (Math.abs(dx) > 1e-9 || Math.abs(dy) > 1e-9 || Math.abs(dz) > 1e-9) moved++
+    }
+    return { maxX, minX, maxY, maxZ, moved }
+  }
+
+  // Zero impact: ball before the back plane and no ripple leaves every vertex exactly at rest.
+  const rest = run(fullNet.mesh, baseInput())
+  assert.ok(rest.every((v, i) => v === fullNet.mesh.base[i]), 'net rests before the ball reaches the back plane')
+
+  // Pocket: a ball past the back plane bulges the back net around it and stays finite.
+  const pocketInput = baseInput({ ball: { x: halfLength + full.depth + 0.3, y: 0.85, z: 1.4 } })
+  const pocketPositions = run(fullNet.mesh, pocketInput)
+  assert.ok(pocketPositions.every(Number.isFinite), 'pocket positions stay finite')
+  const pocket = diffStats(fullNet.mesh, pocketPositions)
+  assert.ok(pocket.maxX > 0.05, `ball past the back plane bulges the pocket outward (${pocket.maxX.toFixed(3)} m)`)
+  let near = -1, nearDist = Infinity
+  for (let i = 0; i < fullNet.mesh.backVertexCount; i++) {
+    if (fullNet.mesh.weight[i] <= 0.5) continue
+    const d = Math.hypot(fullNet.mesh.zPlane[i] - 1.4, fullNet.mesh.yPlane[i] - 0.85)
+    if (d < nearDist) { nearDist = d; near = i }
+  }
+  assert.ok(near >= 0 && nearDist < 0.3, 'found a free back vertex near the ball')
+  const nearDx = pocketPositions[near * 3] - fullNet.mesh.base[near * 3]
+  assert.ok(nearDx > 0.1, `pocket near the ball pushes outward (${nearDx.toFixed(3)} m)`)
+  // Pinned edge vertices stay fixed even under the strongest pocket/ripple.
+  for (let i = 0; i < fullNet.mesh.backVertexCount; i++) {
+    if (fullNet.mesh.weight[i] !== 0) continue
+    const k = i * 3
+    assert.ok(pocketPositions[k] === fullNet.mesh.base[k] && pocketPositions[k + 1] === fullNet.mesh.base[k + 1] && pocketPositions[k + 2] === fullNet.mesh.base[k + 2], 'pinned edge vertices stay fixed')
+  }
+  // Side mirror: the same pocket works for the -X goal.
+  const mirrored = run(fullNet.mesh, baseInput({ side: -1, ball: { x: -(halfLength + full.depth + 0.3), y: 0.85, z: 1.4 } }))
+  assert.ok(diffStats(fullNet.mesh, mirrored).maxX > 0.05, 'mirrored -X goal bulges the pocket')
+  // 1v1 small goal pocket too.
+  const smallPocket = run(smallNet.mesh, baseInput({
+    goalDepth: small.depth, halfGoal: small.width / 2, backTop: small.height * 0.9,
+    ball: { x: halfLength + small.depth + 0.2, y: 0.5, z: 0.3 },
+  }))
+  assert.ok(smallPocket.every(Number.isFinite), '1v1 pocket positions stay finite')
+  assert.ok(diffStats(smallNet.mesh, smallPocket).maxX > 0.03, '1v1 small goal net bulges')
+
+  // Ripple: wave travels across the panel with in-plane sway and evolves over time.
+  const rippleImpact = { y: 0.9, z: 0, speed: 18, delay: 0.05 }
+  const rippleBase = baseInput({ impact: rippleImpact, ball: { x: halfLength - 2, y: 0.4, z: 0 } })
+  const beforeDelay = run(fullNet.mesh, { ...rippleBase, elapsed: 0.03 })
+  assert.ok(beforeDelay.every((v, i) => v === fullNet.mesh.base[i]), 'ripple does not start before the impact delay')
+  const rippleA = run(fullNet.mesh, { ...rippleBase, elapsed: 0.22 })
+  const rippleStats = diffStats(fullNet.mesh, rippleA)
+  assert.ok(rippleStats.maxX > 0.01, `impact area ripples along the net normal (${rippleStats.maxX.toFixed(3)} m)`)
+  assert.ok(rippleStats.maxY > 0.002 && rippleStats.maxZ > 0.002, `ripple sways in-plane (y ${rippleStats.maxY.toFixed(3)}, z ${rippleStats.maxZ.toFixed(3)})`)
+  const zeroSpeed = run(fullNet.mesh, { ...rippleBase, elapsed: 0.22, impact: { ...rippleImpact, speed: 0 } })
+  assert.ok(zeroSpeed.every((v, i) => v === fullNet.mesh.base[i]), 'zero impact speed leaves the net at rest')
+  const noImpact = run(fullNet.mesh, { ...rippleBase, elapsed: 0.22, impact: null })
+  assert.ok(noImpact.every((v, i) => v === fullNet.mesh.base[i]), 'missing impact leaves the net at rest')
+  const rippleB = run(fullNet.mesh, { ...rippleBase, elapsed: 0.32 })
+  let phaseDiff = 0
+  for (let i = 0; i < rippleA.length; i++) phaseDiff = Math.max(phaseDiff, Math.abs(rippleA[i] - rippleB[i]))
+  assert.ok(phaseDiff > 0.01, `ripple phase advances over time (${phaseDiff.toFixed(3)} m)`)
+  assert.ok(rippleB.every(Number.isFinite), 'ripple stays finite')
+
+  // Clamp: extreme impact speed and pocket stay within the configured excursion limits.
+  const extreme = run(fullNet.mesh, baseInput({
+    elapsed: 0.14, ball: { x: halfLength + full.depth + 5, y: 0.9, z: 0 },
+    impact: { y: 0.9, z: 0, speed: 500, delay: 0 },
+  }))
+  const extremeStats = diffStats(fullNet.mesh, extreme)
+  assert.ok(extreme.every(Number.isFinite), 'extreme deformation stays finite')
+  assert.ok(extremeStats.maxX <= NET_MOTION.maxOutward + 1e-6, `outward excursion clamped (${extremeStats.maxX.toFixed(3)} <= ${NET_MOTION.maxOutward})`)
+  assert.ok(extremeStats.minX >= -NET_MOTION.maxInward - 1e-6, `inward excursion clamped (${extremeStats.minX.toFixed(3)} >= -${NET_MOTION.maxInward})`)
+  const planeLimit = NET_MOTION.maxRipple * NET_MOTION.planeRatio + 1e-6
+  assert.ok(extremeStats.maxY <= planeLimit && extremeStats.maxZ <= planeLimit, `in-plane sway clamped (y ${extremeStats.maxY.toFixed(3)}, z ${extremeStats.maxZ.toFixed(3)} <= ${planeLimit.toFixed(3)})`)
+
+  // Reset restores every back vertex exactly to rest.
+  resetNetMesh(fullNet.mesh, pocketPositions)
+  assert.ok(pocketPositions.every((v, i) => v === fullNet.mesh.base[i]), 'reset restores every back vertex exactly')
+  const mixed = run(fullNet.mesh, { ...rippleBase, elapsed: 0.22, ball: { x: halfLength + full.depth + 0.3, y: 0.85, z: 1.4 } })
+  assert.ok(diffStats(fullNet.mesh, mixed).maxX > 0.1, 'combined pocket and ripple deform the net')
+  resetNetMesh(fullNet.mesh, mixed)
+  assert.ok(mixed.every((v, i) => v === fullNet.mesh.base[i]), 'reset clears combined pocket and ripple')
+
+  metrics.netMotion = {
+    full: { vertices: fullNet.vertexCount, triangles: fullNet.mesh.triangleCount, backVertexCount: fullNet.mesh.backVertexCount, pinned: fullNet.pinned, free: fullNet.free },
+    small: { vertices: smallNet.vertexCount, triangles: smallNet.mesh.triangleCount, backVertexCount: smallNet.mesh.backVertexCount, pinned: smallNet.pinned, free: smallNet.free },
+    pocketPeak: +pocket.maxX.toFixed(3),
+    ripple: { normal: +rippleStats.maxX.toFixed(3), swayY: +rippleStats.maxY.toFixed(3), swayZ: +rippleStats.maxZ.toFixed(3), phaseDiff: +phaseDiff.toFixed(3) },
+    clamp: { maxX: +extremeStats.maxX.toFixed(3), minX: +extremeStats.minX.toFixed(3), maxY: +extremeStats.maxY.toFixed(3), maxZ: +extremeStats.maxZ.toFixed(3) },
+    resetExact: true,
+  }
+}
+
 console.log('Motion checks passed', JSON.stringify(metrics))

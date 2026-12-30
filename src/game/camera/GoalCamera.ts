@@ -8,6 +8,47 @@ export const GOAL_CAMERA_RETURN_DURATION = 0.45
 const FOV = CAMERA_CONFIG.fov
 const DEFAULT_PITCH = { halfLength: 13.6, halfWidth: 8.6, goalWidth: 4.4, goalHeight: 2.1, goalDepth: 1.5 }
 
+/** Impact close-up distances measured back from the goal line (metres); stays on the pitch side. */
+const IMPACT_DISTANCE = { start: 2.75, push: 1.4 }
+/** Side offset of the impact camera from the ball (metres), growing away from the goal-side keeper. */
+const IMPACT_OFFSET = { start: 0.72, push: 0.42, max: 2.6 }
+/** Perpendicular clearance kept between the keeper and the camera-to-impact sightline (metres). */
+const IMPACT_KEEPER_CLEARANCE = 0.85
+/** How close to the defended goal a keeper still counts as blocking the impact shot. */
+const IMPACT_KEEPER_RANGE = 4.5
+
+/**
+ * Smallest lateral camera offset (on the away-from-keeper side) that keeps the keeper at least
+ * `clearance` metres from the camera-to-target sightline in the XZ plane, capped at `maxOffset`.
+ * `along` is camera-to-target depth, `keeperAhead` is keeper-to-target depth, `aside` is the
+ * keeper's sideways distance from the ball before any camera offset.
+ *
+ * Clearance at offset o is (along * aside + keeperAhead * o) / sqrt(along^2 + o^2).
+ * - `keeperAhead > clearance` (A > 0): clearance rises monotonically, so there is one positive
+ *   root and it is the smallest valid offset.
+ * - `keeperAhead < clearance` (A < 0): clearance rises then falls, peaking at
+ *   sqrt(aside^2 + keeperAhead^2). Valid offsets form an interval between two positive roots, so
+ *   pick the smaller root: `(-B + sqrt(disc)) / (2A)` is the low root because A is negative.
+ */
+function keeperClearOffset(along: number, keeperAhead: number, aside: number, clearance: number, maxOffset: number) {
+  if (aside >= clearance) return 0
+  // Sightline clearance with offset o: (along * aside + keeperAhead * o) / sqrt(along^2 + o^2).
+  const A = keeperAhead * keeperAhead - clearance * clearance
+  const B = 2 * along * keeperAhead * aside
+  const D = along * along * (aside * aside - clearance * clearance)
+  if (A > 1e-9) {
+    const root = (-B + Math.sqrt(Math.max(0, B * B - 4 * A * D))) / (2 * A)
+    return clamp(root, 0, maxOffset)
+  }
+  if (A >= -1e-9) {
+    return B > 1e-9 ? clamp(-D / B, 0, maxOffset) : maxOffset
+  }
+  // Keeper close in depth: clearance rises then falls. The peak is sqrt(aside^2 + keeperAhead^2).
+  if (Math.hypot(aside, keeperAhead) < clearance) return maxOffset
+  const root = (-B + Math.sqrt(Math.max(0, B * B - 4 * A * D))) / (2 * A)
+  return clamp(root, 0, maxOffset)
+}
+
 export interface GoalCameraPoint { x: number; z: number }
 export interface GoalCameraVec { x: number; y: number; z: number }
 
@@ -146,13 +187,35 @@ function impactShot(scene: GoalCameraScene, t: number, p: ReturnType<typeof boun
   // Push in faster than the full beat so the ball is already the focal subject in the first frames.
   const push = smooth(clamp(t / 0.62, 0, 1))
   const point = impactPoint(scene)
-  // Pitch-side close-up near the goal corner, tracking the actual ball/impact spot; never behind the net.
-  const dist = lerp(3.9, 2.25, push)
-  const cameraX = side * (p.halfLength - dist)
-  const cameraZ = clamp(
-    point.z - Math.sign(point.z || 1) * lerp(0.9, 0.45, push),
-    -p.halfWidth + 1.05, p.halfWidth - 1.05,
-  )
+  // Pitch-side close-up close to the goal line, tracking the actual ball/impact spot; never behind the net.
+  const dist = lerp(IMPACT_DISTANCE.start, IMPACT_DISTANCE.push, push)
+  const cameraDepth = p.halfLength - dist
+  const cameraX = side * cameraDepth
+  const targetDepth = side * point.x
+  // The goal on `side` is defended by team -side (-1 for +X, +1 for -X). Frame the ball so the
+  // keeper stands to one side of the sightline: pick the side of the ball away from the keeper and
+  // add just enough offset to keep the keeper out of the camera-to-impact line.
+  const defending = -side
+  const keeper = (scene.keepers ?? []).find(k => {
+    const team = k.team < 0 ? -1 : 1
+    if (team !== defending) return false
+    const depth = side * num(k.x, 0)
+    return depth > p.halfLength - IMPACT_KEEPER_RANGE && depth < p.halfLength + 0.6
+  })
+  const keeperZ = keeper ? num(keeper.z, 0) : 0
+  const away = point.z - keeperZ
+  const dirZ = Math.abs(away) < 1e-9 ? (point.z >= 0 ? 1 : -1) : Math.sign(away)
+  let offset = lerp(IMPACT_OFFSET.start, IMPACT_OFFSET.push, push)
+  if (keeper) {
+    const keeperDepth = side * num(keeper.x, 0)
+    const along = targetDepth - cameraDepth
+    if (keeperDepth > cameraDepth && keeperDepth < targetDepth && along > 0.001) {
+      const needed = keeperClearOffset(along, targetDepth - keeperDepth, Math.abs(away), IMPACT_KEEPER_CLEARANCE, IMPACT_OFFSET.max)
+      if (needed > offset) offset = needed
+    }
+  }
+  offset = clamp(offset, 0.3, IMPACT_OFFSET.max)
+  const cameraZ = clamp(point.z + dirZ * offset, -p.halfWidth + 1.05, p.halfWidth - 1.05)
   const cameraY = lerp(1.48, 0.92, push)
   const speed = hasNet ? clamp(impact!.speed / 18, 0.25, 1.2) : 0.4
   const shake = 0.075 * Math.exp(-t * 6.2) * (0.55 + speed * 0.55)

@@ -159,7 +159,8 @@ export function HUD({ mapConfig }: { mapConfig: MapConfig }) {
           </> : challenge ? <div><Key className="text-shout">1 / 2 / 3</Key> Chọn góc <Key className="text-[#ff8a7a]">D</Key> Sút</div> : <>
           <div><Key>↑↓←→</Key> Di chuyển <Key className="text-[#9fe08a]">E</Key> Chạy</div>
           <div><Key className="text-[#8fd0ff]">S</Key> Chuyền <Key className="text-[#ff8a7a]">D</Key> Sút <Key className="text-shout">A</Key> {size ? 'Xoạc / Bổng' : 'Bổng'}</div>
-          {size >= 3 && <div><Key className="text-[#e3b5ff]">W</Key> Chọc khe <Key className="text-[#ffb45e]">Q</Key> Đổi người</div>}
+          {size >= 3 && <div><Key className="text-[#8fd0ff]">S</Key> / <Key className="text-[#ffb45e]">Q</Key> Đổi người khi không cầm bóng</div>}
+          {size >= 3 && <div><Key className="text-[#e3b5ff]">W</Key> Chọc khe</div>}
           </>}
         </div>
       </footer>

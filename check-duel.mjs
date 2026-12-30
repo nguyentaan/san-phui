@@ -343,7 +343,7 @@ const at=(x,z)=>({x,y:b.radius,z})
 const over=[at(line-0.2,0),at(line+0.4,0)]
 const free={untouched:null,lastTeam:1}
 setMode(0)
-assert.deepEqual(match.getState(),{...match.getInitialState(),size:0,energy:100})
+assert.deepEqual(match.getState(),{...match.getInitialState(),size:0,energy:100,matchSerial:match.getState().matchSerial})
 // Shooting practice: goals count at one end only, and there are no restarts.
 assert.equal(judgeBall(at(0,bounds.halfWidth),at(0,bounds.halfWidth+0.4),p,b.radius),null)
 judgeBall(at(0.2-line,0),at(-line-0.4,0),p,b.radius)
@@ -455,7 +455,7 @@ assert.equal(judgeBall(...over,p,b.radius,free),null)
 assert.equal(phase(),'fullTime')
 assert.equal(match.getState().away,0)
 assert.equal(resetPlay().team,1)
-assert.deepEqual(match.getState(),{...match.getInitialState(),size:3})
+assert.deepEqual(match.getState(),{...match.getInitialState(),size:3,matchSerial:match.getState().matchSerial})
 tick(179.5)
 assert.equal(phase(),'playing')
 // Changing mode at full time also starts a fresh match.
@@ -4057,3 +4057,127 @@ console.log('Blue keeper checks passed')
   }
   console.log('Outfield animation polish checks passed')
 }
+
+// Off-ball S switching uses a fresh key-down edge and drops its charge; on-ball S still passes.
+{
+  inputManager.clearHeld()
+  const stop = inputManager.attach()
+  const press = (code, repeat = false) => window.dispatchEvent(Object.assign(new Event('keydown'), { code, repeat }))
+  const lift = code => window.dispatchEvent(Object.assign(new Event('keyup'), { code }))
+  press('KeyS')
+  assert.equal(inputManager.consumePress('KeyS'), true, 'A fresh S press reports one switch edge')
+  assert.equal(inputManager.consumePress('KeyS'), false, 'The same S press does not report twice')
+  press('KeyS', true)
+  assert.equal(inputManager.consumePress('KeyS'), false, 'Holding S does not repeat-switch')
+  inputManager.discard('KeyS')
+  lift('KeyS')
+  assert.equal(inputManager.readCharge().key, null, 'The S release after a switch does not pass')
+  // On-ball S keeps its charge and release behavior unchanged.
+  press('KeyS')
+  assert.equal(inputManager.consumePress('KeyS'), true, 'On-ball S still produces a fresh press edge')
+  assert.deepEqual(inputManager.readCharge(), { key: 'KeyS', released: false, style: 'normal' }, 'On-ball S starts charging')
+  lift('KeyS')
+  assert.deepEqual(inputManager.readCharge(), { key: 'KeyS', released: true, style: 'normal' }, 'On-ball S still passes on release')
+  // A fast tap before the frame still switches, and discard removes the queued release.
+  press('KeyS')
+  lift('KeyS')
+  assert.equal(inputManager.consumePress('KeyS'), true, 'A fast S tap still reports one edge')
+  inputManager.discard('KeyS')
+  assert.equal(inputManager.readCharge().key, null, 'A fast off-ball S tap does not pass')
+  // Touch and gamepad hold('KeyS') share the same edge and charge path.
+  inputManager.hold('KeyS')
+  assert.equal(inputManager.consumePress('KeyS'), true, 'hold(KeyS) reports one fresh press')
+  inputManager.hold('KeyS')
+  assert.equal(inputManager.consumePress('KeyS'), false, 'A held touch/gamepad S does not repeat')
+  inputManager.release('KeyS')
+  assert.deepEqual(inputManager.readCharge(), { key: 'KeyS', released: true, style: 'normal' }, 'Touch and gamepad S still charge and pass')
+  // Q keeps its queued switch edge.
+  press('KeyQ')
+  assert.equal(inputManager.consume('KeyQ'), true, 'Q still queues its switch')
+  lift('KeyQ')
+  press('KeyS')
+  inputManager.clearQueue()
+  assert.equal(inputManager.consumePress('KeyS'), false, 'clearQueue drops a pending switch edge')
+  lift('KeyS')
+  inputManager.clearHeld()
+  stop()
+}
+console.log('Off-ball S switch edge checks passed')
+
+// Match intro serial bumps only for new plays, never for kickoffs, goals, restarts or R in open play.
+{
+  const {startCup}=await import('./src/game/systems/Match.ts')
+  const serial=()=>match.getState().matchSerial
+  // Force a known transition into shooting practice.
+  setMode(5)
+  const beforePractice=serial()
+  setMode(0)
+  const practice=serial()
+  assert.equal(practice,beforePractice+1,'Starting a new mode increments matchSerial once')
+  assert.equal(match.getState().size,0)
+  // A 5v5 mode change starts a fresh match with its own serial.
+  setMode(5)
+  const matchSerial=serial()
+  assert.equal(matchSerial,practice+1,'Switching to 5v5 increments matchSerial once')
+  resumePlay()
+  // Kickoff restart, play, goal result and the following kickoff stay in the same intro run.
+  beginRestart({kind:'kickoff',team:1,x:0,z:0})
+  assert.equal(phase(),'restart')
+  assert.equal(serial(),matchSerial,'Kickoff restart keeps matchSerial')
+  resumePlay()
+  score('goal')
+  assert.equal(serial(),matchSerial,'Goal result keeps matchSerial')
+  tick(3)
+  resetPlay()
+  assert.equal(phase(),'playing')
+  assert.equal(serial(),matchSerial,'The kickoff after a goal keeps matchSerial')
+  // R in open play is a reset, not a new match.
+  tick(10)
+  resetPlay()
+  assert.equal(serial(),matchSerial,'R in open play keeps matchSerial')
+  // Full time and a rematch are a new match.
+  tick(500)
+  assert.equal(phase(),'fullTime')
+  resetPlay()
+  assert.equal(serial(),matchSerial+1,'Rematch increments matchSerial once')
+  assert.equal(phase(),'playing')
+  const rematch=serial()
+  setMode(5)
+  assert.equal(serial(),rematch,'Re-selecting the running mode does not restart or bump')
+  // Challenge starts and replays each bump once.
+  const beforeChallenge=serial()
+  startChallenge()
+  assert.equal(serial(),beforeChallenge+1,'Starting the challenge increments matchSerial once')
+  assert.ok(match.getState().challenge)
+  for(let i=0;i<targets.length;i++){
+    score(i===4?'miss':'goal',i===4?0:targets[i]*1.4)
+    resetPlay()
+  }
+  assert.equal(phase(),'fullTime')
+  assert.equal(serial(),beforeChallenge+1,'Challenge shots and kickoffs keep matchSerial')
+  const beforeChallengeReplay=serial()
+  resetPlay()
+  assert.equal(phase(),'playing')
+  assert.equal(serial(),beforeChallengeReplay+1,'Replaying the challenge increments matchSerial once')
+  // Cup start and the next round bump once; a cup match end or R restart does not.
+  const beforeCup=serial()
+  startCup()
+  const cupSerial=serial()
+  assert.equal(cupSerial,beforeCup+1,'Starting the cup increments matchSerial once')
+  assert.ok(match.getState().cup)
+  resumePlay()
+  score('goal')
+  assert.equal(serial(),cupSerial,'Cup goal result keeps matchSerial')
+  tick(3)
+  resetPlay()
+  assert.equal(serial(),cupSerial,'Cup kickoff after a goal keeps matchSerial')
+  resumePlay()
+  tick(200)
+  assert.equal(phase(),'fullTime')
+  assert.equal(serial(),cupSerial,'Cup full time keeps matchSerial')
+  const cupRound=match.getState().cup.round
+  resetPlay()
+  assert.equal(serial(),cupSerial+1,'The next cup round increments matchSerial once')
+  assert.notEqual(match.getState().cup.round,cupRound,'The next cup round advances')
+}
+console.log('Match intro trigger checks passed')

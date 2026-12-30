@@ -180,7 +180,10 @@ canvas {
 .goal-moment {
   --team: #e5322d;
   --edge: #ff9630;
-  --title: #22d3ee;
+  --title: #ffe66b;
+  --ribbon-start: #ef7a1c;
+  --ribbon-mid: #a81714;
+  --ribbon-end: #3a090c;
   --ink: #0b1622;
   --cream: #fff4df;
   --score: #e5322d;
@@ -198,7 +201,10 @@ canvas {
 .goal-moment[data-side="blue"] {
   --team: #1463db;
   --edge: #37dffc;
-  --title: #5fe4ff;
+  --title: #ffe66b;
+  --ribbon-start: #1f9bd6;
+  --ribbon-mid: #104a9e;
+  --ribbon-end: #071a3d;
 }
 
 /* Impact layer: vignette, a ring around the real ball, converging manga speed lines, sparks and flash. */
@@ -242,7 +248,6 @@ canvas {
   transform: scale(var(--impact-scale, 1));
   animation: goal-impact-spin 2.6s linear infinite;
   animation-play-state: var(--goal-play, running);
-  mix-blend-mode: screen;
 }
 .goal-impact-streaks { position: absolute; inset: 0; }
 .goal-impact-streaks i {
@@ -254,7 +259,6 @@ canvas {
   margin-top: -1.5px;
   border-radius: 999px;
   background: linear-gradient(90deg, rgba(255, 255, 255, 0), #fff 72%);
-  filter: drop-shadow(0 0 6px rgba(255, 255, 255, 0.85));
   transform-origin: 0 50%;
   opacity: 0;
   animation: goal-streak 0.72s ease-out infinite;
@@ -264,11 +268,9 @@ canvas {
 .goal-impact-streaks i[data-colour="cyan"] {
   height: 4px;
   background: linear-gradient(90deg, transparent, #7ef3ff 72%);
-  filter: drop-shadow(0 0 7px #37dffc);
 }
 .goal-impact-streaks i[data-colour="gold"] {
   background: linear-gradient(90deg, transparent, #ffd768 72%);
-  filter: drop-shadow(0 0 7px #ffcf48);
 }
 .goal-impact-flash {
   position: absolute;
@@ -276,7 +278,6 @@ canvas {
   opacity: var(--flash-opacity, 0);
   background: radial-gradient(circle at var(--burst-x, 50%) var(--burst-y, 42%),
     #fff 0%, rgba(255, 255, 255, 0.92) 14%, rgba(255, 255, 255, 0.34) 32%, transparent 64%);
-  mix-blend-mode: screen;
 }
 
 /* Hero layer: skewed manga ribbon, cel title, halftone and scorer card. */
@@ -304,41 +305,53 @@ canvas {
   opacity: 0.28;
   clip-path: polygon(0 0, 86% 4%, 100% 29%, 80% 54%, 100% 82%, 14% 100%, 0 84%, 8% 54%, 0 32%);
   transform: rotate(-5deg) skewX(-8deg);
-  mix-blend-mode: screen;
   animation: goal-halftone-drift 2.8s ease-in-out infinite alternate;
   animation-play-state: var(--goal-play, running);
 }
 .goal-ribbon {
+  --ribbon-clip: polygon(0 18%, 6% 6%, 92% 0, 100% 16%, 95% 46%, 100% 82%, 8% 100%, 2% 84%, 9% 52%, 0 38%);
   position: absolute;
   top: 5%;
   left: 5%;
   z-index: 2;
   max-width: 74vw;
-  padding: clamp(8px, 1.2vh, 18px) clamp(20px, 2.8vw, 46px) clamp(10px, 1.6vh, 24px);
-  background: linear-gradient(108deg, var(--edge) 0%, var(--team) 44%, #15243a 100%);
-  clip-path: polygon(0 18%, 6% 6%, 92% 0, 100% 16%, 95% 46%, 100% 82%, 8% 100%, 2% 84%, 9% 52%, 0 38%);
+  padding: clamp(16px, 2.3vh, 30px) clamp(24px, 3vw, 50px) clamp(14px, 1.9vh, 26px);
   transform-origin: 12% 60%;
   transform: rotate(var(--title-rotate, -4deg)) scale(var(--title-scale, 1));
-  filter:
-    drop-shadow(4px 0 0 var(--ink)) drop-shadow(-3px 0 0 var(--ink))
-    drop-shadow(0 4px 0 var(--ink)) drop-shadow(0 -3px 0 var(--ink))
-    drop-shadow(7px 8px 0 rgba(11, 22, 34, 0.78));
   will-change: transform;
 }
+/* The clipped ribbon is a pseudo-element so the title (and its Vietnamese diacritics) is never clipped. */
+.goal-ribbon::before,
+.goal-ribbon::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  clip-path: var(--ribbon-clip);
+  pointer-events: none;
+}
+.goal-ribbon::before {
+  z-index: 0;
+  background: var(--ink);
+  transform: translate(clamp(5px, 0.55vw, 9px), clamp(5px, 0.6vw, 10px));
+}
+.goal-ribbon::after {
+  z-index: 1;
+  background: linear-gradient(108deg, var(--ribbon-start) 0%, var(--ribbon-mid) 44%, var(--ribbon-end) 100%);
+}
 .goal-title {
+  position: relative;
+  z-index: 2;
   display: block;
   color: var(--title);
   font-size: clamp(58px, min(12.5vw, 21vh), 168px);
   font-weight: 900;
   font-style: italic;
-  line-height: 0.82;
+  line-height: 1.06;
   letter-spacing: -0.045em;
   white-space: nowrap;
-  -webkit-text-stroke: clamp(4px, 0.52vw, 9px) var(--ink);
+  -webkit-text-stroke: clamp(5px, 0.62vw, 11px) var(--ink);
   paint-order: stroke fill;
-  text-shadow:
-    clamp(3px, 0.35vw, 6px) clamp(4px, 0.45vw, 8px) 0 var(--ink),
-    0 0 20px rgba(55, 223, 252, 0.28);
+  text-shadow: clamp(3px, 0.35vw, 6px) clamp(4px, 0.45vw, 8px) 0 var(--ink);
   transform: skewX(-6deg);
 }
 .goal-card {
@@ -429,7 +442,6 @@ canvas {
   height: auto;
   right: clamp(-20px, -1.4vw, -14px);
   top: clamp(-30px, -2.2vw, -22px);
-  filter: drop-shadow(2px 3px 0 var(--ink));
   animation: goal-ball-spin 2.4s linear infinite;
   animation-play-state: var(--goal-play, running);
 }
@@ -458,7 +470,7 @@ canvas {
 }
 
 @media (max-width: 900px), (max-height: 520px) {
-  .goal-ribbon { top: 7%; left: 3%; padding: 6px 18px 10px; }
+  .goal-ribbon { top: 7%; left: 3%; padding: 12px 20px 12px; }
   .goal-title { font-size: clamp(52px, min(12vw, 22vh), 98px); -webkit-text-stroke-width: 5px; }
   .goal-card { right: 2%; bottom: 3%; width: clamp(240px, 37vw, 318px); padding: 6px 10px; gap: 8px; }
   .goal-number { width: clamp(38px, 5.5vh, 52px); font-size: clamp(20px, 3.4vh, 28px); }

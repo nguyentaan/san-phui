@@ -1,9 +1,10 @@
-import { useEffect } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import { attachSound } from '../../game/audio/Sound'
 import { inputManager } from '../../game/controls/InputManager'
 import { getMapConfig } from '../../game/maps/MapRegistry'
 import { GoalMoment } from '../components/GoalMoment'
 import { SpecialCut } from '../components/SpecialCut'
+import { MatchIntro } from '../components/MatchIntro'
 import { pauseMatch } from '../../game/systems/Match'
 import { GameCanvas } from '../components/GameCanvas'
 import { FrameMeter } from '../components/FrameMeter'
@@ -16,6 +17,8 @@ const mapConfig = getMapConfig()
 const showFps = new URLSearchParams(location.search).has('fps')
 
 export function MatchPage() {
+  const [ready, setReady] = useState(false)
+  const onFirstFrame = useCallback(() => setReady(true), [])
   useEffect(() => inputManager.attach(), [])
   useEffect(() => attachSound(), [])
   useEffect(() => {
@@ -31,11 +34,13 @@ export function MatchPage() {
 
   return (
     <GameLayout>
-      <GameCanvas mapConfig={mapConfig} />
+      <GameCanvas mapConfig={mapConfig} onFirstFrame={onFirstFrame} />
       {/* Under the HUD, so the splash never runs over the score. */}
       <GoalMoment />
       <SpecialCut />
       {isTouch ? <TouchHUD /> : <HUD mapConfig={mapConfig} />}
+      {/* Above the goal cinematic (z-5) and below PauseMenu (z-10); shows on desktop and touch. */}
+      <MatchIntro ready={ready} />
       {showFps && <FrameMeter />}
     </GameLayout>
   )
