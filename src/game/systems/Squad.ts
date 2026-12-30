@@ -49,15 +49,18 @@ export class Squad extends SquadRestarts {
     return Math.atan2(target.x + lead - ball.x, target.z - ball.z)
   }
 
-  /** Choose the teammate for a red kick-in or corner, and return the direction of the ball. */
-  aimRestart(r: Restart, direction: Vec2, through: boolean, kicking: boolean) {
+  /**
+   * Choose the teammate for a red kick-in or corner, and return the direction of the ball.
+   * `origin` is the keeper's current holding spot for keeper restarts once he can move.
+   */
+  aimRestart(r: Restart, direction: Vec2, through: boolean, kicking: boolean, origin: Vec2 = r) {
     const facing = restartAngle(r, direction)
     const setPiece = r.team === 1 && (r.kind === 'line' || r.kind === 'corner')
     const distribution = this.hasKeepers && r.team === 1 && keeperRestart(r) && !kicking
-    const mate = this.restartMate = setPiece || distribution ? this.findPass(r, facing, distribution) : undefined
+    const mate = this.restartMate = setPiece || distribution ? this.findPass(origin, facing, distribution) : undefined
     // D follows the arrows. A pass goes to the ring.
     if (!mate || (kicking && (direction.x || direction.z))) return facing
-    return Math.atan2(mate.x - r.x + (through ? 2.6 : 0), mate.z - r.z)
+    return Math.atan2(mate.x - origin.x + (through ? 2.6 : 0), mate.z - origin.z)
   }
 
   update(body: RapierRigidBody, bounds: FieldBounds, dt: number) {

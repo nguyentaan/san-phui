@@ -1,0 +1,92 @@
+import { useEffect, useRef, useState, type AnimationEvent, type CSSProperties } from 'react'
+import { useStore } from 'zustand'
+import { CUP } from '../../game/core/CupConfig'
+import { match } from '../../game/systems/Match'
+import { MODES } from './modes'
+import './matchIntro.css'
+
+/** Playable time of the intro; the CSS wipe and fade use the same duration. */
+const INTRO_MS = 1600
+const REDUCED_MS = 1400
+const MOTION_QUERY = '(prefers-reduced-motion: reduce)'
+
+/**
+ * Full-screen comic transition shown whenever a new match, challenge, cup round or rematch starts.
+ * Display only: it never pauses or changes match rules, and skips on tap/click or any key press.
+ */
+export function MatchIntro({ ready = true }: { ready?: boolean }) {
+  const serial = useStore(match, state => state.matchSerial)
+  const size = useStore(match, state => state.size)
+  const challenge = useStore(match, state => !!state.challenge)
+  const cupRound = useStore(match, state => state.cup?.round ?? null)
+  const seen = useRef<number | null>(null)
+  const [run, setRun] = useState<number | null>(null)
+  const [reduced, setReduced] = useState(() => typeof window !== 'undefined' && window.matchMedia(MOTION_QUERY).matches)
+
+  useEffect(() => {
+    const media = window.matchMedia(MOTION_QUERY)
+    const update = () => setReduced(media.matches)
+    update()
+    media.addEventListener('change', update)
+    return () => media.removeEventListener('change', update)
+  }, [])
+
+  // Initial mount shows once the first frame is ready; later runs follow matchSerial.
+  useEffect(() => {
+    if (!ready || seen.current === serial) return
+    seen.current = serial
+    setRun(serial)
+  }, [ready, serial])
+
+  const duration = reduced ? REDUCED_MS : INTRO_MS
+
+  // The root lifetime CSS animation owns auto-dismiss, so tools can pause it; child animations bubble too.
+  const finish = (event: AnimationEvent<HTMLDivElement>) => {
+    if (event.target !== event.currentTarget) return
+    if (event.animationName !== 'match-intro-lifetime' && event.animationName !== 'match-intro-reduced') return
+    setRun(null)
+  }
+
+  // Any key skips the intro without blocking the key from the game input it also belongs to.
+  useEffect(() => {
+    if (run === null) return
+    const skip = () => setRun(null)
+    window.addEventListener('keydown', skip)
+    return () => window.removeEventListener('keydown', skip)
+  }, [run])
+
+  if (run === null) return null
+
+  const cup = cupRound !== null && CUP[cupRound] ? CUP[cupRound] : null
+  const mode = challenge ? '5 cú sút'
+    : cup ? `Giải khu phố · Trận ${(cupRound ?? 0) + 1}/${CUP.length}`
+    : MODES[size] ?? 'Sân phủi'
+  const teams = challenge ? 'Đỏ vs Thủ môn'
+    : cup ? `Đỏ vs ${cup.name}`
+    : size === 0 ? 'Đỏ vs Thủ môn'
+    : size === 1 ? 'Đỏ vs Xanh · Gôn nhỏ'
+    : 'Đỏ vs Xanh'
+  const label = `Sân Phủi. ${mode}. Vào trận! ${teams}. Chạm hoặc nhấn phím để bỏ qua.`
+
+  return (
+    <div key={run} className="match-intro" role="status" aria-live="polite"
+      data-serial={run} data-reduced={reduced ? 'true' : 'false'}
+      style={{ '--intro-duration': `${duration}ms` } as CSSProperties}
+      onAnimationEnd={finish}
+      onPointerDown={event => { event.preventDefault(); setRun(null) }}>
+      <div className="match-intro-wipe" aria-hidden="true">
+        <i className="match-intro-sheet match-intro-sheet-a" />
+        <i className="match-intro-sheet match-intro-sheet-b" />
+        <i className="match-intro-sheet match-intro-sheet-c" />
+      </div>
+      <div className="match-intro-card" aria-hidden="true">
+        <span className="match-intro-kicker">Sân phủi Sài Gòn</span>
+        <strong className="match-intro-title">SÂN PHỦI</strong>
+        <span className="match-intro-mode">{mode}</span>
+        <span className="match-intro-versus"><b>VÀO TRẬN!</b><span>{teams}</span></span>
+        <span className="match-intro-skip">Chạm hoặc nhấn phím để bỏ qua</span>
+      </div>
+      <span className="match-intro-sr">{label}</span>
+    </div>
+  )
+}

@@ -1,7 +1,7 @@
 import { useLayoutEffect } from 'react'
 import { useFrame } from '@react-three/fiber'
 import { inputManager } from '../controls/InputManager'
-import { match, togglePause } from '../systems/Match'
+import { match, tickSpecial, togglePause } from '../systems/Match'
 
 /** Gameplay runs in this order each frame. The ball step runs ball touch, squad AI and match rules. */
 const ORDER = ['player', 'ball'] as const
@@ -22,6 +22,8 @@ export function useGameStep(name: StepName, step: Step) {
 
 export function useGameLoop() {
   useFrame(({ clock }, dt) => {
+    // Poll standard gamepads through InputManager before pause handling, including while paused for Start.
+    inputManager.pollGamepads(match.getState().paused)
     const pause = inputManager.consume('KeyP')
     if (inputManager.consume('Escape') || pause) {
       togglePause()
@@ -29,9 +31,21 @@ export function useGameLoop() {
       inputManager.clearQueue()
     }
     if (match.getState().paused) {
-      inputManager.clearQueue()
+      // Keys or a stick held across a pause must not move or kick on resume.
+      inputManager.clearHeld()
       return
     }
-    for (const name of ORDER) steps[name]?.(dt, clock.elapsedTime)
+    if (match.getState().special) {
+      // R still restarts. Everything else, with any held charge, is dropped by the cut.
+      const restart = inputManager.consume('KeyR')
+      inputManager.clearQueue()
+      if (!restart) return tickSpecial(Math.min(dt, 0.05))
+      inputManager.press('KeyR')
+    }
+    for (const name of ORDER) {
+      steps[name]?.(dt, clock.elapsedTime)
+      // Nothing after a special shot starts may move.
+      if (match.getState().special) break
+    }
   })
 }

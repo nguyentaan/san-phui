@@ -14,6 +14,35 @@ export const PLAYER_CONFIG = {
 /** Seconds a high pass takes to come down on the teammate it is meant for. */
 export const LOB_FLIGHT = 1.06
 
+/** Foot contact times (seconds from the key press) shared by ball striking and the outfield kick/pass clips. */
+export const STRIKE_CONTACT = { kick: 0.25, pass: 0.19 } as const
+
+/**
+ * Human-controlled goalkeeper carrying the ball during a keeper restart.
+ * Local depth is measured from the keeper's own goal line; margins keep the
+ * keeper inside the penalty arc (same 6 m arc around the posts as `inArea`)
+ * and in front of the goal line.
+ */
+export const KEEPER_CARRY_CONFIG = {
+  speed: 3.6,
+  acceleration: 18,
+  stopAcceleration: 30,
+  goalMargin: 0.75,
+  /** Body margin kept inside the penalty arc radius. */
+  areaMargin: 0.55,
+  /** Ball offset in front of the glove midpoint for the human-controlled red carry. */
+  holdOffset: 0.01,
+  windupOffset: 0.36,
+  /** Exponential tracking rates that keep the held ball attached at carry speed. */
+  holdFollow: 120,
+  windupFollow: 120,
+  /** Blue AI keeper keeps its original hold release placement and smoothing. */
+  aiHoldOffset: 0.09,
+  aiWindupOffset: 0.36,
+  aiHoldFollow: 23,
+  aiWindupFollow: 58,
+} as const
+
 /** Times are seconds from the key press. A miss costs the whole tackle animation. */
 export const TACKLE_CONFIG = {
   slideSpeed: 10,
@@ -65,8 +94,21 @@ export const SIZE_CONFIG: Partial<Record<number, Partial<Record<Difficulty, Part
   // Two pressers leave a small team nobody to mark the pass.
   3: { hard: { doublePress: false } },
   4: { hard: { doublePress: false } },
-  5: { hard: { doublePress: false, carry: 7 } },
+  // normal: accurate movement made Vừa much harder to win; a slightly slower chase gives that back.
+  5: { normal: { chase: 6.3 }, hard: { doublePress: false, carry: 7 } },
 }
+
+/** The special shot. `shot` to `perSecond` fill the gauge of 100; `perSecond` counts red's time on the ball. */
+export const SPECIAL_CONFIG = {
+  shot: 6, tackle: 12, goal: 10, conceded: 15, perSecond: 0.6,
+  /** Length of the close-up. */
+  seconds: 0.95,
+  /** Into a corner: times the hardest normal shot, and the height in metres it is aimed to cross the line at.
+   * Slower than this, the hard keeper reaches a corner from 16 m. */
+  corner: { speed: 1.45, height: 1.5 },
+  /** 1v1, where the shot follows the player's facing: under the bar of the small goal. */
+  facing: { speed: 1.45, height: 0.6 },
+} as const
 
 /** The keeper starts at `normal` and gains `keeperStep` with each bonus shot. At `keeperMax`, shots at 76 to 82% power still score. */
 export const CHALLENGE_CONFIG = { keeperStep: 0.1, keeperMax: 1.8 } as const
@@ -96,6 +138,9 @@ export const CAMERA_CONFIG = {
   challengeHalfWidth: 7,
   /** The same for matches, where the camera follows the ball. */
   matchHalfWidth: 5.5,
+  /** The drawn ball is enlarged until it is this many CSS pixels across, at most `maxBallScale` times. Drawing only. */
+  minBallPixels: 12,
+  maxBallScale: 1.6,
   zoomRate: 0.39,
   maxPanSpeed: 29,
 } as const

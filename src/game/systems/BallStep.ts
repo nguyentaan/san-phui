@@ -4,6 +4,7 @@ import type { RapierRigidBody } from '@react-three/rapier'
 import { awayRestartReady, judgeBall, match, playStopped, restartTimedOut, score, tick } from './Match'
 import { bendBall, touchBall } from './BallControlSystem'
 import { getFieldBounds, type FieldBounds } from '../core/FieldBounds'
+import { KEEPER_CARRY_CONFIG } from '../core/GameConfig'
 import { inputManager } from '../controls/InputManager'
 import { emit } from '../core/GameEvents'
 import { gameRuntime } from '../core/GameRuntime'
@@ -148,7 +149,7 @@ export class BallStep {
       this.release = null
       gameRuntime.curveTime = 0
       inputManager.setRestartControls(r.team === 1 && (r.kind === 'line' || r.kind === 'corner'))
-      this.squad.startRestart(r)
+      this.squad.startRestart(r, this.bounds)
       this.challengeDelay = 0
       const spot = r.kind === 'keeper' ? body.translation() : { x:r.x, y:this.squad.hasKeepers && keeperRestart(r) ? 0.94 : this.radius, z:r.z }
       this.previous = spot
@@ -164,24 +165,31 @@ export class BallStep {
     const { phase } = match.getState()
     if (this.squad && phase.kind === 'restart') {
       const r = phase.restart
+      const red = r.team === 1
+      const held = this.squad.hasKeepers && keeperRestart(r)
       tick(Math.min(dt, 0.05))
       if (restartTimedOut()) {
-        this.pending = timeoutRestart(r,this.bounds)
+        // A red keeper who walked the ball away is turned over where the ball actually is.
+        const at = held && red ? { ...r, x: this.previous.x, z: this.previous.z } : r
+        this.pending = timeoutRestart(at,this.bounds)
         return
       }
       this.squad.moveForRestart(r, this.bounds, Math.min(dt, 0.05))
-      const red = r.team === 1
-      const held = this.squad.hasKeepers && keeperRestart(r)
       const keeper = red ? gameRuntime.homeMotion : gameRuntime.awayMotion
       if (held) {
         const hands = red ? gameRuntime.homeHands : gameRuntime.awayHands
         if (hands.x*r.team < 0) {
           const wind = keeper?.windup ?? 0
           const low = keeper?.delivery === 'ground' || keeper?.delivery === 'roll'
+          const hold = KEEPER_CARRY_CONFIG
+          // Red's keeper is human-carried and keeps the ball tight to the hands; blue AI keeps its proven throw placement.
+          const offset = red ? hold.holdOffset : hold.aiHoldOffset
+          const windup = red ? hold.windupOffset : hold.aiWindupOffset
+          const rate = wind ? (red ? hold.windupFollow : hold.aiWindupFollow) : (red ? hold.holdFollow : hold.aiHoldFollow)
           const spot = new Vector3().copy(this.previous).lerp({
-            x:hands.x + r.team*(0.09+wind*0.36),
+            x:hands.x + r.team*(offset+wind*windup),
             y:Math.max(this.radius,hands.y*(low ? 1-wind : 1)), z:hands.z
-          }, 1-Math.exp(-dt*(wind ? 58 : 23)))
+          }, 1-Math.exp(-dt*rate))
           this.previous = spot
           body.setTranslation(spot, true)
           gameRuntime.ballPosition.copy(spot)

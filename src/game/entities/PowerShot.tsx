@@ -16,23 +16,32 @@ export function PowerShot() {
   const edges = useRef<THREE.InstancedMesh>(null)
   const spray = useRef<THREE.Mesh<THREE.BufferGeometry, THREE.MeshBasicMaterial>>(null)
   const setup = useMemo(() => ({
-    id: -1, age: 1, pose: new THREE.Object3D(), direction: new THREE.Vector3(),
+    id: -1, age: 1, special: false, pose: new THREE.Object3D(), direction: new THREE.Vector3(),
     color: new THREE.Color(), flight: new THREE.Vector3(), turn: new THREE.Quaternion(), reduced: window.matchMedia('(prefers-reduced-motion: reduce)').matches,
   }), [])
   const animation = useRef(setup)
   useFrame(({ camera }, delta) => {
     const state = animation.current
     const group = root.current, sparks = lines.current, edge = edges.current, kick = spray.current
-    if (!group || !sparks || !edge || !kick || match.getState().paused || state.reduced) return
+    const matchState = match.getState()
+    if (!group || !sparks || !edge || !kick || matchState.paused || state.reduced) return
+    // Keep the F4 goal cinematic clean: no power-shot spray over the impact/hero overlay.
+    const phase = matchState.phase
+    if (matchState.size > 0 && phase.kind === 'result' && (phase.result === 'goal' || phase.result === 'away')) {
+      group.visible = false
+      kick.visible = false
+      return
+    }
     if (state.id !== game.strikeId) {
       state.id = game.strikeId
       state.age = game.powerShot ? 0 : 1
       state.direction.copy(game.ballVelocity).normalize()
       group.quaternion.setFromUnitVectors(forward, state.direction)
       kick.position.copy(game.strikeOrigin)
-      kick.material.color.set(game.strikeTeam > 0 ? '#ffd23f' : '#8fdcff')
+      state.special = game.specialStrikeId === game.strikeId
+      kick.material.color.set(state.special ? '#ff5a2a' : game.strikeTeam > 0 ? '#ffd23f' : '#8fdcff')
       for (let i = 0; i < count; i++) {
-        const hue = game.strikeTeam > 0 ? (i % 2 ? '#ff7a2f' : '#ffd23f') : (i % 2 ? '#3f8fe0' : '#8fdcff')
+        const hue = state.special ? (i % 2 ? '#e5232b' : '#ff8a1f') : game.strikeTeam > 0 ? (i % 2 ? '#ff7a2f' : '#ffd23f') : (i % 2 ? '#3f8fe0' : '#8fdcff')
         sparks.setColorAt(i, state.color.set(i % 3 ? hue : '#fff6df'))
       }
       if (sparks.instanceColor) sparks.instanceColor.needsUpdate = true
@@ -47,9 +56,11 @@ export function PowerShot() {
     kick.quaternion.copy(camera.quaternion)
     kick.rotateZ(Math.atan2(flight.y, flight.x))
     // Big enough to start behind the shooter. Mirrored for a shot to the left, so it still leans downwards.
-    const size = Math.min(1.45, 1.1 + t * 4)
+    const big = state.special ? 1.7 : 1
+    const size = Math.min(1.45, 1.1 + t * 4) * big
     kick.scale.set(size, flight.x < 0 ? -size : size, size)
     group.position.copy(game.ballPosition)
+    group.scale.set(big, big, state.special ? 1.4 : 1)
     const pose = state.pose
     for (let i = 0; i < count; i++) {
       const angle = i * 2.4 + t * 9

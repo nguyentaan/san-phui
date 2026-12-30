@@ -1,7 +1,7 @@
 import type { Squad } from '../systems/Squad'
 import { restartAngle } from '../systems/Restarts'
 import { useStore } from 'zustand'
-import { chargeKick } from '../systems/KickControl'
+import { chargeKick, trySpecial } from '../systems/KickControl'
 import { aimAtGoal } from '../systems/BallControlSystem'
 import { celebrationOver, match, resetPlay, setShot, tick } from '../systems/Match'
 import { useRef } from 'react'
@@ -17,7 +17,9 @@ import { getFieldBounds } from '../core/FieldBounds'
 import { defendRestart, separatePlayers, updateMovement, updateTackle, type MovementState } from '../systems/MovementSystem'
 import type { PlayerAnimation, PlayerAnimationState } from '../../shared/types/animation'
 import { PlayerModel } from './player/PlayerModel'
+import { NameTag } from './NameTag'
 import { ACTION_DURATION } from './player/PlayerAnimations'
+import type { PlayerMotionSample } from './player/LocomotionStateMachine'
 
 const BODY_CENTER_Y = PLAYER_CONFIG.height / 2
 const HALF_HEIGHT = Math.max(0.01, (PLAYER_CONFIG.height - PLAYER_CONFIG.radius * 2) / 2)
@@ -29,14 +31,53 @@ export function ChibiPlayer({ spawn, pitch, squad }: { squad?: Squad; spawn: Vec
   const body = useRef<RapierRigidBody>(null)
   const visual = useRef<THREE.Group>(null)
   const arrow = useRef<THREE.Group>(null)
+  const groundSpeed = useRef(0)
   const animation = useRef<PlayerAnimationState['current']>('idle')
-  const action = useRef<{ name: keyof typeof ACTION_DURATION; time: number } | null>(null)
+  const action = useRef<{ name: keyof typeof ACTION_DURATION; time: number; special?: boolean } | null>(null)
+  const afterCloseUp = useRef(false)
+  const closeUp = useStore(match, state=>!!state.special)
   const movement = useRef<MovementState>({ position: { ...spawn }, velocity: { x: 0, z: 0 }, facing: Math.PI / 2 })
+  const motion = useRef<PlayerMotionSample>({ speed: 0, localRight: 0, localForward: 1, acceleration: 0, turnRate: 0 })
+  const previousSpeed = useRef(0)
+  const previousFacing = useRef(Math.PI / 2)
+  const publishMotion = (vx: number, vz: number, facing: number, dt: number, inputX = 0, inputZ = 0) => {
+    const speed = Math.hypot(vx, vz)
+    const inputLength = Math.hypot(inputX, inputZ)
+    let mx = inputX, mz = inputZ
+    if (inputLength > 0.01) {
+      mx /= inputLength
+      mz /= inputLength
+    } else if (speed > 0.05) {
+      mx = vx / speed
+      mz = vz / speed
+    } else {
+      mx = 0
+      mz = 0
+    }
+    const cf = Math.cos(facing), sf = Math.sin(facing)
+    const localRight = mx * cf - mz * sf
+    const localForward = mx * sf + mz * cf
+    const step = Math.max(dt, 1e-4)
+    const acceleration = (speed - previousSpeed.current) / step
+    const delta = Math.atan2(Math.sin(facing - previousFacing.current), Math.cos(facing - previousFacing.current))
+    // Ignore facing teleports from handoffs/restarts so they never fire a pivot clip.
+    const turnRate = Math.abs(delta) > 1.5 ? 0 : THREE.MathUtils.clamp(delta / step, -24, 24)
+    const m = motion.current
+    m.speed = speed
+    m.localRight = localRight
+    m.localForward = inputLength > 0.01 || speed > 0.05 ? localForward : 1
+    m.acceleration = THREE.MathUtils.clamp(Number.isFinite(acceleration) ? acceleration : 0, -120, 120)
+    m.turnRate = Number.isFinite(turnRate) ? turnRate : 0
+    previousSpeed.current = speed
+    previousFacing.current = facing
+  }
   const restartShot = useRef(0)
   const initial = useRef(true)
   const bounds = getFieldBounds(pitch)
   useGameStep('player', rawDelta => {
     const dt = Math.min(rawDelta, 0.05), state = movement.current
+    // Browser input reaches the controlled keeper through InputManager, never a stale scripted override.
+    gameRuntime.keeperMove = null
     const sprinting = inputManager.isSprinting()
     const { phase, goals, away, challenge } = match.getState()
     const result = phase.kind === 'result' ? phase.result : null
@@ -44,16 +85,24 @@ export function ChibiPlayer({ spawn, pitch, squad }: { squad?: Squad; spawn: Vec
     const fullTime = phase.kind === 'fullTime'
     const reset = (inputManager.consume('KeyR') && (!challenge || fullTime)) || initial.current
     initial.current = false
+    // Q and a fresh S press switch to the nearest red teammate off the ball.
+    // S is also a charge key, so its edge is read before readCharge and its charge dropped on a switch.
+    const qSwitch = inputManager.consume('KeyQ')
+    const sSwitch = inputManager.consumePress('KeyS')
+    // No switching mid-action, or a missed tackle would cost nothing.
+    if ((qSwitch || sSwitch) && phase.kind === 'playing' && !reset && !action.current &&
+        !gameRuntime.charging && !gameRuntime.controllingBall && !squad?.holdingStep) {
+      if (sSwitch) inputManager.discard('KeyS')
+      squad?.switchPlayer(gameRuntime.ballPosition)
+    }
     const charge = inputManager.readCharge()
     // Curl and low shots beat the keeper at almost any power, and a touch screen has neither.
     const input = challenge ? { ...charge, style: 'normal' as const } : charge
     const { key, style } = input
     const through = inputManager.consume('KeyW')
+    const specialKey = inputManager.consume('KeyX')
     const alternate = inputManager.consume('KeyA')
     const direction = inputManager.getMoveDirection()
-    // No switching mid-action, or a missed tackle would cost nothing.
-    if (inputManager.consume('KeyQ') && phase.kind === 'playing' && !reset && !action.current &&
-        !gameRuntime.charging && !gameRuntime.controllingBall && !squad?.holdingStep) squad?.switchPlayer(gameRuntime.ballPosition)
     if (squad?.handoff && !reset) {
       const next = squad.takeHandoff()!
       state.position = {x:next.x,z:next.z}
@@ -64,6 +113,7 @@ export function ChibiPlayer({ spawn, pitch, squad }: { squad?: Squad; spawn: Vec
       gameRuntime.ballActionConsumed = false
       gameRuntime.playerPosition.set(next.x,BODY_CENTER_Y,next.z)
       gameRuntime.playerVelocity.set(0,0,0)
+      groundSpeed.current = 0
       body.current?.setTranslation({x:next.x,y:BODY_CENTER_Y,z:next.z},true)
       setShot({power:0})
     }
@@ -89,7 +139,9 @@ export function ChibiPlayer({ spawn, pitch, squad }: { squad?: Squad; spawn: Vec
       if (match.getState().aim !== inputManager.shotDirection()) setShot({ aim: inputManager.shotDirection() })
       const red = restart.team === 1
       const facing = restartAngle(restart, direction)
-      const passAngle = squad.aimRestart(restart, direction, gameRuntime.throughPass, key === 'KeyD' || strike === 'kick')
+      const keeperHold = red && squad.hasKeepers && (restart.kind === 'keeper' || restart.kind === 'clearance')
+      const origin = keeperHold ? { x: gameRuntime.ballPosition.x, z: gameRuntime.ballPosition.z } : restart
+      const passAngle = squad.aimRestart(restart, direction, gameRuntime.throughPass, key === 'KeyD' || strike === 'kick', origin)
       // The goal is empty in 1v1, so its kickoff is always a tap.
       const direct = (restart.kind === 'kickoff' && squad.hasKeepers) || restart.kind === 'corner'
       if (strike === 'kick' && restart.kind === 'kickoff' && !direct) strike = 'pass'
@@ -111,6 +163,7 @@ export function ChibiPlayer({ spawn, pitch, squad }: { squad?: Squad; spawn: Vec
       for (const key of ['KeyC','KeyF']) inputManager.consume(key)
       action.current = null
       gameRuntime.action = null
+      gameRuntime.specialShot = afterCloseUp.current = false
       if (!red) {
         defendRestart(state, direction, sprinting, dt, bounds, restart, squad.players)
       } else {
@@ -126,8 +179,11 @@ export function ChibiPlayer({ spawn, pitch, squad }: { squad?: Squad; spawn: Vec
         arrow.current.position.z = restart.kind === 'kickoff' ? -state.position.z : 0
         arrow.current.rotation.y = angle
       }
-      const moving = Math.hypot(state.velocity.x, state.velocity.z) > 0.35
+      const restartSpeed = Math.hypot(state.velocity.x, state.velocity.z)
+      const moving = restartSpeed > 0.35
+      groundSpeed.current = restartSpeed
       animation.current = gameRuntime.action ?? (moving ? sprinting ? 'sprint' : 'run' : 'idle')
+      publishMotion(state.velocity.x, state.velocity.z, state.facing, dt, direction.x, direction.z)
       gameRuntime.playerPosition.set(state.position.x, BODY_CENTER_Y, state.position.z)
       gameRuntime.playerVelocity.set(state.velocity.x, 0, state.velocity.z)
       gameRuntime.playerFacing = state.facing
@@ -136,11 +192,20 @@ export function ChibiPlayer({ spawn, pitch, squad }: { squad?: Squad; spawn: Vec
       return
     }
     restartShot.current = 0
+    if (reset || restart) afterCloseUp.current = false
+    // Legal only for a free player. The close-up starts on this frame and nothing moves until it ends.
+    if (specialKey && ready && !restart && !key && trySpecial(state.facing, squad?.hasKeepers ?? true)) {
+      afterCloseUp.current = true
+      groundSpeed.current = 0
+      publishMotion(0, 0, state.facing, dt)
+      return
+    }
     if (result) tick(dt)
     if (reset || celebrationOver()) {
       inputManager.setAim(0)
       inputManager.clearQueue()
       action.current = null
+      groundSpeed.current = 0
       gameRuntime.kickoffTeam = resetPlay().team
       if (match.getState().phase.kind === 'fullTime') return
       gameRuntime.resetBall = true
@@ -155,24 +220,34 @@ export function ChibiPlayer({ spawn, pitch, squad }: { squad?: Squad; spawn: Vec
       body.current?.setTranslation({ ...spawn, y: BODY_CENTER_Y }, true)
     } else if (result || fullTime) {
       animation.current = result === 'goal' || (fullTime && goals > away) ? 'celebrate' : 'idle'
+      groundSpeed.current = 0
+      publishMotion(0, 0, state.facing, dt)
       if (fullTime && arrow.current) arrow.current.visible = false
       return
+    } else if (afterCloseUp.current) {
+      // The normal kick, with full power. `shootBall` gives it the special velocity.
+      afterCloseUp.current = false
+      action.current = { name: 'kick', time: 0, special: true }
+      gameRuntime.ballActionConsumed = false
+      gameRuntime.shotPower = 1
+      gameRuntime.shotStyle = 'normal'
     } else if (strike || (ready && alternate && !gameRuntime.controllingBall && squad)) {
       action.current = { name: strike ?? 'tackle', time: 0 }
       gameRuntime.ballActionConsumed = false
     }
     if (!challenge && !reset && !result && !(squad?.holdingStep && squad.untouched?.team === 1)) {
-      const { x, z } = state.position
       if (action.current?.name === 'tackle') updateTackle(state, action.current.time, gameRuntime.ballActionConsumed, dt, bounds.halfLength, bounds.halfWidth)
       else updateMovement(state, direction, sprinting, dt, bounds.halfLength, bounds.halfWidth, gameRuntime.controllingBall)
       if (squad && action.current?.name !== 'tackle') separatePlayers(state, squad.players, bounds)
-      if (dt > 0) gameRuntime.playerVelocity.set((state.position.x - x) / dt, 0, (state.position.z - z) / dt)
+      // Trapezoidal position integration changed the old displacement/dt shortcut; report the movement state's velocity.
+      gameRuntime.playerVelocity.set(state.velocity.x, 0, state.velocity.z)
       if (match.getState().aim !== inputManager.shotDirection()) setShot({ aim: inputManager.shotDirection() })
     }
     // Snapshot direction at release. Movement during follow-through cannot steer a shot.
     if (challenge && match.getState().aim !== inputManager.shotDirection()) setShot({ aim: inputManager.shotDirection() })
-    if (action.current?.name !== 'kick' || action.current.time === 0) {
-      aimAtGoal(gameRuntime.ballPosition, bounds.halfLength, pitch.goalWidth, inputManager.shotDirection(), squad && !squad.hasKeepers ? state.facing : undefined)
+    // The special shot aims again up to the strike, or a running shooter's wind-up would carry it wide.
+    if (action.current?.name !== 'kick' || action.current.time === 0 || action.current.special) {
+      aimAtGoal(gameRuntime.ballPosition, bounds.halfLength, pitch.goalWidth, inputManager.shotDirection(), squad && !squad.hasKeepers ? state.facing : undefined, action.current?.special)
     }
     if (arrow.current) {
       arrow.current.position.x = arrow.current.position.z = 0
@@ -195,9 +270,12 @@ export function ChibiPlayer({ spawn, pitch, squad }: { squad?: Squad; spawn: Vec
       if (won || time >= ACTION_DURATION[name]) action.current = null
     }
     const speed = Math.hypot(state.velocity.x, state.velocity.z)
+    groundSpeed.current = speed
+    publishMotion(state.velocity.x, state.velocity.z, state.facing, dt, direction.x, direction.z)
     animation.current = (squad?.holdingStep && squad.untouched?.team === 1 ? gameRuntime.strikeKind : null) ?? action.current?.name ?? (speed < 0.15 ? 'idle' : speed < 3 ? 'walk' : sprinting ? 'sprint' : 'run')
     gameRuntime.action = action.current?.name as PlayerAnimation ?? null
     gameRuntime.actionTime = action.current?.time ?? 0
+    gameRuntime.specialShot = !!action.current?.special && !gameRuntime.ballActionConsumed
     gameRuntime.playerPosition.set(state.position.x, BODY_CENTER_Y, state.position.z)
     if (gameRuntime.resetBall) gameRuntime.playerVelocity.set(0, 0, 0)
     gameRuntime.playerFacing = state.facing
@@ -206,23 +284,24 @@ export function ChibiPlayer({ spawn, pitch, squad }: { squad?: Squad; spawn: Vec
   return <RigidBody ref={body} type="kinematicPosition" colliders={false} position={[spawn.x, BODY_CENTER_Y, spawn.z]} name="human-player">
     <CapsuleCollider args={[HALF_HEIGHT, PLAYER_CONFIG.radius]} />
     <group ref={arrow} position={[0, -BODY_CENTER_Y + 0.035, 0]}>
-      <mesh renderOrder={5} position={[0, 0, 1.21]} rotation={[Math.PI / 2, 0, 0]}>
+      <mesh visible={!closeUp} renderOrder={5} position={[0, 0, 1.21]} rotation={[Math.PI / 2, 0, 0]}>
         <coneGeometry args={[0.105, 0.23, 4]} />
         <meshBasicMaterial color="#ffda68" transparent depthTest={false} depthWrite={false} />
       </mesh>
     </group>
-    <mesh renderOrder={6} position={[0, 1.42, 0]} rotation={[0, 0, Math.PI]}>
+    <mesh visible={!closeUp} renderOrder={6} position={[0, 1.42, 0]} rotation={[0, 0, Math.PI]}>
       <coneGeometry args={[0.125, 0.22, 4]} />
       <meshBasicMaterial color="#ffda68" transparent depthTest={false} depthWrite={false} />
     </mesh>
     <group ref={visual}>
       <group position={[0, -BODY_CENTER_Y, 0]}>
-        <PlayerModel team="home" number={number} scale={PLAYER_ASSET_CONFIG.scale} animation={animation} />
+        <PlayerModel team="home" number={number} scale={PLAYER_ASSET_CONFIG.scale} animation={animation} speed={groundSpeed} motion={motion} />
       </group>
-      <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, -BODY_CENTER_Y + 0.02, 0]}>
+      <mesh visible={!closeUp} rotation={[-Math.PI / 2, 0, 0]} position={[0, -BODY_CENTER_Y + 0.02, 0]}>
         <ringGeometry args={[0.48, 0.56, 40]} />
         <meshBasicMaterial color="#F5CB68" />
       </mesh>
     </group>
+    <NameTag team={1} number={number} headTop={1.90 - BODY_CENTER_Y} />
   </RigidBody>
 }

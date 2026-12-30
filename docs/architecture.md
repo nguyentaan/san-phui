@@ -45,7 +45,7 @@ Problems this document fixes:
 
 | # | Problem | Evidence |
 |---|---|---|
-| 1 | Match rules live in components | [Football.tsx](../src/game/entities/Football.tsx) detects goals and runs restarts and timeouts. [ChibiPlayer.tsx](../src/game/entities/ChibiPlayer.tsx) runs the 1.65 s pause after a goal and picks the next kickoff team. |
+| 1 | Match rules live in components | [Football.tsx](../src/game/entities/Football.tsx) detects goals and runs restarts and timeouts. [ChibiPlayer.tsx](../src/game/entities/ChibiPlayer.tsx) runs the goal pause (2.8 s in matches, 1.65 s in practice) and picks the next kickoff team. |
 | 2 | Many writers of match state | Five files write to the `duel` store: `HUD`, `Squad`, `ChibiPlayer`, `Football` (through `finish`) and `Duel`. |
 | 3 | No explicit phase | Code infers the phase from `restart` and `result`. "Full time" would add a third flag to every check. |
 | 4 | Implicit update order | Each component registers its own `useFrame`, so mount order decides what runs first. |
@@ -80,7 +80,7 @@ stateDiagram-v2
   restart --> restart: 4 s timeout, not at kickoff
   playing --> restart: ball out, foul or keeper holds
   playing --> result: goal, or save in shooting practice
-  result --> restart: after 1.65 s (kickoff)
+  result --> restart: after 2.8 s match / 1.65 s practice (kickoff)
   result --> playing: after 1.65 s (shooting practice)
   result --> fullTime: last shot of the challenge, or first bonus shot off target
   playing --> fullTime: clock reaches 0
@@ -103,7 +103,7 @@ stateDiagram-v2
 
 - **Binds:** all
 - **Prevents:** direct writes that skip a rule, such as scoring twice for one goal.
-- **Rule:** only `Match.ts` calls `setState` on the store. Other files call named commands: `setMode`, `setDifficulty`, `resetPlay`, `score`, `beginRestart`, `resumePlay`, `setShot`, `setControlled`, `startChallenge`, `startCup`, `pauseMatch`, `recordStrike` and `tick`. A start from the address or the device type is one command in `main.tsx`, before React renders. `resetPlay` starts a rematch after full time. `togglePause` does nothing after full time. The exported store has no `setState`, so a direct write fails the build. Any file may read. A command that is illegal in the current phase does nothing.
+- **Rule:** only `Match.ts` calls `setState` on the store. Other files call named commands: `setMode`, `setDifficulty`, `resetPlay`, `score`, `beginRestart`, `resumePlay`, `setShot`, `setControlled`, `startSpecial`, `tickSpecial`, `startChallenge`, `startCup`, `pauseMatch`, `recordStrike` and `tick`. A start from the address or the device type is one command in `main.tsx`, before React renders. `resetPlay` starts a rematch after full time. `togglePause` does nothing after full time. The exported store has no `setState`, so a direct write fails the build. Any file may read. A command that is illegal in the current phase does nothing.
 - **Trade-off:** a few more function names, in exchange for one place to look when the score is wrong.
 
 ### AD-3: The phase is one value
@@ -135,6 +135,7 @@ type Phase =
 - **Where:** `src/game/core/GameLoop.ts`. Components register a step with `useGameStep`.
 - **Rejected:** `useFrame` priorities. They spread the order across files, and a positive priority turns off React Three Fiber's automatic rendering.
 - **Note:** Rapier's step stays outside this loop and runs first in the frame, as today.
+- **Keeper hold control (v0.35.0):** while the red keeper holds the ball, the keeper's pre-physics motion reads the scripted `gameRuntime.keeperMove` override when present, otherwise `InputManager.getMoveDirection()` directly (arrow keys or touch stick), so the carried keeper does not wait for another game step. The `player` step keeps the outfield avatar parked and passes the current keeper/ball spot to `Squad.aimRestart`; `ChibiPlayer` clears the scripted override every frame. Blue keeper AI, 1v1 and the challenge do not use this path.
 
 ### AD-6: One way to strike the ball
 
@@ -146,14 +147,14 @@ type Phase =
 
 - **Binds:** sound
 - **Prevents:** sound or effects code changing the match.
-- **Rule:** the core emits `kick`, `post`, `goal`, `save`, `whistle` and `fullTime` from `src/game/core/GameEvents.ts`. Listeners play sound or effects and never call match commands. This needs a list of callbacks, not a library.
+- **Rule:** the core emits `kick`, `post`, `goal`, `save`, `tackle`, `special`, `whistle` and `fullTime` from `src/game/core/GameEvents.ts`. Listeners play sound or effects and never call match commands. This needs a list of callbacks, not a library.
 
 ### AD-8: Every input source goes through InputManager
 
-- **Binds:** keyboard, touch and any later device
-- **Prevents:** on-screen buttons with their own charge, aim or shooting rules.
-- **Rule:** devices call `hold`, `release`, `cancel`, `setAim`, `setStick` and `press`. The stick is an analogue direction at most 1 long: it moves, sprints near full length and aims, and only the component that set it, blur or a hidden page clears it, not `clearQueue`. The game loop polls the result and does not know which device was used. `release` commits a charge once. `cancel`, blur and a hidden page drop it. `clearQueue` drops held charges, and a later `release` then does nothing.
-- **Where:** key listeners stay in `InputManager.attach`. Pointer handlers live in `app/components/TouchControls.tsx`, `TouchMatch.tsx` and `touch.ts` and hold no rules. Only `app/` and `main.tsx` ask whether the device is a touch device.
+- **Binds:** keyboard, touch, standard-mapping gamepads and any later device
+- **Prevents:** on-screen buttons or gamepads with their own charge, aim or shooting rules.
+- **Rule:** devices call `hold`, `release`, `cancel`, `setAim`, `setStick`/`setPadStick` and `press`. The touch stick is an analogue direction at most 1 long: it moves, sprints near full length and aims, and only the component that set it, blur or a hidden page clears it, not `clearQueue`. The gamepad left stick is a separate analogue direction (dead zone 0.18, magnitude clamped to 1, >0.9 sprints) that never changes aim; the touch stick wins while active and the keyboard direction is the fallback. Standard-mapping gamepads are polled once per frame by `useGameLoop` through `InputManager.pollGamepads(paused)`: A/B/X/Y/LB/RB/RT map to the existing `KeyD/KeyS/KeyA/KeyQ/KeyW/KeyZ/KeyE` hold/release path, D-pad left/right/up calls `setAim(-1/+1/0)`, and Start queues Escape. Keyboard and pad holds are tracked per source so releasing one does not cancel the other. While paused only Start is read; blur, visibility loss and disconnect drop pad-held keys/charges without firing and require neutral input/fresh press; a held key or stick does not ghost-fire on resume. The game loop polls the result and does not know which device was used. `release` commits a charge once. `cancel`, blur and a hidden page drop it. `clearQueue` drops held charges, and a later `release` then does nothing. A fresh key-down edge is exposed by `consumePress(code)` (one-shot; holding never repeats) and `discard(code)` drops that key's charge/release/held state without acting on it. `ChibiPlayer` reads Q and a fresh S before `readCharge`: in open play off the ball (same guards as Q) S switches to the nearest red teammate once and discards its charge so the later key-up cannot pass/tackle; on-ball/restart S still charges and releases like before, and Q keeps its queued path.
+- **Where:** key listeners stay in `InputManager.attach`; gamepad polling (`navigator.getGamepads`, standard mapping only) lives in `InputManager.pollGamepads` called by `GameLoop.ts`. Pointer handlers live in `app/components/TouchControls.tsx`, `TouchMatch.tsx` and `touch.ts` and hold no rules. Only `app/` and `main.tsx` ask whether the device is a touch device. The mapping is documented in `README.md` and `PauseMenu.tsx`.
 - **Trade-off:** buttons use key codes such as `KeyD` as names. That is less pretty than action names, but adds no second vocabulary.
 
 ### AD-9: The camera fits the shape of the screen, not the device
@@ -168,6 +169,43 @@ type Phase =
 - **Prevents:** components choosing a level or changing the player's own choice.
 - **Rule:** `Match.ts` exports `level`, the opponent's difficulty (set by the cup, otherwise the player's choice), and `keeperSkill`, the skill of the blue keeper. `blueSkill(size)` adds the changes in `SIZE_CONFIG` for that team size to the level; red teammates stay on the normal level. `Squad` and `Goalkeeper` only read them. The challenge ignores the difficulty, so that shared scores can be compared. The `difficulty` in the store changes only through `setDifficulty`.
 
+### AD-11: Goals record the scorer
+
+- **Binds:** HUD banners, goal moments, future F4 celebrations
+- **Prevents:** UI guessing a scorer or duplicating roster names.
+- **Rule:** `src/game/core/Roster.ts` is the single roster (team + shirt number → invented Vietnamese name, with fallback). `Squad` tracks the signed last touch id (`team * shirt number`; human uses the controlled number, keepers are `#1`; non-player bodies keep the previous toucher). `Match.score(result, goalZ, touchId?)` and `judgeBall` derive `MatchState.scorer = { team, number, ownGoal, name } | null`: same-team touch → that player, other-team touch → own goal on that player, no touch → scoring team `#10`. Scorer stays during the `result` phase and clears on reset/new play/startMatch/save/miss. Only `Match.ts` writes the store.
+
+### AD-12: Goal cinematic is a read-only visual
+
+- **Binds:** `SidelineCamera.tsx`, `GoalCamera.ts`, `GoalMoment.tsx`, `HUD.tsx`, `TouchHUD.tsx`, `TouchMatch.tsx`, `NameTag.tsx`, `PowerShot.tsx`, `BallTrail.tsx`, `ComicBursts.tsx`, `index.css`
+- **Prevents:** camera/overlay code changing match state or fighting the broadcast camera, and HUD/nameplate clutter over the cinematic.
+- **Rule:** `Match.ts` owns the result duration: `celebrationDuration()` is **2.8 s** in matches/cup (size > 0) and **1.65 s** in practice/challenge; `celebrationElapsed()`, `celebrationProgress()` and `celebrationOver()` use Match's game-time `elapsed`, which pauses with `Match.tick`. `GoalCamera` is pure TS reading a scene snapshot (goal side, net impact/ball, scorer, positions, active pitch `pitchFor(DEFAULT_PITCH, size)` so 1v1 uses the small goals) and returns pose/zoom/blend; it never reads or writes the store itself. `impactPoint()` frames the real ball once it is inside the goal mouth, else the predicted `netImpact` spot; the impact close-up sits close to the goal line on the pitch side (never behind the net), clamps within pitch bounds, offsets laterally away from the goal-side keeper (`scene.keepers`, team `-side`) with a closed-form sightline clearance solver (at least 0.85 m when the keeper is within 4.5 m of the defended goal) so the keeper cannot block the ball/net, tracks that point and mirrors both goals. The goal net itself is a procedural ribbon-quad mesh (back, roof, sides; no new assets/dependencies) built from pure math in `src/game/scene/netMotion.ts` and rendered by `Pitch.tsx`: the back panel bulges around the real ball while it pushes into the net and a travelling ripple with in-plane sway spreads from `netImpact`, pinned to the frame, clamped and reset to rest positions when the result ends (deterministic geometry/pocket/ripple/reset checks live in `motion-checks.mjs`). `SidelineCamera` keeps feeding `BroadcastMotion` every non-paused frame, overrides the pose while a match goal result is active, blends back to broadcast during the last 0.45 s and eases back over 0.22 s if the result is cut short (R/reset) to avoid a snap. It projects `impactPoint()` through the live camera into `gameRuntime.goalFocusX/Y`; `GoalMoment` reads those in its DOM `requestAnimationFrame` loop (no per-frame React state) and writes `--burst-x/y` so the overlay speed lines converge on the projected ball. Both camera and overlay subscribe to `prefers-reduced-motion: reduce` live; under reduced motion the broadcast framing stays, the impact burst is skipped and a calm fade title/card is shown. `GoalMoment` sets `data-paused`/`data-phase`/`data-reduced`/`--goal-play`/`animation-play-state` and calls no Match commands or `setState`. It renders only for `size > 0` goal/away results; during that result the standard HUD/touch HUD chrome and in-world `NameTag` sprites hide, and the upstream comic shot/save effects (`PowerShot`, `BallTrail`, `ComicBursts`) suspend, so they cannot double-render over the cinematic (PauseMenu still works when paused); challenge/practice keep the short banner-free result. Upstream v0.35's old `.goal-lines`/goal-card CSS is removed and `GoalMoment` owns the goal overlay with the upstream theme's hidden-token/global classes intact.
+
+### AD-13: Result duration never changes kickoff state
+
+- **Binds:** `Goalkeeper.tsx`, `KeeperMotion.ts`, `match-sim.mjs`, `BallStep.ts`, `ChibiPlayer.tsx`
+- **Prevents:** balance drifting when the goal celebration length changes.
+- **Rule:** `Goalkeeper.tsx` and `match-sim.mjs` skip `KeeperMotion.update` while `playStopped()` (goal result or full time), so keeper state, pose, position, fatigue and timers are frozen for the whole result; `KeeperMotion.update` also early-returns when passed `finished`. On the first frame of every kickoff restart, `KeeperMotion.resetForKickoff()` sets a canonical ready stance/position directly (state `READY`, depth 1, z 0, no lock/reach/action pose) without logging an invalid transition. The squad rests during the result and the ball resets at kickoff, so 1.65 s and 2.8 s results produce identical kickoff conditions (covered by `check-duel.mjs` `Result-duration independence passed`).
+
+### AD-14: A close-up is a freeze, not a phase
+
+- **Binds:** special shot
+- **Prevents:** a cut that changes the phase it must return to, or a clock that runs behind it.
+- **Rule:** `startSpecial` sets `special` in the store and `tickSpecial` clears it after its time, from the game loop's `dt` (AD-4). While it is set, `<Physics>` is paused, `GameLoop.ts` runs no gameplay step and the camera shows the close-up; `paused` works on top of it. Any change of phase clears it. Name tags hide during it, as in the goal cinematic (AD-12), and a goal from the special shot plays that cinematic like any other. The shot itself is a normal kick after the cut, struck through `strikeBall` (AD-6).
+- **Gauge:** `Match.ts` owns `energy`, filled by `recordStrike`, `score` and `tick`, and published in steps of 5.
+
+### AD-15: Movement integrates by trapezoid, independent of frame rate
+
+- **Binds:** `MovementSystem.ts`, `ChibiPlayer.tsx`, `SquadRestarts.ts`, `check-duel.mjs`
+- **Prevents:** frame-rate-dependent travel distance from semi-implicit Euler or an off-pitch restart handoff.
+- **Rule:** `updateMovement` advances position with `0.5 * (v_old + v_new) * dt` after limiting the velocity change, preserving the 6.4/9.2 m/s caps, acceleration/deceleration, plant-foot 2.6 m/s turn cap and `1 - exp(-16 * dt)` facing rotation. `ChibiPlayer.tsx` and `match-sim.mjs` publish `gameRuntime.playerVelocity` from the new movement state velocity instead of the old `displacement / dt` shortcut, so ball-touch prediction keeps its pre-trapezoid behaviour. `updateTackle` integrates the slide speed curve `10 * max(0, 1 - (t/0.5)^2)` trapezoidally over `[t, t + dt]` along the fixed facing (won speed capped at 6 m/s), without carrying pre-slide velocity into the first slide step. `SquadRestarts.startRestart(r, bounds)` stores the active pitch bounds and `takeHandoff()` clamps the human handoff inside the pitch minus the player radius (`BallStep.ts` passes its bounds), so corner/line takers are legal before the restart resolves. `check-duel.mjs` `Player movement precision checks passed` covers P1-01…P1-09 and reports steady-speed spreads and 30↔120 FPS position drift.
+
+### AD-16: Match intro is a display-only transition keyed by `matchSerial`
+
+- **Binds:** `Match.ts`, `MatchIntro.tsx`, `MatchPage.tsx`, `GameCanvas.tsx`
+- **Prevents:** intro overlays pausing or changing gameplay, re-running on ordinary kickoffs/restarts/goals, or being blocked by the loading splash.
+- **Rule:** `MatchState.matchSerial` starts at 0 and is incremented only inside `startMatch` (mode change, challenge/cup start, cup next round, rematch). `MatchIntro` watches `matchSerial` and a `ready` flag set by `GameCanvas` after the first drawn frame removes `#loading`; it mounts a full-screen comic wipe/card (z-index 7, above `GoalMoment` z-5 and below `PauseMenu` z-10), auto-dismisses through the root CSS animation (`match-intro-lifetime` 1.6 s, or `match-intro-reduced` calm 1.4 s fade with `prefers-reduced-motion`; no wall-clock JS timer so paused-animation captures stay deterministic) and skips on pointer/key without stopping that key from reaching `InputManager`. It never calls Match commands, changes phase/clock or pauses physics; it renders on desktop and touch.
+
 ## Conventions
 
 | Concern | Convention |
@@ -181,6 +219,8 @@ type Phase =
 | Tests | Each new rule adds a case to `check-duel.mjs` |
 
 Animation types live in `shared/types/animation.ts`, so `core/` and `systems/` do not import from `entities/`.
+
+Outfield animation runs on Three.js built-ins: `AnimationMixer`/`AnimationAction` play `AnimationClip`/`QuaternionKeyframeTrack` clips, `AnimationAction.timeScale` synchronises stride cadence to ground speed, and `AnimationUtils.makeClipAdditive` builds the upper-body lean/bank additive layer. Keeper motion remains the procedural `KeeperRig.pose` driven by `KeeperMotion` so its skeleton and kinematic colliders stay in step. Phase 1 locomotion (15-clip set, pure state machine, marker/event table and runtime plant-foot IK) is specified in `docs/animation-system.md`; `?animDebug=1` opens the animation laboratory.
 
 ## Stack
 

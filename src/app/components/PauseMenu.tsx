@@ -14,12 +14,16 @@ const CONTROLS = [
   ['D × 2', 'Nhấn D hai lần liên tiếp để sút chìm'],
   ['W', 'Chọc khe vào khoảng trống trước đồng đội'],
   ['1 / 2 / 3', 'Ngắm góc trái, giữa hoặc phải cầu môn đối phương'],
-  ['S', 'Chuyền cho đồng đội có vòng xanh. Giữ để tăng lực'],
+  ['X', 'Tung chiêu khi thanh NỘ đầy và có bóng bên sân đối thủ'],
+  ['S', 'Chuyền cho đồng đội có vòng xanh. Giữ để tăng lực. Khi không cầm bóng, nhấn S để đổi người'],
   ['A', 'Chuyền bổng khi có bóng, xoạc khi mất bóng'],
   ['Q', 'Đổi sang đồng đội có vòng trắng khi không cầm bóng'],
   ['P / Esc', 'Tạm dừng hoặc tiếp tục trận đấu'],
   ['R', 'Giao bóng lại hoặc chơi lại sau khi kết thúc'],
   ['F / C', 'Ngã / Ăn mừng'],
+  ['Cần trái', 'Tay cầm: di chuyển, đẩy hết cỡ để chạy; D-pad ngắm góc'],
+  ['A B X Y', 'Tay cầm: Sút (giữ/thả, nhấn đôi sút chìm) · Chuyền · Xoạc/Bổng · Đổi người'],
+  ['LB RB RT · Start', 'Tay cầm: Chọc khe · Giữ xoáy · Chạy nhanh · Tạm dừng'],
 ]
 
 const RULES = [

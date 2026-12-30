@@ -6,8 +6,8 @@ import type { Restart } from './Restarts'
 import { inArea, indirect, keeperRestart, restartAngle } from './Restarts'
 import type { RapierRigidBody } from '@react-three/rapier'
 import { gameRuntime as game } from '../core/GameRuntime'
-import { TACKLE_CONFIG } from '../core/GameConfig'
-import type { FieldBounds } from '../core/FieldBounds'
+import { DEFAULT_PITCH, PLAYER_CONFIG, TACKLE_CONFIG } from '../core/GameConfig'
+import { getFieldBounds, type FieldBounds } from '../core/FieldBounds'
 import type { Vec2 } from '../../shared/types/game'
 import { clamp, distance } from '../../shared/utils/math'
 
@@ -33,6 +33,8 @@ export class SquadRestarts {
   get alone() { return this.players.length === 1 }
   active = false
   lastTeam = 1
+  /** Signed shirt number of the last player to touch the ball (`team * number`), 0 when unknown. */
+  lastTouchId = 0
   handoff: (Vec2 & { facing: number }) | null = null
   protected taker?: Outfielder
   protected kickoffSupport?: Outfielder
@@ -45,9 +47,14 @@ export class SquadRestarts {
   protected releaseDelay = 0
   get holdingStep() { return this.releaseDelay > 0 }
 
+  private field: FieldBounds = getFieldBounds(DEFAULT_PITCH)
   takeHandoff() {
     const next = this.handoff
     this.handoff = null
+    if (!next) return next
+    // The human taker must always be placed legally inside the pitch, even for a corner or throw-in.
+    next.x = clamp(next.x, -this.field.halfLength + PLAYER_CONFIG.radius, this.field.halfLength - PLAYER_CONFIG.radius)
+    next.z = clamp(next.z, -this.field.halfWidth + PLAYER_CONFIG.radius, this.field.halfWidth - PLAYER_CONFIG.radius)
     return next
   }
 
@@ -58,6 +65,7 @@ export class SquadRestarts {
       this.untouched=null
     }
     this.lastTeam=Math.sign(id)
+    this.lastTouchId=id
   }
 
   protected swap(p: Outfielder, at: Vec2, facing: number) {
@@ -93,7 +101,8 @@ export class SquadRestarts {
     if (receiver?.side === -1) this.receiver = receiver
   }
 
-  startRestart(r: Restart) {
+  startRestart(r: Restart, field: FieldBounds = getFieldBounds(DEFAULT_PITCH)) {
+    this.field = field
     this.releaseDelay = 0
     game.charging = false
     game.passPower = 0.5
@@ -104,6 +113,7 @@ export class SquadRestarts {
     this.taker = this.restartMate = undefined
     this.locked = 0.32
     this.lastTeam = r.team
+    this.lastTouchId = 0
     game.controllingBall = false
     game.strikeKind = null
     const facing = restartAngle(r,{x:0,z:0})
@@ -254,6 +264,7 @@ export class SquadRestarts {
     this.untouched=r
     this.throwing=this.hasKeepers && r.kind==='clearance'
     this.kicker = r.team * (this.hasKeepers && keeperRestart(r) ? 1 : this.taker?.number ?? match.getState().number)
+    this.lastTouchId = this.kicker
     if (r.kind === 'kickoff' && !shoot && Math.abs(angle-restartAngle(r,{x:0,z:0})) < 0.001) {
       const support = this.kickoffSupport
       if (support) {
@@ -321,6 +332,7 @@ export class SquadRestarts {
     this.untouched = this.violation = null
     this.taker = this.restartMate = undefined
     this.lastTeam = 1
+    this.lastTouchId = 0
     this.locked = this.receiveTime = 0
     this.receiver = undefined
   }

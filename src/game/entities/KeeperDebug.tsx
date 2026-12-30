@@ -3,6 +3,7 @@ import { useFrame } from '@react-three/fiber'
 import { useMemo, useRef } from 'react'
 import { BufferAttribute, Group, LineSegments, Mesh, Vector3 } from 'three'
 import type { KeeperMotion } from '../systems/KeeperMotion'
+import { KEEPER_BODY } from '../systems/KeeperConfig'
 import type { createKeeper } from './player/KeeperRig'
 import { PLAYER_ASSET_CONFIG } from '../core/AssetConfig'
 
@@ -71,7 +72,7 @@ export function KeeperDebug({ motion: m, rig, team }: Props) {
   return <>
     <group ref={anchor}><Html center style={{ pointerEvents: 'none' }}><pre ref={label} style={{ color: 'white', background: '#102031e6', fontSize: 9, lineHeight: 1.3, padding: '6px 8px', margin: 0, width: 330, maxWidth: '44vw', whiteSpace: 'pre-wrap', wordBreak: 'break-word', borderRadius: 6 }} /></Html></group>
     <group ref={markers}>{colors.map(c => <mesh key={c}><sphereGeometry args={[0.09, 8, 6]} /><meshBasicMaterial color={c} /></mesh>)}</group>
-    <mesh ref={body}><capsuleGeometry args={[0.265 * scale, 0.78 * scale, 4, 8]} /><meshBasicMaterial color="yellow" wireframe /></mesh>
+    <mesh ref={body}><capsuleGeometry args={[KEEPER_BODY.radius, KEEPER_BODY.halfHeight * 2, 4, 8]} /><meshBasicMaterial color="yellow" wireframe /></mesh>
     <group ref={proxies}>{rig.proxies.map((part, i) => <mesh key={i}><sphereGeometry args={[part.radius * scale, 8, 6]} /><meshBasicMaterial color="cyan" wireframe /></mesh>)}</group>
     <lineSegments frustumCulled={false} ref={line}>
       <bufferGeometry><primitive object={buffer} attach="attributes-position" /></bufferGeometry>

@@ -2,12 +2,15 @@ import { KeeperDebug } from './KeeperDebug'
 import type { PitchConfig } from '../../shared/types/game'
 import { getFieldBounds } from '../core/FieldBounds'
 import { useEffect, useMemo, useRef } from 'react'
+import { useStore } from 'zustand'
 import { BallCollider, CapsuleCollider, RigidBody, useBeforePhysicsStep, type RapierRigidBody } from '@react-three/rapier'
 import { gameRuntime } from '../core/GameRuntime'
 import { PLAYER_ASSET_CONFIG } from '../core/AssetConfig'
 import { keeperSkill, match, playStopped } from '../systems/Match'
 import { KeeperMotion } from '../systems/KeeperMotion'
+import { KEEPER_BODY } from '../systems/KeeperConfig'
 import { createKeeper } from './player/KeeperRig'
+import { NameTag } from './NameTag'
 import { mood } from './player/Face'
 import { disposeSkeletons } from './player/PlayerRig'
 
@@ -22,6 +25,8 @@ export function Goalkeeper({ x, pitch }: { x: number; pitch: PitchConfig }) {
     line:halfLength, halfWidth, height:pitch.goalHeight,
   }), [halfLength,halfWidth,pitch.goalHeight])
   const rig = useMemo(() => createKeeper(), [])
+  // Hidden in the close-up of a special shot, so no one stands before the lens.
+  const closeUp = useStore(match, state => !!state.special)
   useEffect(() => () => disposeSkeletons(rig.root), [rig])
   useEffect(() => () => {
     if (gameRuntime.homeMotion === motion) gameRuntime.homeMotion = null
@@ -30,7 +35,8 @@ export function Goalkeeper({ x, pitch }: { x: number; pitch: PitchConfig }) {
   useBeforePhysicsStep(world => {
     if (team === 1) gameRuntime.homeMotion = motion
     else gameRuntime.awayMotion = motion
-    motion.update(gameRuntime, Math.abs(x), pitch.goalWidth, world.timestep, playStopped(),
+    const stopped = playStopped()
+    if (!stopped) motion.update(gameRuntime, Math.abs(x), pitch.goalWidth, world.timestep, stopped,
       team === 1 ? 1 : keeperSkill(), team)
     rig.pose(motion, x)
     const hands = x < 0 ? gameRuntime.homeHands : gameRuntime.awayHands
@@ -47,9 +53,10 @@ export function Goalkeeper({ x, pitch }: { x: number; pitch: PitchConfig }) {
   return <>
     {import.meta.env.DEV && new URLSearchParams(location.search).has('keeperDebug') &&
       <KeeperDebug motion={motion} rig={rig} team={team}/>}
-    <primitive object={rig.root} dispose={null} />
-    <RigidBody ref={body} type="kinematicPosition" colliders={false} position={[x, 0.77, 0]} name={x<0?'home-keeper':'goalkeeper'}>
-      <CapsuleCollider collisionGroups={0x00020001} args={[0.39 * scale, 0.265 * scale]} />
+    <primitive object={rig.root} visible={!closeUp} dispose={null} />
+    <NameTag team={team} number={1} headTop={1.08} anchor={rig.root} />
+    <RigidBody ref={body} type="kinematicPosition" colliders={false} position={[x, KEEPER_BODY.centerY, 0]} name={x<0?'home-keeper':'goalkeeper'}>
+      <CapsuleCollider collisionGroups={0x00020001} args={[KEEPER_BODY.halfHeight, KEEPER_BODY.radius]} />
     </RigidBody>
     {rig.proxies.map((proxy,i) => <RigidBody key={i} ref={value => { limbs.current[i] = value }}
       type="kinematicPosition" colliders={false} position={[x,0.7,0]} name={(x<0?'home-':'away-')+proxy.part}>
