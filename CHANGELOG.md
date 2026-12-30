@@ -23,6 +23,7 @@ First numbered 0.38.1.
 
   All run-ins remain ≤40% (under the 50% G-05 ceiling) and no row moves by more than 15 pp from the v0.38.0 baseline; the 5v5 normal run-in (+15 pp) and scripted normal (−15 pp) sit exactly at the 15 pp boundary after deterministic trajectory divergence.
 - `npm run build`, `npm run lint` (full and scoped), `node check-duel.mjs`, `node keeper-arena.mjs` (normal/easy/hard seed 1729), `node keeper-scenes.mjs` and `node browser-check.mjs` (all 26 checks incl. upstream theme, F1–F4 and goal cinematics; no console errors) pass. Version synced to 0.38.1 in `package.json`, root `package-lock.json` entries and `index.html`; `@opencode-ai/sdk` preserved.
+- 5v5 on Vừa eased after this change: blue chases the ball at 6.3 m/s instead of 6.8 (Dễ 5.8). Scripted player, seeds 7001–7160: 55% wins (4.8–3.3) before, 79% (5.7–1.9) after, main 78%. Run-in, seeds 7001–7080: 16% before, 29% after. Other sizes and levels are unchanged.
 
 ## v0.39.1 · A ball you can see on a phone
 
