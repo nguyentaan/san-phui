@@ -1,6 +1,7 @@
 import { buildPlayer, disposeSkeletons } from './PlayerRig'
 import { useRef, useEffect, useMemo } from 'react'
 import { useFrame } from '@react-three/fiber'
+import { useStore } from 'zustand'
 import * as THREE from 'three'
 import type { PlayerAnimationState } from '../../../shared/types/animation'
 import { match } from '../../systems/Match'
@@ -23,6 +24,7 @@ export function PlayerModel({ team = 'home', number = 10, jerseyColor, scale = 1
     return { mixer, actions, face: createFace(root) }
   }, [root])
   const active = useRef<ClipName | null>(null)
+  const hidden = useStore(match, state => !!state.special && !(team === 'home' && state.special.number === number))
   useEffect(() => () => {
     // A new shirt number builds a new mixer, which has to start its animation again.
     active.current = null
@@ -31,9 +33,11 @@ export function PlayerModel({ team = 'home', number = 10, jerseyColor, scale = 1
   }, [root, controller])
   useFrame((_, dt) => {
     const state = match.getState()
-    const step = state.paused ? 0 : Math.min(dt, 0.05)
+    // In the close-up only the shooter is on screen, in the ready stance with a fighting face.
+    const hero = team === 'home' && state.special?.number === number
+    const step = state.paused || (state.special && !hero) ? 0 : Math.min(dt, 0.05)
     const feeling = team === 'goalkeeper' ? null : mood(state, team === 'home' ? 1 : -1)
-    const wanted = animation.current
+    const wanted = hero ? 'idle' : animation.current
     // Which celebration, and the slump of a beaten side, are only for show: the match does not know.
     const clip: ClipName = wanted === 'celebrate' ? celebrations[Math.floor(number / 3) % 3] : wanted === 'idle' && feeling === 'dismay' ? 'dejected' : wanted
     if (active.current !== clip) {
@@ -55,7 +59,7 @@ export function PlayerModel({ team = 'home', number = 10, jerseyColor, scale = 1
       active.current = clip
     }
     controller.mixer.update(step)
-    controller.face(expressionFor(wanted, feeling), step)
+    controller.face(hero ? 'effort' : expressionFor(wanted, feeling), step, hero)
   })
-  return <primitive object={root} scale={scale} dispose={null} />
+  return <primitive object={root} scale={scale} visible={!hidden} dispose={null} />
 }

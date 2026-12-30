@@ -1,5 +1,13 @@
 # SÂN PHỦI · Version history
 
+## v0.39.0 · The special shot (NỘ)
+
+- A gauge named NỘ fills as red plays: shot +6, tackle won +12, goal +10, goal conceded +15, and 0.6 for each second on the ball. A new match starts empty; shooting practice is always full; the five-shot challenge has none.
+- With the gauge full and the ball in the other half, X (or the round NỘ button on touch screens) freezes play for 0.95 s for a close-up of the shooter with speed lines, the player’s name and the name of the move, then the kick. It goes into a corner 1.45 times as fast as the hardest normal shot and almost always scores. With the aim in the middle it picks the corner farther from the blue keeper. A goal from it plays the goal cinematic as usual.
+- On a phone held sideways the gauge sits under the score board, so it does not cover the red goalkeeper.
+- The shot has a bigger, hotter trail and burst, and a rising synth stab.
+- Without X, rules and match results are unchanged.
+
 ## v0.38.0 · Integrated feedback sprint (F1–F4) on v0.37.1
 
 Built on upstream **v0.37.1** (notebook/comic panels, Grandstander lettering, sports-anime players and faces, lower camera and worn sunny pitch, share picture and clear end cards). This release integrates the complete product-owner feedback sprint **F1–F4** with that visual redesign; all F1–F4 features, HUD/nameplate additions and tests are preserved. Version **0.38.0** syncs `package.json`, both root `package-lock.json` entries and the `index.html` title; the pre-existing `@opencode-ai/sdk` entries are preserved.

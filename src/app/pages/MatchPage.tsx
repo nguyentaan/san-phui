@@ -3,6 +3,7 @@ import { attachSound } from '../../game/audio/Sound'
 import { inputManager } from '../../game/controls/InputManager'
 import { getMapConfig } from '../../game/maps/MapRegistry'
 import { GoalMoment } from '../components/GoalMoment'
+import { SpecialCut } from '../components/SpecialCut'
 import { pauseMatch } from '../../game/systems/Match'
 import { GameCanvas } from '../components/GameCanvas'
 import { FrameMeter } from '../components/FrameMeter'
@@ -33,6 +34,7 @@ export function MatchPage() {
       <GameCanvas mapConfig={mapConfig} />
       {/* Under the HUD, so the splash never runs over the score. */}
       <GoalMoment />
+      <SpecialCut />
       {isTouch ? <TouchHUD /> : <HUD mapConfig={mapConfig} />}
       {showFps && <FrameMeter />}
     </GameLayout>

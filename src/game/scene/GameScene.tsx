@@ -27,7 +27,7 @@ export function GameScene({ config }: { config: MapConfig }) {
   const size = useStore(match, state => state.size)
   const challenge = useStore(match, state => !!state.challenge)
   const cup = useStore(match, state => !!state.cup)
-  const paused = useStore(match, state => state.paused)
+  const paused = useStore(match, state => state.paused || !!state.special)
   // The cup and 5v5 are one size. A new team stops the last match's shirt numbers naming the new bodies.
   // eslint-disable-next-line react-hooks/exhaustive-deps
   const squad = useMemo(() => size ? new Squad(size) : undefined, [size, cup])

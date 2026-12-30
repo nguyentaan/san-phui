@@ -14,6 +14,7 @@ const CONTROLS = [
   ['D × 2', 'Nhấn D hai lần liên tiếp để sút chìm'],
   ['W', 'Chọc khe vào khoảng trống trước đồng đội'],
   ['1 / 2 / 3', 'Ngắm góc trái, giữa hoặc phải cầu môn đối phương'],
+  ['X', 'Tung chiêu khi thanh NỘ đầy và có bóng bên sân đối thủ'],
   ['S', 'Chuyền cho đồng đội có vòng xanh. Giữ để tăng lực'],
   ['A', 'Chuyền bổng khi có bóng, xoạc khi mất bóng'],
   ['Q', 'Đổi sang đồng đội có vòng trắng khi không cầm bóng'],

@@ -18,6 +18,7 @@ const { Squad } = await load('systems/Squad.ts')
 const { KeeperMotion } = await load('systems/KeeperMotion.ts')
 const { createKeeper } = await load('entities/player/KeeperRig.ts')
 const { aimAtGoal } = await load('systems/BallControlSystem.ts')
+const { trySpecial } = await load('systems/KickControl.ts')
 const { updateMovement, separatePlayers, defendRestart } = await load('systems/MovementSystem.ts')
 const { keeperRestart } = await load('systems/Restarts.ts')
 const { gameRuntime: g } = await load('core/GameRuntime.ts')
@@ -130,7 +131,7 @@ export function createRig({ size = 5, arena = false, difficulty = 'normal' } = {
 
   const rules = new BallStep(pitch, [spawn.x + 0.75, spawn.z], b.radius, squad)
   const state = { position: { ...spawn }, velocity: { x: 0, z: 0 }, facing: Math.PI / 2 }
-  let action = null, initial = true, time = 0
+  let action = null, initial = true, time = 0, afterCloseUp = false
 
   // The parts of ChibiPlayer that change the match. It owns the reset after a goal, so that is copied here.
   function playerStep(control) {
@@ -176,6 +177,12 @@ export function createRig({ size = 5, arena = false, difficulty = 'normal' } = {
       publish()
       return
     }
+    if (restart) afterCloseUp = false
+    if (input.special && !restart && !result && !action && !squad?.holdingStep &&
+        trySpecial(state.facing, squad?.hasKeepers ?? true)) {
+      afterCloseUp = true
+      return
+    }
     if (result) M.tick(DT)
     if (reset || M.celebrationOver()) {
       action = null
@@ -186,6 +193,11 @@ export function createRig({ size = 5, arena = false, difficulty = 'normal' } = {
       human.setTranslation({ ...spawn, y: BODY_Y }, true)
     } else if (result || phase.kind === 'fullTime') {
       return
+    } else if (afterCloseUp) {
+      afterCloseUp = false
+      action = { name: 'kick', time: 0, special: true }
+      g.ballActionConsumed = false
+      Object.assign(g, { shotPower: 1, shotStyle: 'normal' })
     } else if (input.strike && !action && !squad?.holdingStep && g.controllingBall) {
       action = { name: input.strike, time: 0 }
       g.ballActionConsumed = false
@@ -197,8 +209,8 @@ export function createRig({ size = 5, arena = false, difficulty = 'normal' } = {
       separatePlayers(state, squad.players, bounds)
       g.playerVelocity.set((state.position.x - x) / DT, 0, (state.position.z - z) / DT)
     }
-    if (action?.name !== 'kick' || action.time === 0) {
-      aimAtGoal(g.ballPosition, halfLength, goalWidth, input.aim ?? 0, squad && !squad.hasKeepers ? state.facing : undefined)
+    if (action?.name !== 'kick' || action.time === 0 || action.special) {
+      aimAtGoal(g.ballPosition, halfLength, goalWidth, input.aim ?? 0, squad && !squad.hasKeepers ? state.facing : undefined, action?.special)
     }
     if (action) {
       action.time += DT
@@ -206,12 +218,15 @@ export function createRig({ size = 5, arena = false, difficulty = 'normal' } = {
     }
     g.action = action?.name ?? null
     g.actionTime = action?.time ?? 0
+    g.specialShot = !!action?.special && !g.ballActionConsumed
     publish()
     if (g.resetBall) g.playerVelocity.set(0, 0, 0)
   }
 
   /** One frame in the game's order. `contacts` adds body names to the ball's contacts of this frame. */
   function frame(control = still, contacts = []) {
+    // The close-up holds everything still.
+    if (M.match.getState().special) return M.tickSpecial(DT)
     time += DT
     // Physics runs first: one step a frame at 60 frames a second.
     rules.beforePhysics(ball, DT)

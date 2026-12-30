@@ -3,7 +3,7 @@ import type { RapierRigidBody } from '@react-three/rapier'
 import { gameRuntime } from '../core/GameRuntime'
 import { BALL_CONFIG } from '../core/AssetConfig'
 import { emit } from '../core/GameEvents'
-import { LOB_FLIGHT, TACKLE_CONFIG } from '../core/GameConfig'
+import { LOB_FLIGHT, SPECIAL_CONFIG, TACKLE_CONFIG } from '../core/GameConfig'
 import { recordStrike } from './Match'
 
 /** The goal is always the target. The three aim keys choose a point inside the posts. */
@@ -13,8 +13,11 @@ export function assistedShot(ball: {x:number;z:number}, line: number, width: num
   return Math.atan2(distance, target - ball.z)
 }
 
-/** With `facing`, the shot goes where the player faces and nothing corrects it. */
-export function aimAtGoal(ball: {x:number;z:number}, line: number, width: number, aim: number, facing?: number) {
+/** With `facing`, the shot goes where the player faces and nothing corrects it. A special shot has no middle:
+ * it takes the corner farther from the blue keeper. */
+export function aimAtGoal(ball: {x:number;z:number}, line: number, width: number, aim: number, facing?: number, special = false) {
+  if (special && !aim) aim = gameRuntime.keeperPosition.z > 0 ? -1 : 1
+  gameRuntime.shotAim = facing === undefined ? aim : null
   if (facing !== undefined) {
     gameRuntime.shotAngle = facing
     gameRuntime.shotDistance = Math.hypot(line - ball.x, ball.z)
@@ -42,10 +45,21 @@ export function shotVelocity(angle: number, distance: number, power: number, sty
   }
 }
 
+/** Faster than any normal shot, and lifted to cross the goal line inside the goal. */
+export function specialVelocity(angle: number, distance: number, aim: number | null) {
+  const shot = SPECIAL_CONFIG[aim === null ? 'facing' : 'corner']
+  const speed = BALL_CONFIG.kickSpeed * (0.84 + 0.58) * shot.speed
+  const flight = distance / Math.max(5, speed - distance * BALL_CONFIG.linearDamping * 0.5)
+  const lift = 4.905 * flight + (shot.height - BALL_CONFIG.radius) / Math.max(0.28, flight)
+  return { velocity: { x: Math.sin(angle) * speed, y: lift, z: Math.cos(angle) * speed }, bend: 0, flight }
+}
+
 export function shootBall(body: RapierRigidBody) {
-  const { shotAngle, shotDistance, shotPower, shotStyle } = gameRuntime
-  const { velocity, bend, flight } = shotVelocity(shotAngle, shotDistance, shotPower, shotStyle)
-  strikeBall(body, 'kick', velocity)
+  const { shotAngle, shotDistance, shotPower, shotStyle, specialShot } = gameRuntime
+  const { velocity, bend, flight } = specialShot ? specialVelocity(shotAngle, shotDistance, gameRuntime.shotAim) :
+    shotVelocity(shotAngle, shotDistance, shotPower, shotStyle)
+  strikeBall(body, 'kick', velocity, 1, specialShot)
+  gameRuntime.specialShot = false
   gameRuntime.curveAngle = shotAngle
   gameRuntime.curveTime = bend ? flight : 0
   gameRuntime.curveAcceleration = bend
@@ -62,7 +76,7 @@ export function bendBall(body: RapierRigidBody, dt: number) {
 }
 
 /** The only way to strike the ball, so every strike gets the same trail, camera and sound cues. */
-export function strikeBall(body: RapierRigidBody, kind: 'kick' | 'pass' | 'tackle', velocity: { x: number; y: number; z: number }, team = 1) {
+export function strikeBall(body: RapierRigidBody, kind: 'kick' | 'pass' | 'tackle', velocity: { x: number; y: number; z: number }, team = 1, special = false) {
   gameRuntime.curveTime = 0
   body.setLinvel(velocity, true)
   gameRuntime.strikeOrigin.copy(body.translation())
@@ -70,8 +84,9 @@ export function strikeBall(body: RapierRigidBody, kind: 'kick' | 'pass' | 'tackl
   gameRuntime.strikeTeam = team
   gameRuntime.powerShot = kind === 'kick' && (team > 0 ? gameRuntime.shotPower >= 0.65 : Math.hypot(velocity.x,velocity.z) >= 17)
   gameRuntime.strikeId++
+  if (special) gameRuntime.specialStrikeId = gameRuntime.strikeId
   gameRuntime.controllingBall = false
-  recordStrike(kind, team)
+  recordStrike(kind, team, special)
   emit({ kind: 'kick', speed: Math.hypot(velocity.x, velocity.y, velocity.z) })
 }
 

@@ -110,13 +110,13 @@ export function NameTag({ team, number, headTop, anchor }: {
   useFrame(() => {
     const object = sprite.current
     if (!object) return
-    // Keep the goal cinematic clean: in-world nameplates hide during a match goal result.
+    // Keep the goal cinematic and the special shot's close-up clean: in-world nameplates hide.
     const state = match.getState()
     const phase = state.phase
-    const cinematic = state.size > 0 && phase.kind === 'result' && (phase.result === 'goal' || phase.result === 'away')
-    gameRuntime.nameTagsHidden = cinematic
-    object.visible = !cinematic
-    if (cinematic) return
+    const hidden = !!state.special || (state.size > 0 && phase.kind === 'result' && (phase.result === 'goal' || phase.result === 'away'))
+    gameRuntime.nameTagsHidden = hidden
+    object.visible = !hidden
+    if (hidden) return
     object.getWorldPosition(world)
     const distance = Math.max(1, camera.position.distanceTo(world))
     const fov = THREE.MathUtils.degToRad((camera as THREE.PerspectiveCamera).fov || 44)

@@ -1,5 +1,5 @@
 import { gameRuntime as game } from '../core/GameRuntime'
-import { match, setShot } from './Match'
+import { match, setShot, startSpecial } from './Match'
 import type { inputManager } from '../controls/InputManager'
 
 type Input = ReturnType<typeof inputManager.readCharge>
@@ -30,4 +30,10 @@ export function chargeKick(input: Input, canStrike: boolean, setPiece: boolean, 
   if (passing) return 'pass'
   if (hud.challenge) setShot({ struck: shown })
   return 'kick'
+}
+
+/** X with a free player: needs the ball in the other half and, without keepers, a player facing that goal. */
+export function trySpecial(facing: number, hasKeepers: boolean) {
+  return game.controllingBall && !game.charging && game.ballPosition.x > 0 &&
+    (hasKeepers || Math.sin(facing) > 0) && startSpecial()
 }

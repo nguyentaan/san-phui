@@ -62,6 +62,7 @@ export function playEvent(context: BaseAudioContext, event: GameEvent) {
       return
     }
     case 'save': return kick(context, now, 0.8)
+    case 'special': return stab(context, now)
     case 'goal': return crowd(context, now, event.team > 0)
     case 'whistle': return whistle(context, now, 0.28)
     case 'fullTime':
@@ -105,6 +106,20 @@ function whistle(context: BaseAudioContext, start: number, length: number) {
   for (const source of [tone, flutter]) {
     source.start(start)
     source.stop(start + length)
+  }
+}
+
+/** Two detuned saws sweeping up over the close-up. */
+function stab(context: BaseAudioContext, start: number) {
+  const out = envelope(context, start, 0.03, start + 0.8, 0.22, start + 0.55)
+  for (const detune of [1, 1.5]) {
+    const voice = context.createOscillator()
+    voice.type = 'sawtooth'
+    voice.frequency.setValueAtTime(180 * detune, start)
+    voice.frequency.exponentialRampToValueAtTime(720 * detune, start + 0.6)
+    voice.connect(out)
+    voice.start(start)
+    voice.stop(start + 0.8)
   }
 }
 
