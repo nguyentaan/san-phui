@@ -530,26 +530,53 @@ function runDistribution(expected, distance) {
     M.beginRestart({ kind: 'keeper', team: -1, x: line - 1.2, z: 0 })
     const sampler = sampleJoints(model)
     const states = new Set(), transitions = []
-    let maxWindup = 0, releaseFrame = -1, delivery = null, maxJump = 0, minProxy = Infinity, rootRoll = 0
-    for (let tick = 0; tick < 260; tick++) {
+    let maxWindup = 0, releaseFrame = -1, releaseVel = 0, delivery = null, minProxy = Infinity, rootRoll = 0
+    let maxGloveJump = 0, maxPelvisJump = 0, maxJointJump = 0, maxWindupJointJump = 0
+    // Sample the follow-through beyond release using the animated body joints, not just the release frame.
+    const followJoints = ['Spine', 'Head', 'RightArm', 'LeftArm', 'RightThigh'].map(n => model.root.getObjectByName(n))
+    const followPose = followJoints.map(() => new Quaternion()), followCur = new Quaternion()
+    let followFrames = 0, followTravel = 0, maxFollow = 0, released = false
+    for (let tick = 0; tick < 300; tick++) {
       const before = M.match.getState().phase
       frame()
       const phase = M.match.getState().phase
       if (phase !== before) transitions.push(`${before.kind}${before.restart?.kind ? ':' + before.restart.kind : ''}->${phase.kind}${phase.restart?.kind ? ':' + phase.restart.kind : ''}`)
       states.add(motion.state)
       const jump = sampler.measure()
-      maxJump = Math.max(maxJump, jump.gloveJump, jump.pelvisJump, jump.jointJump)
+      maxGloveJump = Math.max(maxGloveJump, jump.gloveJump)
+      maxPelvisJump = Math.max(maxPelvisJump, jump.pelvisJump)
+      maxJointJump = Math.max(maxJointJump, jump.jointJump)
+      if (!released && motion.windup > 0 && motion.windup < 1) maxWindupJointJump = Math.max(maxWindupJointJump, jump.jointJump)
       maxWindup = Math.max(maxWindup, motion.windup)
       if (motion.delivery) delivery = motion.delivery
       rootRoll = Math.max(rootRoll, Math.abs(model.root.rotation.x), Math.abs(model.root.rotation.z))
       for (const proxy of model.proxies) minProxy = Math.min(minProxy, proxy.at.y - proxy.radius)
-      if (phase.kind === 'playing' && delivery) { releaseFrame = tick; break }
+      if (!released && phase.kind === 'playing' && delivery) {
+        released = true
+        releaseFrame = tick
+        releaseVel = Math.hypot(ball.linvel().x, ball.linvel().y, ball.linvel().z)
+        maxFollow = Math.max(maxFollow, motion.follow)
+        followJoints.forEach((joint, i) => joint.getWorldQuaternion(followPose[i]))
+      } else if (released) {
+        followFrames++
+        maxFollow = Math.max(maxFollow, motion.follow)
+        followJoints.forEach((joint, i) => {
+          joint.getWorldQuaternion(followCur)
+          followTravel = Math.max(followTravel, followPose[i].angleTo(followCur))
+        })
+        if (followFrames >= 18 && motion.follow <= 0.01) break
+        if (followFrames >= 30) break
+        continue
+      }
       if (phase.kind === 'fullTime' || phase.kind === 'result') break
     }
     result = {
       expected, distance, delivery, releaseFrame, maxWindup: Number(maxWindup.toFixed(2)), states: [...states],
-      transitions, releaseVel: Number(Math.hypot(ball.linvel().x, ball.linvel().y, ball.linvel().z).toFixed(2)),
-      maxJump: Number(maxJump.toFixed(3)), rootRoll: Number(rootRoll.toFixed(6)), minProxy: Number(minProxy.toFixed(3)),
+      transitions, releaseVel: Number(releaseVel.toFixed(2)),
+      maxGloveJump: Number(maxGloveJump.toFixed(3)), maxPelvisJump: Number(maxPelvisJump.toFixed(3)), maxJointJump: Number(maxJointJump.toFixed(3)),
+      maxWindupJointJump: Number(maxWindupJointJump.toFixed(3)),
+      followThrough: { frames: followFrames, jointTravel: Number(followTravel.toFixed(3)), maxFollow: Number(maxFollow.toFixed(2)) },
+      rootRoll: Number(rootRoll.toFixed(6)), minProxy: Number(minProxy.toFixed(3)),
       invalidTransitions: motion.invalidTransitions,
     }
   } finally { rig.dispose() }
@@ -564,9 +591,22 @@ for (const d of distributions) {
   assert.ok(d.states.includes('HOLDING_BALL') && d.states.includes('DISTRIBUTION'), `${d.expected}: hold/distribution states missing`)
   assert.ok(d.maxWindup >= 1, `${d.expected}: no wind-up`)
   assert.ok(d.releaseFrame >= 0 && d.releaseVel > 1, `${d.expected}: no release`)
-  assert.ok(d.maxJump <= 0.7, `${d.expected}: distribution pose pop ${d.maxJump}`)
+  // Split units: world glove/pelvis jumps are metres, joint jumps are radians.
+  assert.ok(d.maxJointJump <= 0.7, `${d.expected}: joint pop ${d.maxJointJump} rad`)
+  assert.ok(d.maxGloveJump <= 0.35 && d.maxPelvisJump <= 0.25, `${d.expected}: world pop glove ${d.maxGloveJump} m / pelvis ${d.maxPelvisJump} m`)
+  assert.ok(d.followThrough.frames >= 8 && d.followThrough.jointTravel > 0.08, `${d.expected}: follow-through continues after release ${JSON.stringify(d.followThrough)}`)
+  assert.ok(d.followThrough.maxFollow >= 0.5, `${d.expected}: follow-through envelope missing`)
   assert.ok(d.rootRoll < 1e-9 && d.minProxy >= -0.25, `${d.expected}: distribution grounded/root check`)
   assert.equal(d.invalidTransitions, 0, `${d.expected}: distribution invalid transitions`)
+}
+{
+  // P8/F1 polish: kick deliveries (ground/punt) use a bounded-slope leg wind-up arc; their wind-up per-frame
+  // joint jump improves on the previous ~0.26 rad baseline while the held-ball hand midpoint, release pose
+  // (fixed throwPhase terms) and release timing stay exactly baseline. Arm deliveries keep their baseline path.
+  for (const kind of ['ground', 'punt']) {
+    const kick = distributions.find(d => d.expected === kind)
+    assert.ok(kick.maxWindupJointJump <= 0.23, `${kind} wind-up joint jump should be <= 0.23 rad, got ${kick.maxWindupJointJump}`)
+  }
 }
 
 // Keeper hold timeout (no release input): the 4 s rule turns the ball over.

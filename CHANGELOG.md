@@ -1,5 +1,12 @@
 # SÂN PHỦI · Version history
 
+## v0.41.0 · Goalkeeper dive and distribution polish
+
+- Keeper dives and jump catches now carry a stronger airborne arc: shoulders, arms and legs scissor toward the ball while the commit and contact poses stay on then-established collision path.
+- Clean catches are cushioned and cradled onto the landing side while the ball is dead; recovery unwinds the chest and brings the gloves back up.
+- Keeper kick deliveries use a smoother bounded wind-up arc, and arm deliveries add a post-release follow-through sweep without changing release velocity or origin.
+- Keeper scene checks now split metre and radian channels and sample post-release follow-through.
+
 ## v0.40.0 · Smoother footwork and strikes
 
 - Refined outfield strides, shot wind-up and follow-through, and the shorter inside-foot pass.
