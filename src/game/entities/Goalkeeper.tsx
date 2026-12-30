@@ -8,6 +8,7 @@ import { gameRuntime } from '../core/GameRuntime'
 import { PLAYER_ASSET_CONFIG } from '../core/AssetConfig'
 import { keeperSkill, match, playStopped } from '../systems/Match'
 import { KeeperMotion } from '../systems/KeeperMotion'
+import { KEEPER_BODY } from '../systems/KeeperConfig'
 import { createKeeper } from './player/KeeperRig'
 import { NameTag } from './NameTag'
 import { mood } from './player/Face'
@@ -54,8 +55,8 @@ export function Goalkeeper({ x, pitch }: { x: number; pitch: PitchConfig }) {
       <KeeperDebug motion={motion} rig={rig} team={team}/>}
     <primitive object={rig.root} visible={!closeUp} dispose={null} />
     <NameTag team={team} number={1} headTop={1.08} anchor={rig.root} />
-    <RigidBody ref={body} type="kinematicPosition" colliders={false} position={[x, 0.77, 0]} name={x<0?'home-keeper':'goalkeeper'}>
-      <CapsuleCollider collisionGroups={0x00020001} args={[0.39 * scale, 0.265 * scale]} />
+    <RigidBody ref={body} type="kinematicPosition" colliders={false} position={[x, KEEPER_BODY.centerY, 0]} name={x<0?'home-keeper':'goalkeeper'}>
+      <CapsuleCollider collisionGroups={0x00020001} args={[KEEPER_BODY.halfHeight, KEEPER_BODY.radius]} />
     </RigidBody>
     {rig.proxies.map((proxy,i) => <RigidBody key={i} ref={value => { limbs.current[i] = value }}
       type="kinematicPosition" colliders={false} position={[x,0.7,0]} name={(x<0?'home-':'away-')+proxy.part}>

@@ -20,15 +20,16 @@ export const STRIKE_CONTACT = { kick: 0.25, pass: 0.19 } as const
 /**
  * Human-controlled goalkeeper carrying the ball during a keeper restart.
  * Local depth is measured from the keeper's own goal line; margins keep the
- * keeper inside the pitch and own half.
+ * keeper inside the penalty arc (same 6 m arc around the posts as `inArea`)
+ * and in front of the goal line.
  */
 export const KEEPER_CARRY_CONFIG = {
   speed: 3.6,
   acceleration: 18,
   stopAcceleration: 30,
   goalMargin: 0.75,
-  centreMargin: 0.8,
-  touchMargin: 0.75,
+  /** Body margin kept inside the penalty arc radius. */
+  areaMargin: 0.55,
   /** Ball offset in front of the glove midpoint for the human-controlled red carry. */
   holdOffset: 0.01,
   windupOffset: 0.36,

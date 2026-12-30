@@ -1570,15 +1570,15 @@ console.log('Player model cache checks passed')
   const still={y:0.7,z:0,roll:0,reach:0,high:0,stride:0,aim:0,state:'READY',selectedAction:null,lastSaveAction:null,animationProgress:0,carry:0,scoop:0,follow:0,forward:0,ready:0,windup:0,delivery:null,locked:false}
   const keeper=createKeeper()
   const recorded=[
-    [{},13,[12.972436,0.887381,0,12.782055,0.726678,-0.394759,12.782055,0.726678,0.394759]],
+    [{},13,[12.972436,0.847381,0,12.732102,0.696854,-0.384962,12.732102,0.696854,0.384962]],
     [{state:'DIVING_LOW_RIGHT',selectedAction:'diveLowRight',lastSaveAction:'diveLowRight',y:0.46,z:0.95,reach:1,roll:1.02,high:0.1,aim:1,locked:true},13,
-      [12.97426,0.52163,1.120342,12.796352,0.839169,1.7248,12.876884,0.148712,1.734162]],
+      [12.97426,0.500695,1.086257,12.75872,0.793328,1.849793,12.844883,0.141205,1.860077]],
     [{state:'DIVING_LOW_LEFT',selectedAction:'diveLowLeft',lastSaveAction:'diveLowLeft',y:0.46,z:-0.95,reach:1,roll:-1.02,high:0.1,aim:-1,locked:true},13,
-      [12.97426,0.52163,-1.120342,12.876884,0.148712,-1.734162,12.796352,0.839169,-1.7248]],
+      [12.97426,0.500695,-1.086257,12.844883,0.141205,-1.860077,12.75872,0.793328,-1.849793]],
     [{state:'DIVING_HIGH_RIGHT',selectedAction:'diveHighRight',lastSaveAction:'diveHighRight',y:0.92,z:0.95,reach:1,roll:0.8,high:0.95,aim:1,locked:true},13,
-      [12.985729,1.027933,1.103198,12.937622,1.544216,1.581726,12.957527,0.889285,1.814048]],
-    [{state:'LANDING',selectedAction:'diveLowRight',lastSaveAction:'diveLowRight',y:0.42,z:0.95,reach:1,roll:1.02,high:0.1,aim:1,locked:true},13,
-      [12.97426,0.48163,1.120342,12.796352,0.799169,1.7248,12.876884,0.108712,1.734162]],
+      [12.985729,1.000064,1.074504,12.924446,1.549331,1.714527,12.953407,0.929837,1.934034]],
+    [{state:'LANDING',selectedAction:'diveLowRight',lastSaveAction:'diveLowRight',y:0.46,z:0.95,reach:1,roll:1.02,high:0.1,aim:1,locked:true},13,
+      [12.97426,0.500695,1.086257,12.75872,0.793328,1.849793,12.844883,0.141205,1.860077]],
   ]
   for (const [motion,x,expected] of recorded) {
     keeper.pose({...still,...motion},x)
@@ -2093,8 +2093,14 @@ console.log('Blue keeper checks passed')
   const redRestart={kind:'keeper',team:1,x:-(line-1.85),z:0}
   const worldX=m=>-(line-1)+m.advance, worldZ=m=>-m.z
 
-  // Direct carry motion: all four directions, acceleration, stop, facing and own-half clamps.
+  // Direct carry motion: all four directions, acceleration, stop, facing and penalty-arc clamps.
   setMode(0); setMode(5); resumePlay(); beginRestart(redRestart)
+  const {PENALTY_RADIUS}=await import('./src/game/core/FieldBounds.ts')
+  const post=p.goalWidth/2
+  const inner=PENALTY_RADIUS-carry.areaMargin
+  const depthOf=m=>1+m.advance
+  const arcDist=m=>Math.hypot(depthOf(m),Math.max(0,Math.abs(m.z)-post))
+  const insideArc=m=>arcDist(m)<=inner+1e-6
   {
     const idle=fresh(), rt=fakeRuntime()
     for(let i=0;i<60;i++) idle.update(rt,line-1,p.goalWidth,DT,false,1,1)
@@ -2102,13 +2108,13 @@ console.log('Blue keeper checks passed')
     assert.ok(Math.abs(idle.advance)<1e-9 && Math.abs(idle.z)<1e-9,'No-input red keeper stays put (no auto-walk)')
     assert.equal(idle.invalidTransitions,0,'No invalid transitions while holding')
   }
-  const startX=-(line-1)+4
-  const runDir=(dir,frames)=>{ const m=fresh(), rt=fakeRuntime(); m.advance=4; rt.keeperMove=dir; for(let i=0;i<frames;i++) m.update(rt,line-1,p.goalWidth,DT,false,1,1); return m }
-  const right=runDir({x:1,z:0},60), left=runDir({x:-1,z:0},60), up=runDir({x:0,z:-1},60), down=runDir({x:0,z:1},60)
-  assert.ok(worldX(right)>startX+2.5 && Math.abs(worldZ(right))<0.05,'Right input moves red keeper toward +X')
-  assert.ok(worldX(left)<startX-2.5 && Math.abs(worldZ(left))<0.05,'Left input moves red keeper toward -X')
-  assert.ok(worldZ(up)<-2.5 && Math.abs(worldX(up)-startX)<0.05,'Up input moves red keeper toward -Z')
-  assert.ok(worldZ(down)>2.5 && Math.abs(worldX(down)-startX)<0.05,'Down input moves red keeper toward +Z')
+  const runDir=(dir,advance,frames)=>{ const m=fresh(), rt=fakeRuntime(); m.advance=advance; rt.keeperMove=dir; for(let i=0;i<frames;i++) m.update(rt,line-1,p.goalWidth,DT,false,1,1); return m }
+  const right=runDir({x:1,z:0},0.5,60), left=runDir({x:-1,z:0},3.5,60), up=runDir({x:0,z:-1},1.5,60), down=runDir({x:0,z:1},1.5,60)
+  const startRight=-(line-1)+0.5, startLeft=-(line-1)+3.5, startSide=-(line-1)+1.5
+  assert.ok(worldX(right)>startRight+2.5 && Math.abs(worldZ(right))<0.05,'Right input moves red keeper toward +X')
+  assert.ok(worldX(left)<startLeft-2.5 && Math.abs(worldZ(left))<0.05,'Left input moves red keeper toward -X')
+  assert.ok(worldZ(up)<-2.5 && Math.abs(worldX(up)-startSide)<0.05,'Up input moves red keeper toward -Z')
+  assert.ok(worldZ(down)>2.5 && Math.abs(worldX(down)-startSide)<0.05,'Down input moves red keeper toward +Z')
   const wrap=a=>Math.atan2(Math.sin(a),Math.cos(a))
   assert.ok(Math.abs(wrap(right.yaw))<0.05,'Right movement faces +X')
   assert.ok(Math.abs(Math.abs(wrap(left.yaw))-Math.PI)<0.05,'Left movement faces -X')
@@ -2138,16 +2144,50 @@ console.log('Blue keeper checks passed')
     assert.ok(speeds.every(s=>Math.abs(s-carry.speed)<0.05),'Diagonal carry is normalized to carry speed')
     assert.ok(Math.abs(Math.abs(m.forward)-Math.SQRT1_2*carry.speed)<0.05 && Math.abs(Math.abs(m.lateral)-Math.SQRT1_2*carry.speed)<0.05,'Diagonal components share speed')
   }
-  // Clamps: never behind the goal line, never across the centre line, never outside the touchlines.
-  const centre=runDir({x:1,z:0},400), behind=runDir({x:-1,z:0},400), sideUp=runDir({x:0,z:-1},400), sideDown=runDir({x:0,z:1},400)
-  assert.ok(worldX(centre)<=-carry.centreMargin+1e-6 && worldX(centre)<0 && worldX(centre)>-carry.centreMargin-0.05,'Keeper never crosses the centre line')
-  assert.ok(worldX(behind)>=-line+carry.goalMargin-1e-6 && worldX(behind)>-line,'Keeper never goes behind the own goal line')
+  // Clamps: the carry stays inside the 6 m penalty arc around the posts, never behind the goal line
+  // and never anywhere near the centre line/touchlines (same area as Restarts.inArea).
+  const centre=runDir({x:1,z:0},1.5,400), behind=runDir({x:-1,z:0},1.5,400), sideUp=runDir({x:0,z:-1},1.5,400), sideDown=runDir({x:0,z:1},1.5,400)
+  assert.ok(insideArc(centre) && depthOf(centre)<=inner+1e-6 && depthOf(centre)>inner-0.05,'Keeper stops at the penalty arc depth')
+  assert.ok(worldX(centre)<0 && Math.abs(worldX(centre))<line-carry.goalMargin,'Keeper never crosses the centre line')
+  assert.ok(worldX(behind)>=-line+carry.goalMargin-1e-6 && worldX(behind)>-line,`Keeper never goes behind the own goal line (${worldX(behind).toFixed(4)} vs ${(-line+carry.goalMargin).toFixed(4)})`)
+  assert.ok(depthOf(behind)>=carry.goalMargin-1e-6,'Keeper respects the goal-line carry margin')
   for(const m of [sideUp,sideDown]) {
-    assert.ok(Math.abs(m.z)<=bounds.halfWidth-carry.touchMargin+1e-6 && Math.abs(worldZ(m))<=bounds.halfWidth,'Keeper stays inside the touchlines')
-    assert.ok(Math.abs(m.lateral)<1e-6,'Clamped lateral speed is zero')
+    assert.ok(insideArc(m),'Lateral carry stays inside the penalty arc')
+    assert.ok(Math.abs(worldZ(m))<bounds.halfWidth-carry.areaMargin,'Keeper stays inside the touchlines')
+    assert.ok(Math.abs(m.lateral)<=carry.speed+1e-6,'Clamped lateral speed does not exceed carry speed')
+    assert.ok(worldX(m)<0 && worldX(m)>-line,'Lateral carry stays between the own goal line and the centre line')
   }
-  assert.ok(Math.abs(centre.forward)<1e-6 && Math.abs(behind.forward)<1e-6,'Clamped depth speed is zero')
+  assert.ok(Math.abs(centre.forward)<=carry.speed+1e-6 && Math.abs(behind.forward)<1e-6,'Clamped outward depth speed is stopped')
   for(const m of [centre,behind,sideUp,sideDown]) assert.equal(m.invalidTransitions,0,'Clamped carry transitions stay legal')
+  // Many headings from inside the area: never escapes the margin arc, centre line or touchline.
+  {
+    let worstArc=0, minDepth=Infinity, maxLateral=0
+    for(let i=0;i<16;i++) {
+      const angle=i*Math.PI/8
+      const m=fresh(), rt=fakeRuntime(); m.advance=2.5; rt.keeperMove={x:Math.cos(angle),z:Math.sin(angle)}
+      for(let j=0;j<300;j++) {
+        m.update(rt,line-1,p.goalWidth,DT,false,1,1)
+        const depth=depthOf(m), dist=arcDist(m)
+        assert.ok(depth>0 && depth<line,'Carry depth stays in front of the goal line and in the own half')
+        assert.ok(worldX(m)<0,'Carry never reaches the centre line')
+        assert.ok(Math.abs(worldZ(m))<bounds.halfWidth,'Carry never reaches the touchline')
+        assert.ok(inArea({x:worldX(m),z:worldZ(m)},1,bounds),'Carry point satisfies Restarts.inArea')
+        assert.ok(dist<=inner+1e-6,`Heading ${i} escapes the penalty arc margin (${dist.toFixed(3)} > ${inner})`)
+        worstArc=Math.max(worstArc,dist); minDepth=Math.min(minDepth,depth); maxLateral=Math.max(maxLateral,Math.abs(worldZ(m)))
+      }
+      assert.equal(m.invalidTransitions,0,`Heading ${i} carry transitions stay legal`)
+    }
+    assert.ok(worstArc>inner-0.06,'Carry can reach the penalty arc boundary')
+    assert.ok(minDepth>=carry.goalMargin-1e-6,'Carry never crosses the goal-line floor')
+    assert.ok(maxLateral<post+inner-1e-6 && maxLateral<bounds.halfWidth,'Carry lateral extent stays inside the arc and touchlines')
+  }
+  // Hold entry at the shallow goal-line floor remains legal inside the arc (no snap/escape).
+  {
+    const m=fresh(), rt=fakeRuntime(); m.advance=(carry.goalMargin-0.35)-1
+    rt.keeperMove={x:0,z:0}
+    for(let i=0;i<10;i++) m.update(rt,line-1,p.goalWidth,DT,false,1,1)
+    assert.ok(insideArc(m) && depthOf(m)>=carry.goalMargin-0.35-1e-6,'Shallow hold entry stays inside the arc')
+  }
   // Shallow collect below the carry margin: no first-frame snap, no retreat behind the floor, can walk out.
   let shallowReport=null
   {
@@ -2235,7 +2275,7 @@ console.log('Blue keeper checks passed')
     ball.setEnabled(false)
     beginRestart({kind:'keeper',team:1,x:-(half-1.85),z:0})
     const red=keepers.find(k=>k.x<0)
-    red.motion.advance=4 // start away from the goal line so every direction has room
+    red.motion.advance=2 // start inside the penalty arc with room in every direction
     for(let i=0;i<12;i++) frame()
     return {...rig, red}
   }
@@ -2488,7 +2528,7 @@ console.log('Blue keeper checks passed')
     assert.equal(timeout.phase.restart.team,-1,'Timeout turns over to the opponent')
     assert.equal(timeout.phase.restart.reason,'late','Timeout reason is late')
     assert.ok(timeout.frames>=235 && timeout.frames<=245,`Timeout fires at 4 s (${timeout.frames} frames)`)
-    assert.ok(timeout.phase.restart.x>timeout.ballX-1.2 && timeout.phase.restart.x>-6.2,'Timeout restart uses the keeper current position')
+    assert.ok(timeout.phase.restart.x>timeout.ballX-1.2 && timeout.phase.restart.x>=-(line-PENALTY_RADIUS)-0.05,'Timeout restart uses the keeper current position')
     assert.equal(redMotion.invalidTransitions,0,'Red keeper carry/timeout has no invalid transitions')
   })
   withSeed(1,()=>{
