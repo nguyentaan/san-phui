@@ -147,8 +147,9 @@ and speed derivatives were used raw. The state machine now guards transitions:
 
 ### Crossfades, phase continuity and IK
 
-- Transition crossfades: locomotion 0.14 s, accelerate 0.11 s, stop 0.10 s, turn 0.10 s, action
-  0.06 s, recovery 0.12 s. Crossfades use `AnimationAction.fadeIn/fadeOut`.
+- Transition crossfades: locomotion 0.14 s, accelerate 0.11 s, stop 0.10 s, turn 0.10 s,
+  kick/pass action 0.06 s, other actions 0.12 s, recovery 0.12 s. Crossfades use
+  `AnimationAction.fadeIn/fadeOut`.
 - Normalized stride phase (`time / duration`) is carried across cyclic locomotion switches; a
   per-player deterministic phase offset (number/team) keeps NPC legs from moving in lockstep.
 - `cycleTimeScale` is damped each frame (`LOCOMOTION_SYNC.damp = 10`) and clamped to

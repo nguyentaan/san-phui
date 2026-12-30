@@ -189,7 +189,7 @@ export const LOCOMOTION_THRESHOLDS = {
   decelerateExit: -6,
   /** Low-pass rate (1/s) for acceleration so single-frame bot speed jitter cannot swap clips. */
   accelSmooth: 16,
-  /** Show the pivot accent once the heading error is roughly resolved. */
+  /** Accelerate/decelerate only apply while facing and travel are roughly aligned, not during a cut. */
   accelHeading: 0.5,
   /** Hysteresis for plant-lock feasibility (enter 0.78-1.30, keep 0.68-1.45). */
   lockEnterMin: 0.78,
