@@ -1,5 +1,10 @@
 # SÂN PHỦI · Version history
 
+## v0.40.0 · Smoother footwork and strikes
+
+- Refined outfield strides, shot wind-up and follow-through, and the shorter inside-foot pass.
+- Ball contact timing, movement speeds, and controls are unchanged.
+
 ## v0.39.1 · A ball you can see on a phone
 
 Physics, rules, AI, camera and controls are unchanged.
