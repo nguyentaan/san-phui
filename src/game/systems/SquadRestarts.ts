@@ -6,8 +6,8 @@ import type { Restart } from './Restarts'
 import { inArea, indirect, keeperRestart, restartAngle } from './Restarts'
 import type { RapierRigidBody } from '@react-three/rapier'
 import { gameRuntime as game } from '../core/GameRuntime'
-import { TACKLE_CONFIG } from '../core/GameConfig'
-import type { FieldBounds } from '../core/FieldBounds'
+import { DEFAULT_PITCH, PLAYER_CONFIG, TACKLE_CONFIG } from '../core/GameConfig'
+import { getFieldBounds, type FieldBounds } from '../core/FieldBounds'
 import type { Vec2 } from '../../shared/types/game'
 import { clamp, distance } from '../../shared/utils/math'
 
@@ -47,9 +47,14 @@ export class SquadRestarts {
   protected releaseDelay = 0
   get holdingStep() { return this.releaseDelay > 0 }
 
+  private field: FieldBounds = getFieldBounds(DEFAULT_PITCH)
   takeHandoff() {
     const next = this.handoff
     this.handoff = null
+    if (!next) return next
+    // The human taker must always be placed legally inside the pitch, even for a corner or throw-in.
+    next.x = clamp(next.x, -this.field.halfLength + PLAYER_CONFIG.radius, this.field.halfLength - PLAYER_CONFIG.radius)
+    next.z = clamp(next.z, -this.field.halfWidth + PLAYER_CONFIG.radius, this.field.halfWidth - PLAYER_CONFIG.radius)
     return next
   }
 
@@ -96,7 +101,8 @@ export class SquadRestarts {
     if (receiver?.side === -1) this.receiver = receiver
   }
 
-  startRestart(r: Restart) {
+  startRestart(r: Restart, field: FieldBounds = getFieldBounds(DEFAULT_PITCH)) {
+    this.field = field
     this.releaseDelay = 0
     game.charging = false
     game.passPower = 0.5

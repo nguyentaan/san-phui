@@ -149,7 +149,7 @@ export class BallStep {
       this.release = null
       gameRuntime.curveTime = 0
       inputManager.setRestartControls(r.team === 1 && (r.kind === 'line' || r.kind === 'corner'))
-      this.squad.startRestart(r)
+      this.squad.startRestart(r, this.bounds)
       this.challengeDelay = 0
       const spot = r.kind === 'keeper' ? body.translation() : { x:r.x, y:this.squad.hasKeepers && keeperRestart(r) ? 0.94 : this.radius, z:r.z }
       this.previous = spot
