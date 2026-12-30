@@ -1,5 +1,6 @@
 import { Vector3, MathUtils } from 'three'
 import { CAMERA_CONFIG as cfg } from '../core/GameConfig'
+import { BALL_CONFIG } from '../core/AssetConfig'
 import type { GameRuntime } from '../core/GameRuntime'
 
 const DISTANCE = Math.hypot(cfg.position.y - cfg.target.y, cfg.position.z - cfg.target.z)
@@ -7,6 +8,12 @@ const DISTANCE = Math.hypot(cfg.position.y - cfg.target.y, cfg.position.z - cfg.
 /** The largest zoom that shows `halfWidth` metres each side of the target. */
 export function fitZoom(aspect: number, halfWidth: number) {
   return DISTANCE * Math.tan(MathUtils.degToRad(cfg.fov / 2)) * aspect / halfWidth
+}
+
+/** How much larger to draw a ball `distance` metres from the camera, on a canvas `height` CSS pixels tall. */
+export function ballScale(distance: number, zoom: number, height: number) {
+  const pixels = BALL_CONFIG.radius * zoom * height / (Math.tan(MathUtils.degToRad(cfg.fov / 2)) * distance)
+  return MathUtils.clamp(cfg.minBallPixels / pixels, 1, cfg.maxBallScale)
 }
 
 const followZ = (z: number) => MathUtils.clamp(z, cfg.farFollowLimit, cfg.nearFollowLimit)

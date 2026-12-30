@@ -133,6 +133,9 @@ export const CAMERA_CONFIG = {
   challengeHalfWidth: 7,
   /** The same for matches, where the camera follows the ball. */
   matchHalfWidth: 5.5,
+  /** The drawn ball is enlarged until it is this many CSS pixels across, at most `maxBallScale` times. Drawing only. */
+  minBallPixels: 12,
+  maxBallScale: 1.6,
   zoomRate: 0.39,
   maxPanSpeed: 29,
 } as const

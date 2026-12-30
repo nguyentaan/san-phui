@@ -1,5 +1,8 @@
+import { useRef } from 'react'
+import { useFrame } from '@react-three/fiber'
 import { BALL_CONFIG } from '../core/AssetConfig'
 import * as THREE from 'three'
+import { ballScale } from '../camera/BroadcastMotion'
 import { toon } from '../scene/toon'
 import { ink } from '../scene/outline'
 
@@ -65,9 +68,23 @@ function createPanels() {
 }
 const geometry = createPanels()
 
-/** Centered at origin; radius is shared with the physics collider by its wrapper. */
+const at = new THREE.Vector3()
+const turn = new THREE.Quaternion()
+
+/** Centered at origin; radius is shared with the physics collider by its wrapper, which may be drawn larger. */
 export function FootballModel({ radius = BALL_CONFIG.radius }: { radius?: number }) {
-  return <group scale={radius} name="football-model">
+  const model = useRef<THREE.Group>(null)
+
+  useFrame(({ camera, size }) => {
+    const group = model.current
+    if (!group?.parent) return
+    const scale = ballScale(camera.position.distanceTo(group.parent.getWorldPosition(at)), camera.zoom, size.height)
+    group.scale.setScalar(radius * scale)
+    // Lifted to rest on the grass: up in the world, not in the rolling body that holds it.
+    group.position.set(0, radius * (scale - 1), 0).applyQuaternion(group.parent.getWorldQuaternion(turn).invert())
+  })
+
+  return <group ref={model} scale={radius} name="football-model">
     <mesh geometry={sphere} material={white} castShadow />
     <mesh geometry={sphere} material={ink} />
     <mesh geometry={geometry.panels} material={black} />
