@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type CSSProperties } from 'react'
+import { useEffect, useRef, useState, type AnimationEvent, type CSSProperties } from 'react'
 import { useStore } from 'zustand'
 import { CUP } from '../../game/core/CupConfig'
 import { match } from '../../game/systems/Match'
@@ -40,11 +40,12 @@ export function MatchIntro({ ready = true }: { ready?: boolean }) {
 
   const duration = reduced ? REDUCED_MS : INTRO_MS
 
-  useEffect(() => {
-    if (run === null) return
-    const timer = window.setTimeout(() => setRun(current => current === run ? null : current), duration)
-    return () => window.clearTimeout(timer)
-  }, [run, duration])
+  // The root lifetime CSS animation owns auto-dismiss, so tools can pause it; child animations bubble too.
+  const finish = (event: AnimationEvent<HTMLDivElement>) => {
+    if (event.target !== event.currentTarget) return
+    if (event.animationName !== 'match-intro-lifetime' && event.animationName !== 'match-intro-reduced') return
+    setRun(null)
+  }
 
   // Any key skips the intro without blocking the key from the game input it also belongs to.
   useEffect(() => {
@@ -68,9 +69,10 @@ export function MatchIntro({ ready = true }: { ready?: boolean }) {
   const label = `Sân Phủi. ${mode}. Vào trận! ${teams}. Chạm hoặc nhấn phím để bỏ qua.`
 
   return (
-    <div className="match-intro" role="status" aria-live="polite"
+    <div key={run} className="match-intro" role="status" aria-live="polite"
       data-serial={run} data-reduced={reduced ? 'true' : 'false'}
       style={{ '--intro-duration': `${duration}ms` } as CSSProperties}
+      onAnimationEnd={finish}
       onPointerDown={event => { event.preventDefault(); setRun(null) }}>
       <div className="match-intro-wipe" aria-hidden="true">
         <i className="match-intro-sheet match-intro-sheet-a" />

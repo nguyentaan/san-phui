@@ -13,6 +13,8 @@
   user-select: none;
   font-family: var(--font-comic, "Grandstander", "Be Vietnam Pro", "Segoe UI", Tahoma, sans-serif);
   color: var(--color-ink, #35170f);
+  /* Root lifetime animation drives auto-dismiss; tools can pause it for deterministic captures. */
+  animation: match-intro-lifetime var(--intro-duration, 1600ms) linear both;
 }
 
 .match-intro-wipe {
@@ -156,6 +158,11 @@
   clip: rect(0 0 0 0);
   white-space: nowrap;
   border: 0;
+}
+
+@keyframes match-intro-lifetime {
+  from { opacity: 1; }
+  to { opacity: 1; }
 }
 
 @keyframes match-intro-sheet-left {

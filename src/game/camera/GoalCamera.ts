@@ -19,9 +19,16 @@ const IMPACT_KEEPER_RANGE = 4.5
 
 /**
  * Smallest lateral camera offset (on the away-from-keeper side) that keeps the keeper at least
- * `clearance` metres from the camera-to-target sightline in the XZ plane.
+ * `clearance` metres from the camera-to-target sightline in the XZ plane, capped at `maxOffset`.
  * `along` is camera-to-target depth, `keeperAhead` is keeper-to-target depth, `aside` is the
  * keeper's sideways distance from the ball before any camera offset.
+ *
+ * Clearance at offset o is (along * aside + keeperAhead * o) / sqrt(along^2 + o^2).
+ * - `keeperAhead > clearance` (A > 0): clearance rises monotonically, so there is one positive
+ *   root and it is the smallest valid offset.
+ * - `keeperAhead < clearance` (A < 0): clearance rises then falls, peaking at
+ *   sqrt(aside^2 + keeperAhead^2). Valid offsets form an interval between two positive roots, so
+ *   pick the smaller root: `(-B + sqrt(disc)) / (2A)` is the low root because A is negative.
  */
 function keeperClearOffset(along: number, keeperAhead: number, aside: number, clearance: number, maxOffset: number) {
   if (aside >= clearance) return 0
@@ -38,7 +45,7 @@ function keeperClearOffset(along: number, keeperAhead: number, aside: number, cl
   }
   // Keeper close in depth: clearance rises then falls. The peak is sqrt(aside^2 + keeperAhead^2).
   if (Math.hypot(aside, keeperAhead) < clearance) return maxOffset
-  const root = (-B - Math.sqrt(Math.max(0, B * B - 4 * A * D))) / (2 * A)
+  const root = (-B + Math.sqrt(Math.max(0, B * B - 4 * A * D))) / (2 * A)
   return clamp(root, 0, maxOffset)
 }
 

@@ -28,6 +28,9 @@ permissions:
     resource: "node check-duel.mjs*"
     effect: allow
   - action: shell
+    resource: "node motion-checks.mjs*"
+    effect: allow
+  - action: shell
     resource: "node keeper-arena.mjs*"
     effect: allow
   - action: shell
