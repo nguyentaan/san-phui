@@ -23,7 +23,15 @@ export function PowerShot() {
   useFrame(({ camera }, delta) => {
     const state = animation.current
     const group = root.current, sparks = lines.current, edge = edges.current, kick = spray.current
-    if (!group || !sparks || !edge || !kick || match.getState().paused || state.reduced) return
+    const matchState = match.getState()
+    if (!group || !sparks || !edge || !kick || matchState.paused || state.reduced) return
+    // Keep the F4 goal cinematic clean: no power-shot spray over the impact/hero overlay.
+    const phase = matchState.phase
+    if (matchState.size > 0 && phase.kind === 'result' && (phase.result === 'goal' || phase.result === 'away')) {
+      group.visible = false
+      kick.visible = false
+      return
+    }
     if (state.id !== game.strikeId) {
       state.id = game.strikeId
       state.age = game.powerShot ? 0 : 1

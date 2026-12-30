@@ -44,6 +44,21 @@ The turf is a much used neighbourhood pitch ([Turf.ts](../src/game/scene/environ
 - Poses have a clear line of action: staggered ready stance, forward-leaning sprint, deep wind-up and full follow-through, low slide.
 - The keeper's spine, arm and leg joints drive physics, so restyle the meshes and leave the joints (`BODY.keeper`).
 
+## Names and labels
+
+- Every player and keeper has a procedural nameplate sprite above the head: `#number · NAME` uppercase, dark ink pill with a thick team-coloured rim (`#DF2428` red, `#1266CD` blue) and warm cream text, matching the cel-shaded ink outline. The sprite is drawn into a canvas texture at mount with the `Be Vietnam Pro` stack and fallback, never an image or font asset.
+- The plate keeps a readable screen height (about 27 CSS px desktop, 19 px phone landscape) regardless of camera distance, sits above the hair/head, renders above geometry (`depthTest: false`, high renderOrder) without covering the ball more than a small pill can, and disposes its texture/material on unmount. Budget delta at 5v5: 10 sprites, about +10 draw calls and +20 triangles (well under 200 draws / 200k triangles).
+- HUD/controlled card and goal banners reuse the same roster and diacritics; own goals read `Phản lưới · #number NAME`.
+
+## Goal cinematic
+
+- Match goals use a 2.8 s two-beat anime sequence over the 3D pitch (practice/challenge stays 1.65 s and has no cinematic). The camera is a pure-TS read-only controller: a close-up of the goal net/ball impact at a corner with push-in, zoom and slight decaying shake for 0–0.8 s, then a hero angle on the scorer (human, AI or keeper, with goalmouth fallback), blending back to the broadcast camera in the last 0.45 s; an early reset eases back over 0.22 s rather than snapping. Both goals mirror symmetrically. The impact shot stays on the pitch side near the goal corner, tracks the real ball once it is inside the goal (or the predicted net impact while in flight), and uses the active pitch so 1v1 frames the small goal. The real 3D net ripple/pocket stretch stays visible; there is no CSS net sheet over it.
+- Impact overlay: plain CSS varnish + white radial manga speed lines whose centre is projected from the real ball/impact point (`--burst-x/y`), leaving a clear hole around the ball; a localized white ring around the ball, white/cyan/gold sparks, a short white flash, subtle screen shake and a dark vignette/dim around the edges so the ball and rippling net read as the focus. Hero overlay: a skewed team-coloured ribbon (red/orange for Đội đỏ, blue/cyan for Đội xanh/cup) carrying a thick dark-ink outlined cyan/teal “VÀO!!!” title, halftone dot wedge, and a cream scorer card with dark ink border, coloured shirt-number box, scorer name, “Ghi bàn” or “Phản lưới”, team/cup name and a red score pill. A small rotating football ties the card to the match ball.
+- During the match goal result the standard HUD/touch chrome (scoreboard, buttons, mode options, controlled card, radar, help text, touch pad) and in-world nameplates are hidden, so the hero frame shows only the title/ribbon, scorer card and pitch action (PauseMenu stays usable if paused).
+- This F4 cinematic supersedes v0.35's goal splash (`.goal-lines`/old goal card); their CSS is removed so it cannot clash with `.goal-moment`/`.goal-ribbon`/`.goal-card`. Upstream comic shot/save/tackle/slide effects (`ComicBursts`, `PowerShot`, `BallTrail`) stay active in play but hide while a match goal result plays so they never double-render over the cinematic.
+- Everything is DOM/CSS/SVG procedural: no images, fonts or dependencies, and **zero added WebGL draw calls/triangles**. The layout fits 1280×800 and phone landscape 844×390 without clipping the title/card; `role="status"`, `aria-live` and an `sr-only` Vietnamese description carry the team, scorer and score for screen readers.
+- Pause freezes the Match timeline, camera, JS-driven overlay clock and ambient CSS animations (`data-paused`, `--goal-play`, `animation-play-state`). Under `prefers-reduced-motion: reduce` (followed live via `matchMedia` change events) the cut/shake camera and impact burst are skipped (broadcast framing remains) and a calm static/fade title + scorer card is shown.
+
 ## Neighbourhood
 
 - Old Vietnamese tube houses: yellow plaster leads, with cream, peach, mint, blue and lavender. The back row is paler and simpler.
@@ -72,7 +87,7 @@ School-yard things drawn with the street's ink line ([index.css](../src/index.cs
 - `.shout` is for 24 px and up. Smaller lettering is plain: the outlines close up the Vietnamese marks.
 - Text on paper uses ink, `team-red` or `team-blue`. Yellow is a fill, never small text on paper.
 - A side is always named, never shown by colour alone.
-- Effects are flat shapes with an ink edge ([comic.ts](../src/game/entities/comic.ts)): sharp straight ticks and dust puffs, no glow. They listen to game events and never change the match. `prefers-reduced-motion` drops the bursts, speed lines and slam.
+- Effects are flat shapes with an ink edge ([comic.ts](../src/game/entities/comic.ts)): sharp straight ticks and dust puffs, no glow. They listen to game events and never change the match. `prefers-reduced-motion` drops the bursts, speed lines and slam; the F4 goal cinematic falls back to the calm title/card above.
 - Paper, chalk and wood are CSS. No image files.
 
 ## Budget

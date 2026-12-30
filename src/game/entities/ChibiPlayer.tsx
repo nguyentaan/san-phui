@@ -17,6 +17,7 @@ import { getFieldBounds } from '../core/FieldBounds'
 import { defendRestart, separatePlayers, updateMovement, updateTackle, type MovementState } from '../systems/MovementSystem'
 import type { PlayerAnimation, PlayerAnimationState } from '../../shared/types/animation'
 import { PlayerModel } from './player/PlayerModel'
+import { NameTag } from './NameTag'
 import { ACTION_DURATION } from './player/PlayerAnimations'
 
 const BODY_CENTER_Y = PLAYER_CONFIG.height / 2
@@ -37,6 +38,8 @@ export function ChibiPlayer({ spawn, pitch, squad }: { squad?: Squad; spawn: Vec
   const bounds = getFieldBounds(pitch)
   useGameStep('player', rawDelta => {
     const dt = Math.min(rawDelta, 0.05), state = movement.current
+    // Browser input reaches the controlled keeper through InputManager, never a stale scripted override.
+    gameRuntime.keeperMove = null
     const sprinting = inputManager.isSprinting()
     const { phase, goals, away, challenge } = match.getState()
     const result = phase.kind === 'result' ? phase.result : null
@@ -89,7 +92,9 @@ export function ChibiPlayer({ spawn, pitch, squad }: { squad?: Squad; spawn: Vec
       if (match.getState().aim !== inputManager.shotDirection()) setShot({ aim: inputManager.shotDirection() })
       const red = restart.team === 1
       const facing = restartAngle(restart, direction)
-      const passAngle = squad.aimRestart(restart, direction, gameRuntime.throughPass, key === 'KeyD' || strike === 'kick')
+      const keeperHold = red && squad.hasKeepers && (restart.kind === 'keeper' || restart.kind === 'clearance')
+      const origin = keeperHold ? { x: gameRuntime.ballPosition.x, z: gameRuntime.ballPosition.z } : restart
+      const passAngle = squad.aimRestart(restart, direction, gameRuntime.throughPass, key === 'KeyD' || strike === 'kick', origin)
       // The goal is empty in 1v1, so its kickoff is always a tap.
       const direct = (restart.kind === 'kickoff' && squad.hasKeepers) || restart.kind === 'corner'
       if (strike === 'kick' && restart.kind === 'kickoff' && !direct) strike = 'pass'
@@ -224,5 +229,6 @@ export function ChibiPlayer({ spawn, pitch, squad }: { squad?: Squad; spawn: Vec
         <meshBasicMaterial color="#F5CB68" />
       </mesh>
     </group>
+    <NameTag team={1} number={number} headTop={1.90 - BODY_CENTER_Y} />
   </RigidBody>
 }

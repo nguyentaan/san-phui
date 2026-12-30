@@ -29,7 +29,8 @@ export function useGameLoop() {
       inputManager.clearQueue()
     }
     if (match.getState().paused) {
-      inputManager.clearQueue()
+      // Keys or a stick held across a pause must not move or kick on resume.
+      inputManager.clearHeld()
       return
     }
     for (const name of ORDER) steps[name]?.(dt, clock.elapsedTime)

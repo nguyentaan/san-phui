@@ -5,6 +5,7 @@ import { inputManager } from '../../game/controls/InputManager'
 import { MatchOptions } from './MatchOptions'
 import { MODES, REASONS } from './modes'
 import { match, matchUnderway, targetFor } from '../../game/systems/Match'
+import { playerTag } from '../../game/core/Roster'
 import { CUP } from '../../game/core/CupConfig'
 import { canScoreDirect } from '../../game/systems/Restarts'
 import { ChallengeEnd } from './ChallengeEnd'
@@ -22,7 +23,7 @@ function Key({ children, className = '' }: { children: string; className?: strin
 }
 
 export function HUD({ mapConfig }: { mapConfig: MapConfig }) {
-  const { phase, clock, seconds, number, size, paused, away, goals, saves, power, aim, chargingPass, summary, challenge, cup } = useStore(match)
+  const { phase, clock, seconds, number, size, paused, away, goals, saves, power, aim, chargingPass, scorer, summary, challenge, cup } = useStore(match)
   const { muted } = useStore(sound)
   const pitch = useMemo(() => pitchFor(mapConfig.pitch, size), [mapConfig.pitch, size])
   const restart = phase.kind === 'restart' ? phase.restart : null
@@ -33,10 +34,14 @@ export function HUD({ mapConfig }: { mapConfig: MapConfig }) {
   const blueTeam = opponent ? opponent.toUpperCase() : 'ĐỘI XANH'
   const champion = cup?.round === CUP.length - 1 && goals > away
   const distributing = size >= 2 && (restart?.kind === 'keeper' || restart?.kind === 'clearance')
+  const keeperControl = distributing && restart?.team === 1
+  const controlledTag = playerTag(1, keeperControl ? 1 : number)
+  const scorerLabel = scorer ? `${scorer.ownGoal ? 'Phản lưới · ' : ''}#${scorer.number} ${scorer.name.toUpperCase()}` : ''
   const teamGoal = size > 0 && (result === 'goal' || result === 'away')
   const message = fullTime ? !challenge : !teamGoal && !!(result || restart)
   return (<>
-    <div inert={paused} className="pointer-events-none absolute inset-0 flex flex-col justify-between p-5 text-ink">
+    {/* A match goal plays the full-screen F4 cinematic: hide standard HUD chrome, keeping PauseMenu usable when paused. */}
+    <div inert={paused} className={`pointer-events-none absolute inset-0 flex flex-col justify-between p-5 text-ink ${teamGoal ? 'hidden' : ''}`}>
       <header className="flex items-start justify-between gap-2">
         <div className="flex items-center gap-2.5 font-comic font-black">
           <div className="board flex items-center gap-2 px-2.5 py-0.5">
@@ -119,16 +124,16 @@ export function HUD({ mapConfig }: { mapConfig: MapConfig }) {
           {restart.reason && <span className="mb-1 block text-team-red">{REASONS[restart.reason]}</span>}
           {restart.team === 1 ? 'ĐỎ' : opponent || 'XANH'} · {{kickoff:'Giao bóng',line:'Đá biên',corner:'Phạt góc',indirect:'Phạt gián tiếp',clearance:size >= 2 ? 'Ném phát bóng' : 'Phát bóng',keeper:'Thủ môn giữ bóng'}[restart.kind]}
         </span> : result && <span className={`strip pop text-4xl whitespace-nowrap ${result === 'miss' ? '[--strip:var(--color-ink)]' : result === 'goal' ? '' : '[--strip:var(--color-team-blue)]'}`}><span className="shout">
-          {result === 'away' ? `${blueTeam} GHI BÀN!` : result === 'goal' ? challenge ? challenge.hit ? 'TRÚNG ĐÍCH +2' : 'VÀO LƯỚI +1' : 'VÀOOO!' : result === 'miss' ? 'SÚT TRƯỢT' : 'THỦ MÔN CẢN PHÁ!'}
+          {result === 'away' ? `${blueTeam} GHI BÀN!${scorerLabel ? ` · ${scorerLabel}` : ''}` : result === 'goal' ? challenge ? challenge.hit ? 'TRÚNG ĐÍCH +2' : 'VÀO LƯỚI +1' : `VÀOOO!${scorerLabel ? ` · ${scorerLabel}` : ''}` : result === 'miss' ? 'SÚT TRƯỢT' : 'THỦ MÔN CẢN PHÁ!'}
         </span></span>)}
         </div>
         {restart && <span>
           {restart.kind !== 'kickoff' && ` · ${seconds}s`}
-          {restart.team < 0 ? ' · ↑↓←→ Chọn vị trí' : distributing ? ' · S chuyền / D ném xa' : power > 0 ? ' · Thả phím để đá' :
+          {keeperControl ? ' · ↑↓←→ Di chuyển · S chuyền / D ném xa' : restart.team < 0 ? ' · ↑↓←→ Chọn vị trí' : distributing ? ' · S chuyền / D ném xa' : power > 0 ? ' · Thả phím để đá' :
             ` · Giữ S chuyền / D ${canScoreDirect(restart, 1) ? 'sút' : 'đá mạnh'}`}
         </span>}
         {power > 0 && <div aria-hidden="true" className="mt-1 text-xs tabular-nums">
-          {distributing ? 'Lực ném' : chargingPass ? 'Lực chuyền' : 'Lực sút'} · {power}%
+          {keeperControl || distributing ? 'Lực ném' : chargingPass ? 'Lực chuyền' : 'Lực sút'} · {power}%
           <div className="mt-1.5 h-3 w-48 overflow-hidden rounded-full border-2 border-ink bg-white">
             <div className={`h-full ${power > 85 ? 'bg-team-red' : 'bg-shout'}`} style={{ width: power + '%' }} />
           </div>
@@ -137,14 +142,17 @@ export function HUD({ mapConfig }: { mapConfig: MapConfig }) {
       </div>
       <footer className="flex items-end justify-between gap-2">
         <div className="panel px-4 py-2">
-          <div className="font-comic text-base font-black">#{restart?.team === 1 && size >= 2 && (restart.kind === 'keeper' || restart.kind === 'clearance') ? 1 : number}
+          <div className="font-comic text-base font-black">{controlledTag}
             <span className="ml-2 text-xs text-team-red">{challenge ? '5 cú sút' : cup ? `Trận ${cup.round + 1}/${CUP.length}` : MODES[size]}</span>
           </div>
-          <div className="text-[11px] font-semibold">{size === 1 ? 'Sút theo hướng mặt' : <>Góc sút · {aim < 0 ? 'Trái' : aim > 0 ? 'Phải' : 'Giữa'}</>}</div>
+          <div className="text-[11px] font-semibold">{keeperControl ? 'Thủ môn · ↑↓←→ di chuyển' : size === 1 ? 'Sút theo hướng mặt' : <>Góc sút · {aim < 0 ? 'Trái' : aim > 0 ? 'Phải' : 'Giữa'}</>}</div>
         </div>
         {size > 0 && <div className="absolute bottom-4 left-1/2 hidden -translate-x-1/2 sm:block"><Radar pitch={pitch} /></div>}
         <div className="say flex flex-col items-end gap-1.5 text-[13px]">
-          {challenge ? <div><Key className="text-shout">1 / 2 / 3</Key> Chọn góc <Key className="text-[#ff8a7a]">D</Key> Sút</div> : <>
+          {keeperControl ? <>
+          <div><Key>↑↓←→</Key> Di chuyển thủ môn</div>
+          <div><Key className="text-[#8fd0ff]">S</Key> Chuyền <Key className="text-[#ff8a7a]">D</Key> Ném xa</div>
+          </> : challenge ? <div><Key className="text-shout">1 / 2 / 3</Key> Chọn góc <Key className="text-[#ff8a7a]">D</Key> Sút</div> : <>
           <div><Key>↑↓←→</Key> Di chuyển <Key className="text-[#9fe08a]">E</Key> Chạy</div>
           <div><Key className="text-[#8fd0ff]">S</Key> Chuyền <Key className="text-[#ff8a7a]">D</Key> Sút <Key className="text-shout">A</Key> {size ? 'Xoạc / Bổng' : 'Bổng'}</div>
           {size >= 3 && <div><Key className="text-[#e3b5ff]">W</Key> Chọc khe <Key className="text-[#ffb45e]">Q</Key> Đổi người</div>}

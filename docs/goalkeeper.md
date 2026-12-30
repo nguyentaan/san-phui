@@ -1,10 +1,12 @@
-# Goalkeeping in Sân Phủi v0.34.0
+# Goalkeeping in Sân Phủi v0.38.0
 
 Both teams have a goalkeeper in 2v2 through 5v5. Shooting practice and the challenge use the blue keeper alone. In 1v1 the small goals are unguarded.
 
 ## Simulation and rendering
 
 Each keeper owns a `KeeperMotion` instance. Before each Rapier step, `Goalkeeper.tsx` advances it by the physics timestep, poses the Chibi skeleton and moves the kinematic collision shapes to the resulting joint positions. `GameRuntime` shares the ball, player observations, keeper positions and hand anchors with the ball rules. React renders the scene while the simulation keeps its timers and movement in mutable objects.
+
+While play is stopped (`result` or `fullTime`), `Goalkeeper.tsx` and `match-sim.mjs` skip `KeeperMotion.update`, so keeper state, pose, position, fatigue and timers stay frozen for the whole result (2.8 s in matches, 1.65 s in practice/challenge). On the first frame of every kickoff restart, `KeeperMotion.resetForKickoff()` sets a canonical ready stance/position directly (state `READY`, depth 1, lateral 0, lock/reach/action pose cleared) without logging an invalid transition. This keeps kickoff conditions identical regardless of celebration length or a pre-goal dive, and keeps the headless and browser paths aligned.
 
 The pitch uses X along its length, Z across it and Y for height. Red defends `-X` and blue defends `+X`. For team sign `s` (+1 red, -1 blue), the keeper reads depth as `halfLength + s * worldX` and lateral position as `-s * worldZ`. Depth zero is the goal plane. An incoming ball has negative depth velocity at either end. Positive local lateral Z is the keeper's right side, so a dive to the left always has a negative local offset regardless of which end of the pitch is defended.
 
@@ -50,7 +52,7 @@ Once a save is committed, `locked` is true from `PREPARE_SAVE` through `RECOVERY
 
 ## Prediction and save decision
 
-`KeeperVision` converts the ball, velocity and angular velocity into keeper-local coordinates every physics step. Axial vectors use the mirrored-frame transform `(-team * wx, -wy, team * wz)` so that rolling spin has the correct sign.
+`KeeperVision` converts the ball, velocity and angular velocity into keeper-local coordinates every physics step. Axial vectors use the mirrored-frame transform `(-team * wx, -wy, team * wz)` so that rolling spin has the correct sign. A velocity jump from a strike or first observation does not feed the deflection-acceleration window (the previous velocity must already be moving); the vision scan runs once per tick (no duplicate `age = 0` scan that produced NaN actor velocities), and the chip/drop-back tactical read only treats slower lofted balls (`speed < 14`) as chips rather than fast rising shots.
 
 `KeeperPrediction.predict` samples up to two seconds at 1/30 s:
 
@@ -59,21 +61,28 @@ Once a save is committed, `locked` is true from `PREPARE_SAVE` through `RECOVERY
 - A short observed-acceleration window follows deflections quickly.
 - When the ball is on the ground it solves the contact slip from linear and angular velocity. Kinetic friction decelerates the slide and spins the ball up until it rolls; damping then slows the roll. This is what makes rolling ground shots reachable at the right depth and time.
 - Ground bounces use the ball restitution plus tangential friction.
-- The goal-plane crossing and the predicted interception point near the keeper's depth are stored separately, along with sample times and bounce count.
+- The goal-plane crossing and the predicted interception point near the keeper's depth are stored separately, along with sample times and bounce count. `intercept(depth)` interpolates the trajectory crossing at the keeper's depth plane for late-response decisions.
 
-Reach is timed: the keeper's standing reach and diving reach are scaled by diving/jumping ratings and skill, and the allowed dive distance/height grows with the time left after reaction and preparation. `KeeperPrediction` exposes `standingReachable`, `divingReachable`, `allowedDiveReach` and `allowedHeight` for both the decision and the debug overlay.
+Reach is timed: the keeper's standing reach and diving reach are scaled by diving/jumping ratings and skill (the skill factor now scales up to the challenge bonus cap of `1.8` instead of stopping at `1.2`), and the allowed dive distance/height grows with the time left after reaction and preparation. `KeeperPrediction` exposes `standingReachable`, `divingReachable`, `allowedDiveReach` and `allowedHeight` for both the decision and the debug overlay.
+
+Timed reach only decides the quality/technique of a normal save; it is no longer an eligibility gate that leaves the keeper standing. In v0.34.1 `decide()` commits as soon as the reaction ends when the shot is on target and the keeper can reach the interception with the full physical dive, even if the remaining window is short. The keeper commits `PREPARE_SAVE`, holds a split-step coil during any anticipation remainder (`anticipationDuration`), then pushes off in time for the predicted contact. If the timed `SaveChoice` rejects a late ball, `SaveChoice.desperate()` still chooses an honest visible attempt (catch, jump, spread, parry or low/high dive) toward the interpolated intercept. Full-reach eligibility requires the predicted intercept to be on target, within the full scaled diving reach/height, and the shot flight to be at least `preparationDuration + minExtensionDuration` from the strike, so impossible close rockets and wide/off-target shots stay untouched (arena case 9 and wide fixtures still produce zero attempts). Footwork `targetZ` only nudges toward an incoming shot while tracking flight or committing; the stance is planted on a new strike.
+
+The lateral dive shift is limited by both the smoothstep peak lateral speed and a lateral accent (34 × scale, matching 6 × shift / T² over the extension window), which keeps short-window reflex saves physically plausible and preserves the challenge shot envelope.
 
 `SaveChoice` scores legal actions and records why each rejected action was discarded:
 
 1. No interception window or a predicted miss wide of the goal: no save action.
 2. Close attacker or very little time with a low enough ball inside spread reach: `spreadBlock`.
 3. Reachable with the hands and a fast or off-balance ball above the catch limit: `parry`.
-4. Reachable with the hands in the jump zone above the normal standing catch height: `jumpCatch`.
+4. Reachable with the hands in the jump zone above the normal standing catch height: `jumpCatch` (also used for central high shots by the late policy when the timed jump height is short).
 5. Low ball within standing reach: `lowCatch` (state `STANDING_CATCH`).
 6. Mid-height ball within standing reach: `standingCatch` (state `STANDING_CATCH`).
 7. Low point outside standing reach but inside timed diving reach: `diveLowLeft` or `diveLowRight`.
 8. Elevated point outside standing reach but inside timed diving reach: `diveHighLeft` or `diveHighRight`.
-9. Unreachable shots are left alone: the keeper does not teleport, dive from an impossible distance or stop the ball artificially.
+9. Unreachable, impossible or wide shots are left alone: the keeper does not teleport, dive from an impossible distance or stop the ball artificially.
+10. Late on-target shots inside full reach use `SaveChoice.desperate`, which picks a valid save state toward the interpolated intercept without relaxing any physical contact or transition rule.
+
+Controlled dribbles are handled by close-down footwork and the low scoop rather than a locked `spreadBlock`: committing a body block while the attacker keeps moving let them step around a stationary keeper, so the non-incoming spread attempt was removed (incoming close-range shots still choose `spreadBlock`).
 
 Physical contact still decides the outcome. `KeeperHandling` only runs after a real Rapier contact from the ball, and `Match` judges the goal line before contact resolution. A catch requires glove contact (or a fresh chest catch close to the hands) and a speed below the handling limit; hard or poorly aligned contacts become a parry, block, spill or foot/leg rebound.
 
@@ -81,22 +90,23 @@ Physical contact still decides the outcome. `KeeperHandling` only runs after a r
 
 There are no authored goalkeeper animation clips or GLB assets in the repository. `KeeperRig.pose` animates the existing Chibi skeleton procedurally:
 
-- Root: position and yaw only. `root.rotation.x` and `.z` are always zero; a dive never rotates the whole character model sideways.
-- Pelvis and spine: `Hips.rotation.z` and `Spine.rotation.z` carry the dive roll, with `Spine.x` adding torso curl/arch for low, high, spread and recovery poses.
-- Arms: ready gloves out and forward, standing catches bring both gloves together in front of the chest, low catches bend the torso and reach down-forward, jump catches go overhead, parry uses a stiff lead arm across the body, dives reach both arms overhead along the tilted torso toward the ball side.
-- Legs: crouch and shuffle stride in the stance, wide splayed legs and bent knees for spread, counter-tilted trailing legs for dives, and a tuck during recovery to bring the knees under the body.
-- Head: counter-rotates against the dive tilt and follows the ball yaw.
+- Root: position and yaw only. `root.rotation.x` and `.z` are always zero; a dive never rotates the whole character model sideways. Yaw eases with damped turning toward the ball while clamped to the configured turn rate.
+- Pelvis and spine: `Hips.rotation.z` and `Spine.rotation.z` carry the dive roll, with `Spine.x` adding torso curl/arch for low, high, spread and recovery poses. `bank` and `pitch` from lateral/forward acceleration and speed add weight transfer/bank into movement, direction changes and braking.
+- Arms: ready gloves out and forward, with breathing sway and arm counterbalance; standing catches bring both gloves together in front of the chest, low catches bend the torso and reach down-forward, jump catches go overhead, parry uses a stiff lead arm across the body, dives reach both arms overhead along the tilted torso toward the ball side. During a dive `arc` adds lead-arm whip, a trailing off-arm and scissored legs while pelvis/hip roll leads; endpoints at contact remain exact so collider contact is unchanged.
+- Legs: alternating footwork with planted push, knee/foot lift, counter-swinging arms and side-shuffle steps while shuffling, tracking, advancing and backpedalling (forward and backward use the same stride phase model so the swing foot lifts in both directions). Wide splayed legs and bent knees for spread, counter-tilted trailing legs for dives, a tuck during recovery, and a cushioned landing compress (`landBlend`) with chest/knee/arm absorb before `recoverBlend` pushes back up. Feet are animated from the Chibi skeleton; the existing scoop crouch can still put the lowest boot proxy slightly below the proxy tolerance while gathering (the rig does not lift the whole keeper root, which would raise the colliders off low balls).
+- Head: counter-rotates against the dive tilt, follows the ball yaw and scans subtly in ready/tracking states; `anticipate` adds a split-step coil bob/arm spread while waiting for push-off.
+- Transitions: locomotion (`forward`, `lateral`, `stride`, `scoop`) damps out instead of snapping when a save commits (`commit()` no longer resets forward/lateral), the small stance offset at commit is folded into the save pelvis height and eased out, distribution follow-through keeps the wind-up pose phase (`Math.max(windup, follow)`) and the carried-ball gather blend decays smoothly, so release and re-gather do not pop elbows or spine. During a hold the ball-carry blend ramps with the carry timer. Every pose weight is continuous and damped, including idle breathing (`breath`) and landing/recovery blends.
 
 Committed save phases are visible in `savePhase` and `savePhases`:
 
 | Phase | What happens |
 | --- | --- |
-| `preparation` | Knees bend, pelvis drops about 9 cm, the body coils slightly away from the ball side and gloves come to the ready position. `prepBlend` blends this crouch into the push-off so there is no pop at the state change. |
+| `preparation` | Knees bend, pelvis drops about 9 cm, the body coils slightly away from the ball side and gloves come to ready. `prepBlend` quickly ramps to a held coil (split-step bob via `anticipate` during any wait) and blends into push-off with no pop. |
 | `pushOff` | Lead leg and torso begin the lateral/vertical drive while arms start upward. |
-| `extension` | Pelvis travels laterally with a smoothstep capped by the lateral dive speed, rises with a quarter-sine jump capped by vertical dive speed, torso rolls and arms extend toward the interception point at the predicted contact time. |
+| `extension` | Pelvis travels laterally with a smoothstep capped by lateral speed and acceleration, rises with a quarter-sine jump capped by vertical dive speed, torso rolls with `arc` lead/whip, and arms extend toward interception at the predicted contact time (extension can run up to 0.5 s for anticipation shots). |
 | `contact` | Full extension is held briefly for glove, forearm, chest or leg contact; this is where catch or parry outcome is resolved physically. |
-| `landing` | Pelvis lowers to the side-landing height, roll stays and jump height returns to the turf over the landing duration. |
-| `recovery` | The tuck brings knees under the body, roll unwinds and the pelvis rises back to the stance. |
+| `landing` | Pelvis lowers to the side-landing height with cushioned compress (`landBlend`), roll stays, and jump height decays from contact to the turf over the landing window (no hanging lift through recovery). |
+| `recovery` | The tuck brings knees under the body, roll unwinds, `recoverBlend` adds a push-up and the pelvis rises back to stance. |
 
 The torso capsule centre is computed from the spine bone (`Spine` local `(0, 0.07, 0.02)`) and its kinematic rotation is the spine's world quaternion (`rig.bodyQuaternion`). Gloves, forearms, thighs, shins, boots and chest proxies are sampled from their bone world matrices every step. Rendering and physics therefore use the same animated pose; there is no oversized invisible save volume. Entities `Goalkeeper.tsx` and the headless `match-sim.mjs` both apply `rig.bodyQuaternion`.
 
@@ -113,20 +123,35 @@ Edit `saveConfig` and `keeperAttributes` in `src/game/systems/KeeperConfig.ts`. 
 | `reachSafety` | `0.45 * ballRadius` | Contact-radius allowance added to reach checks. |
 | `lowDiveHeight`, `highDiveHeight` | `0.45 * goalHeight`, `0.60 * goalHeight` | Low vs high dive/catch thresholds. |
 | `lateralDiveSpeed`, `verticalDiveSpeed` | `6.5 * scale`, `4.1 * scale` | Caps on lateral push-off speed and jump rise. |
+| `lateralDiveAcceleration` | `34 * scale` | Smoothstep-compatible lateral dive accent cap (`maxShiftByTime <= 6 * shift / T²`); keeps short-window reflex dives physically plausible and preserves the challenge shot envelope at the faster reaction profiles. |
+| `anticipationDuration` | `0.30 s` | Maximum split-step coil held before push-off so a save can commit immediately at reaction end while contact still lands on the predicted arrival. |
 | `blendDuration` | `0.11 s` | Presentation blend window for pose blending. |
-| `preparationDuration` | `0.09 s` | Knee load, lower centre, coil and ready arms before push-off. |
+| `preparationDuration` | `0.05 s` | Knee load, lower centre, coil and ready arms before push-off (cycle 1 was `0.07 s`, baseline `0.09 s`). |
 | `timeToHandContact` | `0.26 s` | Default extension window; timed reach scales with the predicted interception time. |
-| `minExtensionDuration`, `maxExtensionDuration` | `0.09 s`, `0.38 s` | Clamp for the planned extension window. |
+| `minExtensionDuration`, `maxExtensionDuration` | `0.09 s`, `0.50 s` | Clamp for the planned extension window; the longer max lets early commits still meet long-flight shots exactly. |
 | `contactHold` | `0.08 s` | Contact hold before landing begins. |
-| `landingDuration` | `0.27 s` | Time from contact hold to settled side landing. |
-| `recoveryDuration` | `0.52 s` | Base recovery time, scaled by recovery rating, fatigue, lateral momentum and skill. |
-| `spreadTime`, `spreadReach` | `0.19 s`, `1.0 * scale` | Close-range and little-time spread block window. |
+| `landingDuration` | `0.20 s` | Time from contact hold to settled side landing (was `0.27 s`). |
+| `recoveryDuration` | `0.40 s` | Base recovery time, scaled by recovery rating, fatigue, lateral momentum and skill (was `0.52 s`). Base landing + recovery is now `0.60 s`. |
+| `spreadTime`, `spreadReach` | `0.26 s`, `1.0 * scale` | Close-range and little-time spread block window; incoming close-range shots still block, controlled dribbles stay on footwork. |
 | `catchMaxSpeed`, `parryMinSpeed`, `parrySpeedWindow` | `0.81 * kickSpeed`, `0.80 * kickSpeed`, `5` | Catch-vs-parry speed limits, further adjusted by handling, balance and difficulty error. |
 | `diveShiftCap`, `armReachDive` | `1.25 * scale`, `0.60 * scale` | Split of pelvis travel vs overhead arm reach in the dive target. |
 | `landingHeightDive`, `landingHeightStand` | `0.42 * scale`, `0.52 * scale` | Pelvis height at the lowest landing/recovery point, keeping gloves, torso and boots off the turf. |
 | `goalHalfWidth`, `goalHeight` | from `DEFAULT_PITCH` | Goal dimensions exposed alongside the derived save tuning. |
 
-Reaction delay uses the existing profiles in `keeperConfig`: easy `0.30–0.45 s`, normal `0.20–0.32 s`, hard `0.14–0.24 s`, plus readiness, fatigue, screening, deflection, facing and lateral-momentum terms. The seeded estimate error per shot is `0.16` at normal before ratings scaling. Tune reach, dive shift and catch speed together; changing the rig geometry means updating the pose checks in `check-duel.mjs`.
+Reaction delay uses the profiles in `keeperConfig`: easy `0.09–0.20 s`, normal `0.06–0.135 s`, hard `0.03–0.07 s`, plus readiness, fatigue, screening, deflection, facing and lateral-momentum terms. All profile minimums stay strictly above zero, and the seeded estimate error per shot is `0.24` at normal (`0.32` easy, `0.07` hard) before ratings scaling. Reaction times in `keeper-arena.mjs` are measured in 60 Hz frames, so means move in about 16.7 ms steps; at seed 1729 the measured means are easy 148.7 ms, normal 101.2 ms and hard 50 ms. Footwork tuning is `shuffle 3.2`, `sprint 5.8`, `retreat 2.2`, `acceleration 19` and `turn 4.6` (effective pace and acceleration still scale with the keeper skill, agility and acceleration ratings). Tune reach, dive shift, lateral dive accent, error and catch speed together; changing the rig geometry means updating the pose checks in `check-duel.mjs` and the naturalness matrix in `keeper-scenes.mjs`.
+
+## Human control while the red keeper holds the ball (v0.35.0)
+
+In matches with keepers (`size >= 2`), a red keeper restart (`kind` `keeper` or `clearance`, `team === 1`) is controlled by the human. The red keeper is `team === 1` in `KeeperMotion.update`, so `hold()` runs the controlled carry path; the blue keeper keeps the AI hold and its auto-walk toward the outlet. 1v1, the challenge and shooting practice have no keeper restart and are unchanged.
+
+- Input: `KeeperMotion` reads `gameRuntime.keeperMove` when a headless script/test sets it, otherwise `inputManager.getMoveDirection()` (arrow keys or the touch stick). `ChibiPlayer` clears `gameRuntime.keeperMove` each frame and polls `InputManager`; `match-sim.mjs` copies the scripted `control(rig).move` into `gameRuntime.keeperMove` for the next frame's keeper update. Outfield movement is parked during the restart (`ChibiPlayer` sets velocity zero; `match-sim` skips `updateMovement`) and `gameRuntime.playerPosition`/`playerVelocity` remain the parked outfield avatar. After release the restart branch ends and the human controls the outfield player again.
+- Carry tuning lives in `KEEPER_CARRY_CONFIG` (`GameConfig.ts`): `speed 3.6 m/s`, `acceleration 18 m/s²`, `stopAcceleration 30 m/s²`, `goalMargin 0.75 m`, `centreMargin 0.8 m`, `touchMargin 0.75 m`, `holdOffset 0.01 m`, `windupOffset 0.36 m`, `holdFollow 120`, `windupFollow 120`; blue AI keeps its original `aiHoldOffset 0.09`, `aiWindupOffset 0.36`, `aiHoldFollow 23`, `aiWindupFollow 58` so its hold/release stays unchanged. Diagonal input is normalized; analog stick magnitudes scale speed. Local depth is clamped to `[goalMargin, line - centreMargin]` so the keeper can never go behind the goal line or cross the centre line; local lateral position is clamped to `halfWidth - touchMargin`. The carry uses the existing gait fields (`forward`, `lateral`, `stride`, `gait`, `bank`, `pitch`, `yaw`), so the rig shows alternating steps, foot lift, weight bank and movement-facing yaw capped by the keeper turn rate. Releasing input decelerates at `stopAcceleration` and stops within ~0.2 s.
+- Ball attachment: for the human-carried red keeper, `BallStep`'s held branch follows the glove midpoint plus `holdOffset` (and `windupOffset` during distribution wind-up) at `holdFollow`/`windupFollow` instead of the old rate 23/58. The measured error is ≤ 0.025 m from the hands while carrying in all four directions. Blue's AI keeper keeps its original 0.09 m offset and 23/58 rates so its distribution release is unchanged. The set-piece origin for release and range selection is the current ball/keeper position, not the original restart coordinate. On a 4 s timeout a red keeper who moved is turned over with the `indirect` restart placed from the current ball position too (blue AI keeps its original restart spot logic).
+- Distribution: `Squad.aimRestart` accepts an optional `origin` (the current keeper/ball position); the ringed teammate and pass angle are selected from that spot, and `outletRange(origin)` chooses roll/ground/underarm/overarm/punt from the current range. S and D use charge/release (short pass and long throw/punt); A/W keep their existing keeper-restart lob/through rules; `Squad.resume` still calls `strikeBall` once, emits the `kick` event and resumes `playing`. The ball is disabled and the restart branch never runs tackle logic, so the keeper cannot be tackled while holding.
+- Release and rebound safety: possession release transitions both `HOLDING_BALL` and `DISTRIBUTION` to `READY` immediately, before the incoming-shot/rebound path and tactics. `commit()` now checks the `PREPARE_SAVE` transition result before setting `locked`, technique/action, attempts or the save timeline, so an illegal state can never lock the keeper. This covers a close deflection/rebound returning on target in the first frames after S/D distribution.
+- Hold-entry bounds: the carry floor is `min(goalMargin, currentDepth)`. A keeper who collected the ball shallower than the carry margin (e.g. after a close save) keeps his current spot on the first hold frame instead of snapping forward, cannot retreat further toward his goal line, and walks out normally once forward input is applied; the normal `goalMargin` floor applies once above it. The smoothed first-frame jump is bounded by normal carry speed (`speed × dt`).
+- Input hygiene: pause clears all held keys, stick and charge through `InputManager.clearHeld()` (called from the paused loop); blur and visibility loss already clear pressed keys, stick and charge. `HUD.tsx` and `TouchMatch.tsx` show keeper `#1` with name from `Roster` (`#1 · BẢO`) and a Vietnamese hint (`↑↓←→ Di chuyển · S chuyền / D ném xa` on desktop; `Cần di chuyển thủ môn · S chuyền · D ném xa` on touch, with the D button labelled `NÉM XA` while the keeper holds). The keeper's procedural nameplate sprite follows the rig root during ready, movement, dives and holds. The touch pad keeps its stick + S/D path through `InputManager`.
+- Headless coverage in `check-duel.mjs` (`Keeper hold control checks passed`): direct carry motion in all four directions, diagonal normalization, acceleration ≥ 14 m/s², quick stop, own-half/goal-line/touchline clamps, smooth shallow hold entry (no first-frame snap), facing, blue AI auto-walk unchanged, rig/ball/collider tracking with gait/foot-lift/bank/pitch and continuity bounds, `InputManager` touch-stick path in 3v3 with S pass and D punt from moved positions, 4 s timeout location, scripted `runInPlayer` release through `strikeBall`, ring selection/origin, pause/blur/visibility key and charge clearing, the illegal-commit state guard, and S/D close-deflection regressions (nearby parked opponent returns the ball on target immediately after release: keeper leaves `DISTRIBUTION` on the first frame, `invalidTransitions = 0`, reacts/commits a save and is never left locked or stuck). `keeper-scenes.mjs` also asserts `invalidTransitions = 0` after every distribution and the red carry timeout scene. The old auto-advance check now asserts the keeper stays still with no input and moves only under human input. Measured carry report at seed 1729: travel 2.37 m per 45 frames, stride range 1.08, foot lift 0.064–0.131 m, bank 0.8 / pitch 0.656, target error 0.0094–0.0141 m, hand error 0.0099–0.0241 m, collider error < 0.001 m.
 
 ## Development overlay
 
@@ -152,8 +177,9 @@ Run from the project root with Node 24:
 node keeper-arena.mjs --difficulty normal --seed 1729
 node keeper-arena.mjs --difficulty easy --seed 1729
 node keeper-arena.mjs --difficulty hard --seed 1729
+node keeper-scenes.mjs
 node check-duel.mjs
-npm run lint -- src keeper-arena.mjs
+npm run lint -- src keeper-arena.mjs keeper-scenes.mjs
 npm run build
 ```
 
@@ -183,11 +209,15 @@ Scenario list:
 | 13 | late contact after goal | goal stands, no keeper contact registered before the line |
 | 14 | outside area block | glove/body contact is a block, not a catch |
 
-Every scenario also asserts zero `falseSaves`, zero invalid state transitions, zero save-sequence errors, valid dive/action/landing/recovery order, locked-phase step size below the lateral dive speed limit (no teleport), and full preparation → push-off → extension → contact → landing → recovery phases. The strict action/save assertions are tied to the reference normal/1729 profile; other seeds and difficulty profiles still run the rule invariants and print their totals.
+Every scenario also asserts zero `falseSaves`, zero invalid state transitions, zero save-sequence errors, valid dive/action/landing/recovery order, locked-phase step size below the lateral dive speed limit (no teleport), full preparation → push-off → extension → contact → landing → recovery phases, and pose continuity. The strict action/save assertions are tied to the reference normal/1729 profile; other seeds and difficulty profiles still run the rule invariants and print their totals.
 
-Reference summary at seed 1729 (normal): 14 cases, 10 attempts, 12 saves, 3 catches, 3 parries, 2 goals (unreachable and late-contact fixtures), 0 false saves, 0 invalid transitions, 0 sequence errors, mean completed reaction about 266 ms, mean AI update tens of microseconds on this machine. Easy and hard complete with the same invariants; difficulty changes reaction time, error and therefore whether tight corners are reached cleanly.
+Continuity is sampled every 60 Hz frame from glove and pelvis world positions and the world rotations of the hips, spine, head, arms, forearms, thighs and shins. Every fixture asserts per-frame glove and pelvis jump ≤ 0.70 m, major-joint rotation jump ≤ 0.90 rad, the same caps on frames where the state or save phase changes (no boundary pop), and zero root roll (`rotation.x`/`rotation.z`). The JSON summary adds `meanPreparationMs`, `meanLandingMs`, `meanRecoveryMs`, `maxGloveJump`, `maxPelvisJump`, `maxJointJump`, `maxBoundaryGloveJump`, `maxBoundaryPelvisJump`, `maxBoundaryJointJump` and `maxRootRoll` alongside the existing keys.
 
-`check-duel.mjs` additionally verifies keeper pose/collider geometry, mirrored left/right dives, upright root (no sideways root roll), spine-driven torso quaternion, legal jump-catch transition, close-down scoop, and the full match/restart/contact integration. The synthetic shot matrix keeps the keeper contestable: slow placed corners are covered, at least one hard 65% corner still beats the keeper, and a full-power shot does not score cleanly in that test.
+Reference summary at seed 1729 (normal) in cycle-2 v0.34.1: 14 cases, 10 attempts, 12 saves, 3 catches, 1 parry, 2 goals (unreachable and late-contact fixtures), 0 false saves, 0 invalid transitions, 0 sequence errors, mean completed reaction 101.2 ms (`easy` 148.7 ms, `hard` 50 ms), mean position error 0.184 (`easy` 0.249, `hard` 0.169), mean preparation 47.5 ms, mean landing 166.4 ms, mean recovery 320.9 ms (`easy` 367.6 ms, `hard` 283.4 ms), max glove jump 0.154 m, max pelvis jump 0.104 m, max joint rotation 0.593 rad, max boundary joint 0.593 rad and root roll 0. The v0.34.0 baseline maxima were 0.337 m glove, 0.126 m pelvis and 0.962 rad joint pop at a state boundary (distribution elbow and locomotion snap). Easy and hard complete with the same invariants; difficulty changes reaction time, error and therefore whether tight corners are reached cleanly. `keeper-scenes.mjs` (see below) adds a wider 60 FPS base: max joint 0.767 rad and boundary joint 0.704 rad across 260 shot scenes plus footwork/dive/hold scenes, all under the F1-04 limits.
+
+`check-duel.mjs` additionally verifies keeper pose/collider geometry, mirrored left/right dives, upright root (no sideways root roll), spine-driven torso quaternion, legal jump-catch transition, close-down scoop, and the full match/restart/contact integration. The synthetic shot matrix keeps the keeper contestable: slow placed corners are covered, at least one hard 65% corner still beats the keeper, and a full-power shot does not score cleanly in that test. A deterministic 60 FPS pose-continuity check runs idle chest catch → hold/distribution, low-corner dive → landing/recovery, and dribble close-down → shot → save, asserting the same per-frame and state-boundary limits and printing the measured maxima in the `Keeper pose continuity passed {...}` summary line (`maxGloveJump`, `maxPelvisJump`, `maxJointJump`, boundary maxima and `maxRootRoll`; cycle-2 final maxima: glove 0.152 m, pelvis 0.07 m, joint 0.496 rad, boundary joint 0.438 rad).
+
+`keeper-scenes.mjs` is the cycle-2 exhaustive keeper scene and naturalness matrix (`--seed 1729`, `--quick` subset). It runs 260 deterministic world-space shot scenes across both goal sides/keepers, normal difficulty plus easy/hard spot checks (~30 scenes each): straight and angled close/mid/long deliveries, low/mid/high central and corner targets, and wide/over-target misses at three speed bands; plus raw fixtures for chest catch, ground catch, close spread and power parry. For every scene it records the first predicted trajectory crossing at the keeper depth, independent full-reach eligibility (on target, flight ≥ prep + min extension, lateral within scaled `divingReach`, height within scaled `divingHeight`), attempts, action, contact/save, goal, false saves, invalid transitions, first-response/commit timing, and per-frame glove/pelvis/joint continuity. Final summary: 260 scenes, 212 on-target/within-reach, 212 attempts (0 statues in full reach), 0 off-target/unreachable attempts, 0 false saves, 0 invalid transitions, 52.4% save rate, mean commit (PREPARE_SAVE) 99.6 ms / max 133.3 ms, first visible pose/yaw response 16.7 ms; maxima glove 0.45 m, pelvis 0.107 m, joint 0.767 rad, boundary joint 0.704 rad, root roll 0. All 48 no-attempt cases are wide/off-target (outside posts/over the bar) and are listed with reasons in the JSON. The script also covers all nine save techniques (standing/low/jump catch, spread, parry and four dive sides), all five distributions (`roll`, `ground`, `underarm`, `overarm`, `punt`), the keeper-hold 4 s timeout (4.02 s), locked-dive rebounds, 2v2–5v5 matches at normal and 5v5 easy/hard, 1v1 without keepers, challenge and shooting-practice shots, and cup round difficulty/keeper profiles. Naturalness assertions require alternating stride/foot-lift/weight-bank while moving in all four directions (stride range 1.29–1.50, foot lift 0.13–0.25 m, bank/pitch range 0.49–0.83, zero static-slide frames), idle breathing/arm sway (spine 0.022 rad, arm 0.070 rad, glove 0.025 m), `arc`/`landBlend`/`recoverBlend` on every technique, landing drop/settle (max 0.83 m), root-upright and continuity across hold/distribution. Lowest foot proxy can dip to about -0.16 m in live scoop/dive poses and -0.09 m during pure footwork (the rig does not raise the keeper root; lifting it off low balls regressed close-range collection).
 
 ## Animation assets
 
@@ -207,6 +237,48 @@ The keeper uses the existing procedural Chibi skeleton and `KeeperRig.pose`. No 
 - The chibi proportions have short arms and a large head. Dive coverage therefore depends on pelvis shift plus overhead arm reach; very fast or near-post corners can still beat the keeper depending on difficulty, error and reaction delay.
 - Procedural poses are tuned for the current skeleton and collider radii. Changing character scale, arm lengths or goal size requires re-running the arena and pose checks.
 - Seeded decisions make local scenarios repeatable, but full-match replays still depend on squad AI and physics timing.
+- Reaction times in telemetry are quantised to the 60 Hz arena frame (about 16.7 ms), so small profile edits can move the reported mean by a whole frame at the `ceil(delay / dt)` boundary. The reaction profile minimums remain non-zero (`0.03 s` hard, `0.06 s` normal, `0.09 s` easy) and easy > normal > hard ordering holds at seed 1729 (148.7 / 101.2 / 50 ms).
+- The lateral dive accent cap (`lateralDiveAcceleration` 34) and normal error (0.24) are calibrated so faster reactions do not make the challenge keeper overtake the existing checks (a 60% normal shot still scores, 78–80% shots still beat the 1.8 bonus keeper, while a 60% shot is stopped by that keeper). It affects short-window dives; long full-extension dives still reach the `diveShiftCap`. The skill factor for reach/shift now scales up to 1.8.
+- The continuity/naturalness checks are headless at 60 FPS; they cannot prove how the motion reads on a real display or how interpolation behaves between render frames. Browser/manual F1-06/F1-09/F1-10 remain manual.
+- Foot/boot proxies can dip below the proxy tolerance in low scoop crouches and some dynamic poses (lowest about -0.16 m in the scene matrix); the previous root-lift clamp was removed because raising the keeper root lifted gloves/torso off low dribbles and turned close-range collection into a major run-in regression.
+- Targeted balance after v0.34.1 cycle 2: 5v5 normal scripted player wins 70% over seeds 1–20 (score 4.6–3.1) versus 70% (5.7–3.5) at v0.34.0 baseline; run-in-only 3v3 normal is 35% wins (score 2.5–2.4) versus 55% at baseline.
+- v0.35.0 hold-control balance after the cycle-2 release/entry fixes: 5v5 normal is 65% wins (score 4.6–2.8, seeds 1–20) versus 70% (4.6–3.1) in v0.34.1, and 3v3 normal run-in is 40% (score 2.3–2.3) versus 35% (2.5–2.4). The win-rate shift remains within 5 percentage points of the v0.34.1 baseline; the scripted run-in player stays below 50%. Because the red keeper no longer auto-walks before distributing and no longer snaps out of a shallow catch on hold entry, deterministic match trajectories change slightly; the 0.01 m hold offset, 120/s red follow and preserved blue AI hold placement keep the held ball attached without destabilising match outcomes.
+- Human keeper carry is tested headlessly through the shared systems. The headless-Chrome `browser-check.mjs` smoke (WebGL render, shot reaching the keeper, mode switching, pause, console errors) passed on the final tree, but interactive manual gameplay/visual/touch checks (F2-02 feel, F2-03/HUD wording, F2-04 touch, F2-06) were not performed here and remain for QA's browser pass, reported as NOT VERIFIED rather than assumed.
+- Accepted limitation (QA Minor #4): the human-carried keeper root moves without separating from stationary outfield bodies, so he can overlap a parked player while carrying. No rule requires keeper-outfield collision during the hold and adding separation could block or jitter controls near the touchline/goal area; this is documented rather than changed.
+
+## v0.34.1 tuning, coverage and continuity changes (cycles 1–2)
+
+- Faster reaction profiles (easy `0.09–0.20`, normal `0.06–0.135`, hard `0.03–0.07`), `preparationDuration 0.05`, `anticipationDuration 0.30`, landing 0.20 and recovery 0.40, footwork `shuffle 3.2`, `sprint 5.8`, `acceleration 19`, `retreat 2.2`, `turn 4.6`.
+- Cycle 2 moved diagnostics: `KeeperVision` ignores first-strike acceleration spikes, scans once per tick (no NaN actor velocities), only treats slower balls as chips; `KeeperPrediction.intercept` interpolates the keeper-depth crossing; `KeeperMotion` commits on-target full-reach shots as soon as the reaction ends, holds split-step anticipation, and uses `SaveChoice.desperate` for late balls inside full reach while keeping wide/beyond-reach shots at zero attempts. Controlled dribbles no longer lock into `spreadBlock`.
+- `KeeperMotion`: smooth locomotion blend-out and stance carry into saves, damped scoop/forward/lateral/stride, smoothed carry/gather after release, tracking-only footwork nudge, no-nudge on refused saves, `savePlan` reader for telemetry, lateral dive acceleration cap, damped `bank`/`pitch`/`breath`, `arc`, `landBlend`, `recoverBlend`, `anticipate`, and no hard reset in `commit()` (QA Minor 1 fixed: forward/lateral damp out through the save).
+- `KeeperRig`: follow-through carries the wind-up phase so release does not snap the arm, elbow and spine; alternating forward/back stride and lateral side-shuffle with foot lift, arm counterbalance, bank/pitch lean, idle breathing, split-step anticipation, dive arc lead/whip/scissor and cushioned landing/recovery curves.
+- `keeper-arena.mjs` continuity telemetry/assertions, `check-duel.mjs` 60 FPS continuity block, and new `keeper-scenes.mjs` 260-scene shot/naturalness/hold/distribution/timeout/rebound/mode matrix.
+
+## v0.35.0 keeper hold control changes
+
+- `GameConfig.ts`: `KEEPER_CARRY_CONFIG` for carry speed/acceleration/stop, own-half/pitch margins, red hold/windup offsets and ball-follow rates, plus the preserved blue AI hold/release constants.
+- `GameRuntime.ts`: `keeperMove` override for headless/scripted movement.
+- `KeeperMotion.ts`: controlled red carry in `hold()`/`carryStep()` (acceleration, clamps, stride gait, bank/pitch, movement yaw), use `runtime.keeperMove ?? InputManager`, blue AI hold unchanged, widened post-release depth clamp so a keeper who carried forward walks back instead of snapping.
+- `BallStep.ts`: tight held-ball follow for the red controlled keeper from `KEEPER_CARRY_CONFIG` (blue AI keeps its original placement/rates), timeout turnover from the current ball position for a moved red keeper.
+- `Squad.ts`: optional `aimRestart` origin for current-position ring and pass angle.
+- `ChibiPlayer.tsx`, `match-sim.mjs`: pass the current keeper origin to `aimRestart`, keep the outfield human parked during keeper restarts, bridge scripted `control.move` into `keeperMove`; browser reads `InputManager` directly.
+- `InputManager.ts`, `GameLoop.ts`: `clearHeld()` and paused-loop clearing of held keys/stick/charge.
+- `HUD.tsx`, `TouchMatch.tsx`: keeper `#1`/hint text and `NÉM XA` label while the keeper holds; touch stick + S/D path unchanged.
+- `check-duel.mjs`: updated auto-advance assertion and new deterministic carry/control suite.
+- `docs/goalkeeper.md`, `docs/architecture.md`, `CHANGELOG.md`, `index.html`, `package.json`, `package-lock.json`: v0.35.0 documentation and version bump.
+
+## Files changed for v0.34.1
+
+- `src/game/systems/KeeperConfig.ts`: v0.34.1 reaction profiles, error, preparation/anticipation/landing/recovery/max-extension timing, footwork tuning and `lateralDiveAcceleration`.
+- `src/game/systems/KeeperMotion.ts`: `savePlan` diagnostics, stance-entry easing and locomotion damping during saves, tracking-nudge gating, smooth hold/carry blend, lateral dive acceleration-limited shift, anticipation wait timeline, full-reach late-response policy, vision/target/skill-scale fixes.
+- `src/game/systems/KeeperPrediction.ts`: `intercept()` depth-plane interpolation and `SaveChoice.desperate` late attempt selection.
+- `src/game/systems/KeeperVision.ts`: strike acceleration guard, chip speed gate and scan-age guard.
+- `src/game/entities/player/KeeperRig.ts`: wind-up continuity, alternating footwork/foot lift, bank/pitch, breathing, split-step, dive whip/scissor, landing cushion/recovery, proxy update.
+- `keeper-arena.mjs`: additive save-plan and continuity metrics, per-fixture continuity assertions, boundary-phase tracking.
+- `keeper-scenes.mjs`: new deterministic shot-scene grid, naturalness assertions, distributions/timeout/rebound/mode coverage.
+- `check-duel.mjs`: deterministic 60 FPS pose-continuity suite (catch/hold, dive, dribble then shot) and reported maxima.
+- `match-sim.mjs`: guard arena disable for size 0 (challenge) used by the scene matrix (test harness only; no gameplay code).
+- `docs/goalkeeper.md`, `CHANGELOG.md`, `index.html`, `package.json`, `package-lock.json`: v0.34.1 documentation and version bump.
 
 ## Files changed for v0.34.0
 

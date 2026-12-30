@@ -40,7 +40,15 @@ export function BallTrail({ radius }: { radius: number }) {
   useFrame(({camera}, delta) => {
     const trail = state.current
     const ribbon = mesh.current
-    if (!ribbon || match.getState().paused) return
+    const matchState = match.getState()
+    if (!ribbon || matchState.paused) return
+    // Keep the F4 goal cinematic clean: no shot trail over the impact/hero overlay.
+    const phase = matchState.phase
+    if (matchState.size > 0 && phase.kind === 'result' && (phase.result === 'goal' || phase.result === 'away')) {
+      ribbon.visible = false
+      trail.length = 0
+      return
+    }
     const { samples, times, position, tint, tangent, across, view } = trail
     const shot = game.strikeKind === 'kick'
     if (trail.id !== game.strikeId) {

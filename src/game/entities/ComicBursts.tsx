@@ -54,7 +54,17 @@ export function ComicBursts() {
 
   useFrame(({ camera }, delta) => {
     const { hits, dust, pose, color, at } = state.current
-    if (match.getState().paused) return
+    const matchState = match.getState()
+    if (matchState.paused) return
+    // Keep the F4 goal cinematic clean: hide shot/save/tackle bursts while a match goal result plays.
+    const phase = matchState.phase
+    if (matchState.size > 0 && phase.kind === 'result' && (phase.result === 'goal' || phase.result === 'away')) {
+      if (stars.current) stars.current.visible = false
+      if (puffs.current) puffs.current.visible = false
+      hits.live = false
+      dust.live = false
+      return
+    }
     if (!reduced && game.action === 'tackle' && game.actionTime < 0.55) {
       state.current.nextPuff -= delta
       if (state.current.nextPuff <= 0) {

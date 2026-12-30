@@ -6,6 +6,7 @@ import { RigidBody, CapsuleCollider, type RapierRigidBody } from '@react-three/r
 import type { Group } from 'three'
 import type { Outfielder } from '../systems/Outfielder'
 import { PlayerModel } from './player/PlayerModel'
+import { NameTag } from './NameTag'
 import { PLAYER_ASSET_CONFIG } from '../core/AssetConfig'
 
 export function FieldBot({ player }: { player: Outfielder }) {
@@ -28,5 +29,6 @@ export function FieldBot({ player }: { player: Outfielder }) {
       <PlayerModel team={player.side === 1 ? 'home' : 'away'} number={player.number}
         scale={PLAYER_ASSET_CONFIG.scale} animation={player.animation} />
     </group>
+    <NameTag team={player.side} number={player.number} headTop={1.90} />
   </RigidBody>
 }

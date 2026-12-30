@@ -3,6 +3,7 @@ import type { PointerEvent } from 'react'
 import { useStore } from 'zustand'
 import { inputManager } from '../../game/controls/InputManager'
 import { match } from '../../game/systems/Match'
+import { playerTag } from '../../game/core/Roster'
 import { REASONS } from './modes'
 import { FOCUS, holdButton } from './touch'
 
@@ -59,7 +60,7 @@ function Stick() {
 const BUTTON = `key pointer-events-auto grid size-18 place-items-center text-center text-sm/4 active:translate-y-0.5 active:bg-chalk active:text-ink ${FOCUS}`
 
 /** Unmounts whenever play cannot use it, so nothing stays pressed under a menu or a card. */
-function Pad({ canSwitch }: { canSwitch: boolean }) {
+function Pad({ canSwitch, keeperControl }: { canSwitch: boolean; keeperControl: boolean }) {
   // A removed button never hears its finger lift.
   useEffect(() => () => ['KeyQ', 'KeyA', 'KeyS', 'KeyD'].forEach(code => inputManager.cancel(code)), [])
   return (
@@ -69,7 +70,7 @@ function Pad({ canSwitch }: { canSwitch: boolean }) {
         <button type="button" {...holdButton('KeyQ')} className={`${BUTTON} ${canSwitch ? '' : 'invisible'}`}>Đổi người</button>
         <button type="button" {...holdButton('KeyA')} className={BUTTON}>Xoạc / Bổng</button>
         <button type="button" {...holdButton('KeyS')} className={BUTTON}>Chuyền</button>
-        <button type="button" {...holdButton('KeyD')} className={`${BUTTON} bg-shout! text-xl text-ink!`}>SÚT</button>
+        <button type="button" {...holdButton('KeyD')} className={`${BUTTON} bg-shout! text-ink! ${keeperControl ? 'text-base' : 'text-xl'}`}>{keeperControl ? 'NÉM XA' : 'SÚT'}</button>
       </div>
     </div>
   )
@@ -77,15 +78,18 @@ function Pad({ canSwitch }: { canSwitch: boolean }) {
 
 /** Score, messages and controls for a match on a touch device. */
 export function TouchMatch() {
-  const { phase, paused, clock, seconds, goals, away, power, summary } = useStore(match)
+  const { phase, paused, clock, seconds, goals, away, power, summary, size, number } = useStore(match)
   const restart = phase.kind === 'restart' ? phase.restart : null
   const fullTime = phase.kind === 'fullTime'
+  const cinematic = size > 0 && phase.kind === 'result' && (phase.result === 'goal' || phase.result === 'away')
+  const keeperControl = size >= 2 && restart?.team === 1 && (restart.kind === 'keeper' || restart.kind === 'clearance')
+  const controlledTag = playerTag(1, keeperControl ? 1 : number)
   // Stays mounted through rematches, so the portrait hint is not repeated after the first match.
   const [played, setPlayed] = useState(false)
   if (fullTime && !played) setPlayed(true)
   return (
     <>
-      <div className="absolute top-4 left-4 flex h-12 items-center gap-2 font-comic text-sm font-black tabular-nums">
+      <div className={`absolute top-4 left-4 flex h-12 items-center gap-2 font-comic text-sm font-black tabular-nums ${cinematic ? 'hidden' : ''}`}>
         <div className="board flex h-11 items-center gap-1.5 px-1.5">
           <span className="border-b-4 border-[#ff5a4e]">ĐỎ</span>
           <span className="min-w-4 text-center text-2xl">{goals}</span>
@@ -94,18 +98,21 @@ export function TouchMatch() {
           <span className="border-b-4 border-[#54affe]">XANH</span>
         </div>
         <span role="timer" aria-label="Thời gian còn lại" className={`panel -rotate-2 px-2 py-2 ${clock <= 10 ? 'text-team-red' : ''}`}>{Math.floor(clock / 60)}:{String(clock % 60).padStart(2, '0')}</span>
+        <span className="panel px-2 py-1.5 text-xs font-bold">{controlledTag}</span>
       </div>
       {/* Always in the page, or a screen reader misses the first message. */}
-      <div aria-live="polite" className="absolute inset-x-4 top-19 mx-auto w-fit text-center text-sm font-bold">
+      <div aria-live="polite" className={`absolute inset-x-4 top-19 mx-auto w-fit text-center text-sm font-bold ${cinematic ? 'hidden' : ''}`}>
         {!fullTime && !paused && <>{phase.kind === 'result' ? null : power > 0 ? <div aria-hidden="true" className="panel w-44 px-3 py-2 text-xs tabular-nums">
-          Lực {power}%
+          {keeperControl ? 'Lực ném' : 'Lực'} {power}%
           <div className="mt-1 h-3 overflow-hidden rounded-full border-2 border-ink bg-white">
             <div className={`h-full ${power > 85 ? 'bg-team-red' : 'bg-shout'}`} style={{ width: power + '%' }} />
           </div>
         </div> : restart && <span className="panel block px-5 py-2">
           {restart.reason && <span className="block text-team-red">{REASONS[restart.reason]}</span>}
-          <span className="font-comic text-base font-black">{restart.team === 1 ? 'ĐỎ' : 'XANH'} · {RESTARTS[restart.kind]}{restart.kind !== 'kickoff' && ` · ${seconds}s`}</span>
-          <span className="block text-xs">{restart.team === 1 ? 'Đẩy cần chọn hướng, giữ nút rồi thả' : 'Đẩy cần để chọn vị trí'}</span>
+          <span className="font-comic text-base font-black">{restart.team === 1 ? (keeperControl ? `ĐỎ ${playerTag(1, 1)}` : 'ĐỎ') : 'XANH'} · {RESTARTS[restart.kind]}{restart.kind !== 'kickoff' && ` · ${seconds}s`}</span>
+          <span className="block text-xs">{restart.team === 1
+            ? keeperControl ? 'Cần di chuyển thủ môn · S chuyền · D ném xa' : 'Đẩy cần chọn hướng, giữ nút rồi thả'
+            : 'Đẩy cần để chọn vị trí'}</span>
           {/* Only the kickoff that opens a match. */}
           {restart.kind === 'kickoff' && !played && !goals && !away && clock === 180 && <span className="block text-xs font-medium landscape:hidden">Xoay ngang máy để dễ đá hơn</span>}
         </span>}</>}
@@ -116,7 +123,7 @@ export function TouchMatch() {
         {summary && <p>Cú sút {summary.shots.red}–{summary.shots.blue} · Giữ bóng {summary.possession}%</p>}
         <button type="button" autoFocus onClick={() => inputManager.press('KeyR')}
           className={`btn btn-main pointer-events-auto mt-3 h-14 w-full text-xl ${FOCUS}`}>Đấu lại</button>
-      </div> : !paused && <Pad canSwitch={phase.kind === 'playing'} />}
+      </div> : !paused && !cinematic && <Pad canSwitch={phase.kind === 'playing'} keeperControl={keeperControl} />}
     </>
   )
 }

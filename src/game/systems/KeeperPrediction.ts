@@ -39,6 +39,21 @@ export class KeeperPrediction {
   private w = new Vector3()
   private c = new Vector3()
 
+  /** Interpolated point where the sampled ball trajectory crosses the keeper's depth plane. */
+  intercept(depth: number) {
+    if (this.count <= 0) return null
+    const first = this.samples[0]
+    if (first.x <= depth) return { z: first.z, y: first.y, time: first.time }
+    for (let i = 1; i < this.count; i++) {
+      const a = this.samples[i - 1], b = this.samples[i]
+      if (b.x > depth) continue
+      const span = a.x - b.x
+      const f = span > 1e-5 ? (a.x - depth) / span : 0
+      return { z: a.z + (b.z - a.z) * f, y: a.y + (b.y - a.y) * f, time: a.time + (b.time - a.time) * f }
+    }
+    return null
+  }
+
   predict(view: KeeperVision, depth: number, lateral: number, momentum: number, delay: number,
     width: number, height: number, halfWidth: number, reach: SaveReach = defaultReach) {
     const v = this.v.copy(view.velocity)
@@ -148,6 +163,64 @@ export class SaveChoice {
   action: Technique | null = null
   reason = ''
   rejected: string[] = []
+
+  /** Late or desperate attempt toward a point already inside the keeper's full physical reach. */
+  desperate(view: KeeperVision, offset: number, ratings: Ratings, balance: number, height: number, time: number) {
+    const s = emptyScores()
+    this.scores = s
+    this.action = null
+    this.rejected = []
+    this.reason = ''
+    const cfg = saveConfig
+    const speed = view.velocity.length()
+    const side = Math.abs(offset)
+    const dir = offset < 0 ? -1 : 1
+    const handling = MathUtils.clamp(ratings.handling / 100, 0, 1)
+    const catchLimit = cfg.catchMaxSpeed * (0.78 + handling * 0.44) * MathUtils.clamp(balance, 0.55, 1)
+    const parryNeeded = speed > catchLimit || balance < 0.64
+    const standingSide = side <= cfg.standingReach + cfg.reachSafety
+    const standingHeight = height <= cfg.standingHeight + cfg.reachSafety
+    const low = height <= cfg.lowDiveHeight
+    const jumpZone = height >= cfg.highDiveHeight || height > cfg.standingHeight * 0.86
+    if (time <= cfg.spreadTime && height < 1.15 && side <= cfg.spreadReach) s.spreadBlock = 0.95
+    if (standingSide) {
+      if (standingHeight) {
+        if (parryNeeded) s.parry = 0.9
+        else if (jumpZone) s.jumpCatch = 0.85
+        else if (low) s.lowCatch = 0.86
+        else s.standingCatch = 0.84
+      } else {
+        s.jumpCatch = 0.86
+        if (parryNeeded) s.parry = 0.82
+      }
+    } else if (standingHeight && side <= cfg.spreadReach) {
+      s.spreadBlock = Math.max(s.spreadBlock, 0.7)
+    }
+    if (height <= (cfg.lowDiveHeight + cfg.highDiveHeight) / 2) {
+      if (dir < 0) s.diveLowLeft = 0.83
+      else s.diveLowRight = 0.83
+    } else {
+      if (dir < 0) s.diveHighLeft = 0.83
+      else s.diveHighRight = 0.83
+    }
+    let best: Technique | null = null
+    for (const key of Object.keys(s) as Technique[]) {
+      if (s[key] > (best ? s[best] : 0)) best = key
+    }
+    this.action = best
+    if (!best) {
+      this.reason = 'no legal desperate action'
+      return null
+    }
+    const detail = best === 'spreadBlock' ? 'late close-range block'
+      : best.startsWith('dive') ? `${height <= cfg.lowDiveHeight ? 'low' : 'high'} desperate dive (${side.toFixed(2)})`
+      : best === 'parry' ? `late parry (${speed.toFixed(1)} > ${catchLimit.toFixed(1)})`
+      : best === 'jumpCatch' ? `late jump catch (height ${height.toFixed(2)})`
+      : best === 'lowCatch' ? `late low catch (height ${height.toFixed(2)})`
+      : `late standing catch (height ${height.toFixed(2)})`
+    this.reason = `${best}: ${detail}`
+    return best
+  }
 
   choose(path: KeeperPrediction, view: KeeperVision, offset: number, ratings: Ratings, balance: number) {
     const s = emptyScores()
