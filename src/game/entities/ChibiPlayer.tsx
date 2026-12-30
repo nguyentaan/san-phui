@@ -30,6 +30,7 @@ export function ChibiPlayer({ spawn, pitch, squad }: { squad?: Squad; spawn: Vec
   const body = useRef<RapierRigidBody>(null)
   const visual = useRef<THREE.Group>(null)
   const arrow = useRef<THREE.Group>(null)
+  const groundSpeed = useRef(0)
   const animation = useRef<PlayerAnimationState['current']>('idle')
   const action = useRef<{ name: keyof typeof ACTION_DURATION; time: number; special?: boolean } | null>(null)
   const afterCloseUp = useRef(false)
@@ -70,6 +71,7 @@ export function ChibiPlayer({ spawn, pitch, squad }: { squad?: Squad; spawn: Vec
       gameRuntime.ballActionConsumed = false
       gameRuntime.playerPosition.set(next.x,BODY_CENTER_Y,next.z)
       gameRuntime.playerVelocity.set(0,0,0)
+      groundSpeed.current = 0
       body.current?.setTranslation({x:next.x,y:BODY_CENTER_Y,z:next.z},true)
       setShot({power:0})
     }
@@ -135,7 +137,9 @@ export function ChibiPlayer({ spawn, pitch, squad }: { squad?: Squad; spawn: Vec
         arrow.current.position.z = restart.kind === 'kickoff' ? -state.position.z : 0
         arrow.current.rotation.y = angle
       }
-      const moving = Math.hypot(state.velocity.x, state.velocity.z) > 0.35
+      const restartSpeed = Math.hypot(state.velocity.x, state.velocity.z)
+      const moving = restartSpeed > 0.35
+      groundSpeed.current = restartSpeed
       animation.current = gameRuntime.action ?? (moving ? sprinting ? 'sprint' : 'run' : 'idle')
       gameRuntime.playerPosition.set(state.position.x, BODY_CENTER_Y, state.position.z)
       gameRuntime.playerVelocity.set(state.velocity.x, 0, state.velocity.z)
@@ -149,6 +153,7 @@ export function ChibiPlayer({ spawn, pitch, squad }: { squad?: Squad; spawn: Vec
     // Legal only for a free player. The close-up starts on this frame and nothing moves until it ends.
     if (specialKey && ready && !restart && !key && trySpecial(state.facing, squad?.hasKeepers ?? true)) {
       afterCloseUp.current = true
+      groundSpeed.current = 0
       return
     }
     if (result) tick(dt)
@@ -156,6 +161,7 @@ export function ChibiPlayer({ spawn, pitch, squad }: { squad?: Squad; spawn: Vec
       inputManager.setAim(0)
       inputManager.clearQueue()
       action.current = null
+      groundSpeed.current = 0
       gameRuntime.kickoffTeam = resetPlay().team
       if (match.getState().phase.kind === 'fullTime') return
       gameRuntime.resetBall = true
@@ -170,6 +176,7 @@ export function ChibiPlayer({ spawn, pitch, squad }: { squad?: Squad; spawn: Vec
       body.current?.setTranslation({ ...spawn, y: BODY_CENTER_Y }, true)
     } else if (result || fullTime) {
       animation.current = result === 'goal' || (fullTime && goals > away) ? 'celebrate' : 'idle'
+      groundSpeed.current = 0
       if (fullTime && arrow.current) arrow.current.visible = false
       return
     } else if (afterCloseUp.current) {
@@ -218,6 +225,7 @@ export function ChibiPlayer({ spawn, pitch, squad }: { squad?: Squad; spawn: Vec
       if (won || time >= ACTION_DURATION[name]) action.current = null
     }
     const speed = Math.hypot(state.velocity.x, state.velocity.z)
+    groundSpeed.current = speed
     animation.current = (squad?.holdingStep && squad.untouched?.team === 1 ? gameRuntime.strikeKind : null) ?? action.current?.name ?? (speed < 0.15 ? 'idle' : speed < 3 ? 'walk' : sprinting ? 'sprint' : 'run')
     gameRuntime.action = action.current?.name as PlayerAnimation ?? null
     gameRuntime.actionTime = action.current?.time ?? 0
@@ -241,7 +249,7 @@ export function ChibiPlayer({ spawn, pitch, squad }: { squad?: Squad; spawn: Vec
     </mesh>
     <group ref={visual}>
       <group position={[0, -BODY_CENTER_Y, 0]}>
-        <PlayerModel team="home" number={number} scale={PLAYER_ASSET_CONFIG.scale} animation={animation} />
+        <PlayerModel team="home" number={number} scale={PLAYER_ASSET_CONFIG.scale} animation={animation} speed={groundSpeed} />
       </group>
       <mesh visible={!closeUp} rotation={[-Math.PI / 2, 0, 0]} position={[0, -BODY_CENTER_Y + 0.02, 0]}>
         <ringGeometry args={[0.48, 0.56, 40]} />

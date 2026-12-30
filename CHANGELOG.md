@@ -1,5 +1,11 @@
 # SÂN PHỦI · Version history
 
+## v0.44.0 · Speed-synced strides and additive lean from Three.js animation built-ins
+
+- Walk/run/sprint playback cadence now follows each player's real ground speed through `AnimationAction.timeScale` (human uses the movement velocity; bots measure visual displacement and ignore teleport/reset jumps). Stride phase still carries across clip changes.
+- Added an upper-body additive lean/bank layer built with `THREE.AnimationUtils.makeClipAdditive` from a neutral reference clip and played as an additive `AnimationAction`; it scales with speed, fades out for idle/kick/pass/tackle/celebrate, and never changes Hips/Thigh/Shin tracks or gameplay contact timing.
+- Added `motion-checks.mjs` deterministic checks for stride sync, additive clip deltas/fades/reset, leg safety, timing constants and bot speed measurement. No new dependency was added.
+
 ## v0.43.0 · One model for every player, and keeper control inside the penalty arc
 
 - Goalkeepers now use the same current field-player skeleton, proportions, head, face and hair system as outfield players (`BODY.field`), keeping only the yellow/black keeper kit, gloves and cap as identity. The old shorter `BODY.keeper` rig was removed; keeper proxies, torso capsule (`KEEPER_BODY`), pelvis/landing heights and the debug overlay follow the shared body.

@@ -11,6 +11,104 @@ export const STRIKE_TIMING = {
   kick: { wind: 0.14, contact: STRIKE_CONTACT.kick, follow: STRIKE_CONTACT.kick + 0.11 },
   pass: { wind: 0.1, contact: STRIKE_CONTACT.pass, follow: STRIKE_CONTACT.pass + 0.08 },
 } as const
+/**
+ * Animation-only stride tuning. Reference speeds are visual cadence targets (metres per second) where each
+ * clip plays at its authored speed; the legs are procedural chibi proportions, so this is not physical stance
+ * locking. Clamping keeps cadence readable and finite.
+ */
+export const STRIDE_SYNC = {
+  reference: { walk: 1.8, run: 4.8, sprint: 7.0 },
+  min: 0.55,
+  max: 1.6,
+  damp: 14,
+  leanFullSpeed: 7,
+  leanFadeIn: 0.12,
+  leanFadeOut: 0.14,
+} as const
+export type StrideClip = 'walk' | 'run' | 'sprint'
+
+/** `AnimationAction.timeScale` that aligns a stride clip's cadence with ground speed. */
+export function strideTimeScale(clip: StrideClip, speed: number): number {
+  const ratio = Number.isFinite(speed) ? Math.max(0, speed) / STRIDE_SYNC.reference[clip] : 0
+  return THREE.MathUtils.clamp(ratio, STRIDE_SYNC.min, STRIDE_SYNC.max)
+}
+
+/** Smoothly sync an active stride action's timeScale; paused frames (dt 0) never drift. */
+export function syncStrideTimeScale(action: THREE.AnimationAction, clip: StrideClip, speed: number, dt: number): number {
+  const target = strideTimeScale(clip, speed)
+  if (dt > 0) action.timeScale = THREE.MathUtils.damp(action.timeScale, target, STRIDE_SYNC.damp, dt)
+  return action.timeScale
+}
+
+/** Strength of the additive lean/bank layer, from a slow jog up to full sprint. */
+export function additiveLeanWeight(speed: number): number {
+  const value = Number.isFinite(speed) ? Math.max(0, speed) : 0
+  return THREE.MathUtils.clamp(value / STRIDE_SYNC.leanFullSpeed, 0, 1)
+}
+
+/** Actual ground speed between consecutive visual positions, ignoring teleports/restart placements. */
+export function stepSpeed(from: { x: number; z: number }, to: { x: number; z: number }, dt: number): number {
+  if (!(dt > 0)) return 0
+  const step = Math.hypot(to.x - from.x, to.z - from.z)
+  if (!Number.isFinite(step)) return 0
+  const capped = Math.min(dt, 0.05)
+  if (step > capped * 18) return 0
+  return Math.min(12, step / capped)
+}
+
+const LEAN_JOINTS = ['Spine', 'Head', 'LeftArm', 'RightArm', 'LeftForearm', 'RightForearm'] as const
+type LeanJoint = typeof LEAN_JOINTS[number]
+const LEAN_DURATION = 0.8
+/** Ready-stance upper-body pose (radians), used as the neutral reference for the additive lean layer. */
+const NEUTRAL_UPPER: Record<LeanJoint, Vec3> = {
+  Spine: [0.07, 0, 0],
+  Head: [0.04, 0, 0],
+  LeftArm: [0.07, 0, -0.26],
+  RightArm: [0.07, 0, 0.26],
+  LeftForearm: [-0.42, 0, 0],
+  RightForearm: [-0.42, 0, 0],
+}
+
+/** Leaning/running upper body: extra forward lean plus a cyclic left-right bank; legs stay untouched. */
+function upperBodyPose(joint: LeanJoint, t: number, lean: boolean): Vec3 {
+  const base = NEUTRAL_UPPER[joint]
+  if (!lean) return [...base]
+  const sway = Math.sin(t * Math.PI * 2)
+  switch (joint) {
+    case 'Spine': return [base[0] + 0.06 + 0.015 * sway, base[1] + 0.035 * sway, base[2] + 0.05 * sway]
+    case 'Head': return [base[0] - 0.045 - 0.01 * sway, base[1] - 0.03 * sway, base[2] - 0.035 * sway]
+    case 'LeftArm': return [base[0] - 0.05 + 0.05 * sway, base[1], base[2] - 0.06]
+    case 'RightArm': return [base[0] - 0.05 - 0.05 * sway, base[1], base[2] + 0.06]
+    default: return [base[0] - 0.05, base[1], base[2]]
+  }
+}
+
+function upperBodyClip(name: string, lean: boolean): THREE.AnimationClip {
+  const times = Array.from({ length: 25 }, (_, i) => i * LEAN_DURATION / 24)
+  const euler = new THREE.Euler(), quaternion = new THREE.Quaternion()
+  const tracks = LEAN_JOINTS.map(joint => {
+    const values: number[] = []
+    for (const time of times) {
+      quaternion.setFromEuler(euler.set(...upperBodyPose(joint, time / LEAN_DURATION, lean)))
+      quaternion.toArray(values, values.length)
+    }
+    return new THREE.QuaternionKeyframeTrack(`${joint}.quaternion`, times, values)
+  })
+  return new THREE.AnimationClip(name, LEAN_DURATION, tracks)
+}
+
+/**
+ * Additive motion layers built through THREE.AnimationUtils.makeClipAdditive. The source pose is the lean/bank
+ * upper body; the reference is the neutral ready stance, so the stored tracks are pure additive deltas and the
+ * clip's blendMode is AdditiveAnimationBlendMode. Kept out of `createPlayerClips` so existing clip checks
+ * (and one-shot timing) stay unchanged.
+ */
+export function createAdditiveClips(): { lean: THREE.AnimationClip } {
+  const reference = upperBodyClip('lean-reference', false)
+  const source = upperBodyClip('lean', true)
+  const lean = THREE.AnimationUtils.makeClipAdditive(source, 0, reference, 30)
+  return { lean }
+}
 const joints = ['Hips', 'Spine', 'Head', 'LeftArm', 'RightArm', 'LeftForearm', 'RightForearm', 'LeftThigh', 'RightThigh', 'LeftShin', 'RightShin'] as const
 type Joint = typeof joints[number]
 type Vec3 = [number, number, number]
