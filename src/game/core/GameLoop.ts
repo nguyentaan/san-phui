@@ -22,6 +22,8 @@ export function useGameStep(name: StepName, step: Step) {
 
 export function useGameLoop() {
   useFrame(({ clock }, dt) => {
+    // Poll standard gamepads through InputManager before pause handling, including while paused for Start.
+    inputManager.pollGamepads(match.getState().paused)
     const pause = inputManager.consume('KeyP')
     if (inputManager.consume('Escape') || pause) {
       togglePause()

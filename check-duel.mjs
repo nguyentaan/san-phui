@@ -3056,6 +3056,344 @@ console.log('Blue keeper checks passed')
     maxBoundaryJointJump:Number(total.boundaryJoint.toFixed(3)),maxRootRoll:total.roll}))
 }
 
+// N2: standard gamepad support through InputManager and the game loop.
+{
+  const stopInput = inputManager.attach()
+  const savedNavigator = Object.getOwnPropertyDescriptor(globalThis, 'navigator')
+  const setNavigator = (getGamepads) => Object.defineProperty(globalThis, 'navigator', {
+    configurable: true, writable: true, value: getGamepads === undefined ? {} : { getGamepads },
+  })
+  const makePad = (index = 0, mapping = 'standard', connected = true) => ({
+    index, mapping, connected, axes: [0, 0, 0, 0],
+    buttons: Array.from({ length: 17 }, () => ({ pressed: false, value: 0 })),
+  })
+  const pad = makePad()
+  let pads = [pad]
+  const setButton = (buttonPad, index, down) => { buttonPad.buttons[index] = { pressed: down, value: down ? 1 : 0 } }
+  const press = (button, down) => setButton(pad, button, down)
+  const poll = (time, paused = false) => inputManager.pollGamepads(paused, time)
+  const resetInput = (time) => {
+    inputManager.clearHeld()
+    inputManager.setStick(null)
+    inputManager.setRestartControls(false)
+    inputManager.setAim(0)
+    pad.axes = [0, 0, 0, 0]
+    for (let i = 0; i < pad.buttons.length; i++) pad.buttons[i] = { pressed: false, value: 0 }
+    pads = [pad]
+    pad.connected = true
+    poll(time); poll(time + 1)
+  }
+  const DIR = (x = 0, z = 0) => ({ x, z })
+  const near = (a, b, eps = 1e-9) => Math.abs(a - b) <= eps
+
+  try {
+    setMode(0); setMode(5)
+    setNavigator(() => pads)
+    inputManager.clearHeld(); inputManager.setStick(null); inputManager.setRestartControls(false); inputManager.setAim(0)
+
+    // Absent/empty/throwing API, non-standard mapping and disconnected pads are safe no-ops.
+    assert.doesNotThrow(() => poll(1000))
+    assert.deepEqual(inputManager.getMoveDirection(), DIR(), 'no pads means no pad stick')
+    assert.equal(inputManager.isSprinting(), false)
+    assert.equal(inputManager.readCharge().key, null)
+    setNavigator(undefined)
+    assert.doesNotThrow(() => poll(1001), 'missing Gamepad API is safe')
+    setNavigator(() => { throw new Error('blocked') })
+    assert.doesNotThrow(() => poll(1002), 'throwing Gamepad API is safe')
+    const nonStandard = makePad(0, '')
+    const disconnected = makePad(1, 'standard', false)
+    setButton(nonStandard, 0, true); nonStandard.axes[0] = 1
+    setButton(disconnected, 0, true); disconnected.axes[0] = 1
+    setNavigator(() => [null, nonStandard, disconnected])
+    assert.doesNotThrow(() => poll(1003))
+    assert.deepEqual(inputManager.getMoveDirection(), DIR(), 'non-standard/disconnected pads ignored')
+    assert.equal(inputManager.isSprinting(), false)
+    assert.equal(inputManager.readCharge().key, null)
+    assert.equal(inputManager.consume('Escape'), false)
+    setNavigator(() => pads)
+
+    // Left stick: dead zone, analog magnitude, sprint threshold, no aim change, movement parity.
+    resetInput(2000)
+    pad.axes = [0.5, 0]; poll(2010)
+    assert.deepEqual(inputManager.getMoveDirection(), DIR(0.5, 0), 'left stick analog direction')
+    assert.equal(inputManager.isSprinting(), false)
+    let moveState = { position: { x: 0, z: 0 }, velocity: { x: 0, z: 0 }, facing: Math.PI / 2 }
+    for (let i = 0; i < 60; i++) updateMovement(moveState, inputManager.getMoveDirection(), inputManager.isSprinting(), 1 / 60, 13.6, 8.6)
+    assert.ok(near(Math.hypot(moveState.velocity.x, moveState.velocity.z), 0.5 * 6.4, 0.05), '0.5 stick moves at 3.2 m/s walk')
+    pad.axes = [0.1, 0.1]; poll(2020)
+    assert.deepEqual(inputManager.getMoveDirection(), DIR(), 'inside dead zone is neutral')
+    assert.equal(inputManager.isSprinting(), false)
+    pad.axes = [Math.SQRT1_2, -Math.SQRT1_2]; poll(2030)
+    const diag = inputManager.getMoveDirection()
+    assert.ok(near(Math.hypot(diag.x, diag.z), 1, 1e-9) && near(diag.x, Math.SQRT1_2, 1e-9) && near(diag.z, -Math.SQRT1_2, 1e-9), 'full diagonal stays unit length')
+    assert.equal(inputManager.isSprinting(), true, 'full stick sprints')
+    pad.axes = [0.6, 0.8]; poll(2040)
+    assert.ok(inputManager.isSprinting(), 'magnitude > 0.9 sprints')
+    moveState = { position: { x: 0, z: 0 }, velocity: { x: 0, z: 0 }, facing: Math.PI / 2 }
+    for (let i = 0; i < 60; i++) updateMovement(moveState, inputManager.getMoveDirection(), inputManager.isSprinting(), 1 / 60, 13.6, 8.6)
+    assert.ok(near(Math.hypot(moveState.velocity.x, moveState.velocity.z), 9.2, 0.05), 'full stick moves at 9.2 m/s sprint')
+    pad.axes = [2, 0]; poll(2050)
+    assert.ok(near(inputManager.getMoveDirection().x, 1, 1e-9) && near(inputManager.getMoveDirection().z, 0, 1e-9), 'analog magnitude clamped to 1')
+    inputManager.setAim(1); pad.axes = [0, 1]; poll(2060)
+    assert.equal(inputManager.shotDirection(), 1, 'left stick never changes aim')
+    pad.axes = [0, 0]; poll(2070)
+
+    // Touch stick still has precedence over the pad stick and keeps its own aim behavior.
+    inputManager.setStick({ x: 0, z: 0.4 })
+    pad.axes = [1, 0]; poll(2080)
+    assert.deepEqual(inputManager.getMoveDirection(), DIR(0, 0.4), 'touch stick wins over pad stick')
+    assert.equal(inputManager.isSprinting(), false, 'pad full deflection does not sprint while touch stick wins')
+    inputManager.setStick(null)
+    assert.deepEqual(inputManager.getMoveDirection(), DIR(1, 0), 'pad stick returns when touch stick lifts')
+    assert.equal(inputManager.isSprinting(), true)
+    inputManager.setAim(0); pad.axes = [0, 0]; poll(2090)
+
+    // D-pad aim left (-1), right (+1), up (0), edge-triggered only.
+    press(14, true); poll(2100)
+    assert.equal(inputManager.shotDirection(), -1, 'D-pad left aims left')
+    inputManager.setAim(1); poll(2110)
+    assert.equal(inputManager.shotDirection(), 1, 'holding D-pad does not repeatedly overwrite aim')
+    press(14, false); poll(2120)
+    inputManager.setAim(0); press(15, true); poll(2130)
+    assert.equal(inputManager.shotDirection(), 1, 'D-pad right aims right')
+    press(15, false); poll(2140)
+    inputManager.setAim(1); press(12, true); poll(2150)
+    assert.equal(inputManager.shotDirection(), 0, 'D-pad up aims centre')
+    press(12, false); poll(2160)
+
+    // A: hold charges KeyD, repeated polls do not re-fire, release commits once; release alone is a no-op.
+    resetInput(3000)
+    press(0, true); poll(3010)
+    let charge = inputManager.readCharge()
+    assert.deepEqual(charge, { key: 'KeyD', released: false, style: 'normal' }, 'A starts KeyD charge')
+    assert.equal(chargeKick(charge, true, false, 0.2), null)
+    const firstPower = match.getState().power
+    assert.ok(firstPower > 0, 'A hold builds power')
+    poll(3040); poll(3080)
+    charge = inputManager.readCharge()
+    assert.equal(charge.key, 'KeyD'); assert.equal(charge.released, false)
+    assert.equal(chargeKick(charge, true, false, 0.2), null)
+    assert.ok(match.getState().power > firstPower, 'repeated poll while held does not reset the charge')
+    press(0, false); poll(3200)
+    charge = inputManager.readCharge()
+    assert.deepEqual(charge, { key: 'KeyD', released: true, style: 'normal' }, 'A release commits once')
+    assert.equal(chargeKick(charge, true, false, 0.01), 'kick')
+    assert.equal(chargeKick(inputManager.readCharge(), true, false, 0.01), null, 'single commit')
+    press(0, false); poll(3210)
+    assert.equal(inputManager.readCharge().key, null, 'release without press is a no-op')
+    pad.axes = [0, 0]; poll(3220)
+
+    // Double-tap A within 240 ms produces a low shot.
+    resetInput(3300)
+    press(0, true); poll(3310); press(0, false); poll(3320)
+    let tap = inputManager.readCharge()
+    assert.equal(tap.released, true); assert.equal(tap.style, 'normal')
+    assert.equal(chargeKick(tap, true, false, 0.016), 'kick')
+    press(0, true); poll(3420) // 100 ms after last release
+    tap = inputManager.readCharge()
+    assert.deepEqual(tap, { key: 'KeyD', released: true, style: 'low' }, 'double-tap A is a low shot')
+    assert.equal(chargeKick(tap, true, false, 0.016), 'kick')
+    assert.equal(g.shotStyle, 'low', 'low shot style reaches gameplay input')
+    press(0, false); poll(3500); inputManager.readCharge()
+
+    // B: pass (KeyS).
+    resetInput(4000)
+    press(1, true); poll(4010)
+    charge = inputManager.readCharge()
+    assert.equal(charge.key, 'KeyS'); assert.equal(charge.released, false)
+    press(1, false); poll(4050)
+    charge = inputManager.readCharge()
+    assert.deepEqual(charge, { key: 'KeyS', released: true, style: 'normal' })
+    assert.equal(chargeKick(charge, true, false, 0.01), 'pass')
+    inputManager.readCharge()
+
+    // X: off-ball tackle/loft as queued KeyA; set-piece charge when KeyA is active.
+    resetInput(5000)
+    press(2, true); poll(5010)
+    assert.equal(inputManager.consume('KeyA'), true, 'X without ball queues KeyA')
+    poll(5020); assert.equal(inputManager.consume('KeyA'), false, 'held X does not repeat')
+    press(2, false); poll(5030)
+    press(2, true); poll(5040); assert.equal(inputManager.consume('KeyA'), true, 'X can trigger again after release')
+    press(2, false); poll(5050)
+    inputManager.setRestartControls(true)
+    press(2, true); poll(5060)
+    charge = inputManager.readCharge(); assert.equal(charge.key, 'KeyA', 'X charges on set pieces')
+    press(2, false); poll(5070)
+    charge = inputManager.readCharge(); assert.equal(charge.released, true); assert.equal(charge.key, 'KeyA')
+    assert.equal(chargeKick(charge, true, true, 0.01), 'pass')
+    inputManager.setRestartControls(false); inputManager.readCharge()
+
+    // Y: switch player (KeyQ edge).
+    resetInput(6000)
+    press(3, true); poll(6010)
+    assert.equal(inputManager.consume('KeyQ'), true, 'Y queues switch')
+    poll(6020); assert.equal(inputManager.consume('KeyQ'), false, 'held Y does not repeat')
+    press(3, false); poll(6030)
+    press(3, true); poll(6040); assert.equal(inputManager.consume('KeyQ'), true, 'Y repeats after release')
+    press(3, false); poll(6050)
+
+    // LB: through ball KeyW (queued normally, charged on set pieces).
+    resetInput(7000)
+    press(4, true); poll(7010)
+    assert.equal(inputManager.consume('KeyW'), true, 'LB queues through ball')
+    press(4, false); poll(7020)
+    inputManager.setRestartControls(true)
+    press(4, true); poll(7030)
+    charge = inputManager.readCharge(); assert.equal(charge.key, 'KeyW', 'LB charges on set pieces')
+    press(4, false); poll(7040)
+    charge = inputManager.readCharge(); assert.equal(charge.released, true); assert.equal(charge.key, 'KeyW')
+    assert.equal(chargeKick(charge, true, true, 0.01), 'pass')
+    inputManager.setRestartControls(false); inputManager.readCharge()
+
+    // RB + A: curl shot modifier.
+    resetInput(8000)
+    press(5, true); poll(8010)
+    assert.equal(inputManager.readCharge().key, null, 'RB alone is only a modifier')
+    press(0, true); poll(8020)
+    charge = inputManager.readCharge()
+    assert.equal(charge.key, 'KeyD'); assert.equal(charge.style, 'curl'); assert.equal(charge.released, false)
+    press(0, false); poll(8030)
+    charge = inputManager.readCharge()
+    assert.deepEqual(charge, { key: 'KeyD', released: true, style: 'curl' }, 'RB+A is a curl kick')
+    assert.equal(chargeKick(charge, true, false, 0.01), 'kick')
+    assert.equal(g.shotStyle, 'curl')
+    press(5, false); poll(8040)
+
+    // RT: sprint KeyE.
+    resetInput(9000)
+    press(7, true); poll(9010)
+    assert.equal(inputManager.isSprinting(), true, 'RT sprints')
+    assert.deepEqual(inputManager.getMoveDirection(), DIR(), 'RT alone does not move')
+    press(7, false); poll(9020)
+    assert.equal(inputManager.isSprinting(), false, 'RT release stops sprint')
+
+    // Start queues pause once per press; while paused only Start works and held actions do not ghost-fire.
+    resetInput(10000)
+    press(9, true); poll(10010)
+    assert.equal(inputManager.consume('Escape'), true, 'Start queues pause')
+    poll(10020); assert.equal(inputManager.consume('Escape'), false, 'held Start does not repeat')
+    press(9, false); poll(10030)
+    press(9, true); poll(10040); assert.equal(inputManager.consume('Escape'), true, 'fresh Start queues pause again')
+    press(9, false); poll(10050)
+    resetInput(11000)
+    inputManager.setAim(0)
+    press(0, true); press(1, true); press(14, true); pad.axes = [1, 0]
+    poll(11010, true)
+    assert.deepEqual(inputManager.getMoveDirection(), DIR(), 'paused ignores pad stick')
+    assert.equal(inputManager.isSprinting(), false)
+    assert.equal(inputManager.readCharge().key, null, 'paused ignores action holds')
+    assert.equal(inputManager.shotDirection(), 0, 'paused ignores D-pad aim')
+    assert.equal(inputManager.consume('KeyA'), false)
+    press(0, false); press(1, false); press(14, false); pad.axes = [0, 0, 0, 0]; poll(11020, true)
+    press(9, true); poll(11030, true)
+    assert.equal(inputManager.consume('Escape'), true, 'Start works while paused')
+    poll(11040, true); assert.equal(inputManager.consume('Escape'), false, 'paused Start does not repeat')
+    press(9, false); poll(11050, true)
+    // Held A across pause/resume needs a fresh press.
+    resetInput(12000)
+    press(0, true); poll(12010)
+    assert.equal(inputManager.readCharge().key, 'KeyD')
+    poll(12020, true); inputManager.clearQueue(); inputManager.clearHeld()
+    assert.equal(inputManager.readCharge().key, null, 'pause clears the charge')
+    poll(12030, true); poll(12040)
+    assert.equal(inputManager.readCharge().key, null, 'held button does not ghost-fire after resume')
+    press(0, false); poll(12050)
+    assert.equal(inputManager.readCharge().key, null, 'release without fresh press is a no-op')
+    press(0, true); poll(12060)
+    assert.equal(inputManager.readCharge().key, 'KeyD', 'fresh press works after resume')
+    press(0, false); poll(12070); inputManager.readCharge()
+
+    // Blur and visibility loss clear held pad state and require neutral input before acting again.
+    resetInput(13000)
+    press(0, true); pad.axes = [1, 0]; poll(13010)
+    assert.equal(inputManager.readCharge().key, 'KeyD')
+    assert.deepEqual(inputManager.getMoveDirection(), DIR(1, 0))
+    window.dispatchEvent(new Event('blur'))
+    assert.equal(inputManager.readCharge().key, null, 'blur clears pad charge')
+    assert.deepEqual(inputManager.getMoveDirection(), DIR(), 'blur clears pad stick')
+    assert.equal(inputManager.isSprinting(), false)
+    poll(13020)
+    assert.equal(inputManager.readCharge().key, null, 'held input after blur is ignored until neutral')
+    press(0, false); pad.axes = [0, 0, 0, 0]; poll(13030); poll(13040)
+    press(0, true); poll(13050)
+    assert.equal(inputManager.readCharge().key, 'KeyD', 'fresh press works after blur neutral')
+    press(0, false); poll(13060); inputManager.readCharge()
+    inputManager.clearHeld(); poll(13070)
+    press(1, true); poll(13080)
+    assert.equal(inputManager.readCharge().key, 'KeyS')
+    window.dispatchEvent(new Event('visibilitychange'))
+    assert.equal(inputManager.readCharge().key, null, 'visibility loss clears pad charge')
+    press(1, false); poll(13090); poll(13100)
+
+    // Disconnect clears stick and cancels a pending charge without firing it.
+    resetInput(14000)
+    press(0, true); pad.axes = [1, 0]; poll(14010)
+    assert.equal(inputManager.readCharge().key, 'KeyD')
+    assert.deepEqual(inputManager.getMoveDirection(), DIR(1, 0))
+    pads = []
+    poll(14020)
+    assert.equal(inputManager.readCharge().key, null, 'disconnect cancels the charge')
+    assert.deepEqual(inputManager.getMoveDirection(), DIR(), 'disconnect clears pad stick')
+    assert.equal(inputManager.isSprinting(), false)
+    assert.equal(inputManager.consume('KeyD'), false)
+    pad.connected = false; pads = [pad]; press(0, false); pad.axes = [0, 0, 0, 0]
+    poll(14030)
+    assert.deepEqual(inputManager.getMoveDirection(), DIR(), 'disconnected flag is ignored')
+    pad.connected = true; pads = [pad]; poll(14040); poll(14050)
+    press(0, true); poll(14060)
+    assert.equal(inputManager.readCharge().key, 'KeyD', 'reconnected pad works after neutral')
+    press(0, false); poll(14070); inputManager.readCharge()
+
+    // Simultaneous keyboard + pad keeps each source alive until both release.
+    resetInput(15000)
+    keyEvent('keydown', 'KeyD')
+    assert.equal(inputManager.readCharge().key, 'KeyD')
+    press(0, true); poll(15010)
+    assert.equal(inputManager.readCharge().key, 'KeyD')
+    press(0, false); poll(15020)
+    let held = inputManager.readCharge()
+    assert.equal(held.key, 'KeyD'); assert.equal(held.released, false, 'pad release does not cancel keyboard hold')
+    keyEvent('keyup', 'KeyD')
+    held = inputManager.readCharge()
+    assert.equal(held.key, 'KeyD'); assert.equal(held.released, true, 'keyboard release commits once')
+    assert.equal(chargeKick(held, true, false, 0.01), 'kick')
+    resetInput(15100)
+    keyEvent('keydown', 'KeyD')
+    press(0, true); poll(15110)
+    keyEvent('keyup', 'KeyD')
+    held = inputManager.readCharge()
+    assert.equal(held.key, 'KeyD'); assert.equal(held.released, false, 'keyboard release leaves pad hold alive')
+    press(0, false); poll(15120)
+    held = inputManager.readCharge()
+    assert.equal(held.key, 'KeyD'); assert.equal(held.released, true, 'pad release commits after keyboard release')
+    assert.equal(chargeKick(held, true, false, 0.01), 'kick')
+    // Keyboard movement resumes when the pad stick is neutral; pad stick takes over while deflected.
+    resetInput(15200)
+    keyEvent('keydown', 'ArrowRight')
+    poll(15210)
+    assert.deepEqual(inputManager.getMoveDirection(), DIR(1, 0))
+    pad.axes = [0, 1]; poll(15220)
+    assert.deepEqual(inputManager.getMoveDirection(), DIR(0, 1), 'pad stick overrides keyboard while deflected')
+    pad.axes = [0, 0]; poll(15230)
+    assert.deepEqual(inputManager.getMoveDirection(), DIR(1, 0), 'keyboard direction returns when pad is neutral')
+    keyEvent('keyup', 'ArrowRight')
+
+    const gameLoop = readFileSync('src/game/core/GameLoop.ts', 'utf8')
+    assert.ok(gameLoop.includes('inputManager.pollGamepads(match.getState().paused)'), 'GameLoop polls InputManager once per frame')
+    assert.ok(gameLoop.indexOf('pollGamepads') < gameLoop.indexOf("consume('KeyP')"), 'gamepad polling runs before pause handling')
+    console.log('Gamepad input checks passed', JSON.stringify({
+      pads: 'standard-only', deadZone: 0.18, mappings: 'A:D B:S X:A Y:Q LB:W RB:Z RT:E Start:Escape',
+      dpad: 'left:-1 right:+1 up:0', stickParity: { half: 3.2, full: 9.2 },
+      pause: 'Start/Escape, paused ignores actions', cleanup: 'blur/visibility/disconnect',
+    }))
+  } finally {
+    stopInput()
+    inputManager.clearHeld(); inputManager.setStick(null); inputManager.setRestartControls(false); inputManager.setAim(0)
+    if (savedNavigator) Object.defineProperty(globalThis, 'navigator', savedNavigator)
+    else delete globalThis.navigator
+  }
+}
+
 // The special shot: the gauge, when X is legal, the freeze and the one shot after it.
 {
   const M=await import('./src/game/systems/Match.ts')
