@@ -501,4 +501,95 @@ assert.equal(stepSpeed({ x: 0, z: 0 }, { x: 0.25, z: 0 }, 1 / 60), 12, 'visual s
   }
 }
 
+// --- 8. Derived Phase 2-4 mocap clips: content, 1x duration, unit quaternions, stripped root XZ. ---
+{
+  const { MOCAP_CLIPS, MOCAP_CLIP_BY_ID, createMocapClips } = await import('./src/game/entities/player/mocap/MocapClips.ts')
+  const { MOCAP_JOINTS } = await import('./src/game/entities/player/mocap/MocapTypes.ts')
+  const expected = {
+    Dribble_01: { role: 'field', rig: ['home', 10], source: '01_Dribble_01.fbx', duration: 5.93333 },
+    Side_Foot_Kick: { role: 'field', rig: ['home', 10], source: '08_Side_Foot_Kick.fbx', duration: 4.51667 },
+    Power_Kick: { role: 'field', rig: ['home', 10], source: '09_Power_Kick.fbx', duration: 4.45 },
+    Goalkeeper_Save_01: { role: 'goalkeeper', rig: ['goalkeeper', 1], source: '15_Goalkeeper_Save_01.fbx', duration: 7.18333 },
+    Goalkeeper_Save_02: { role: 'goalkeeper', rig: ['goalkeeper', 1], source: '16_Goalkeeper_Save_02.fbx', duration: 4.38333 },
+    Goalkeeper_Save_03: { role: 'goalkeeper', rig: ['goalkeeper', 1], source: '17_Goalkeeper_Save_03.fbx', duration: 8.91667 },
+  }
+  assert.deepEqual(MOCAP_CLIPS.map(clip => clip.id).sort(), Object.keys(expected).sort(), 'all six Phase 2-4 mocap clips are present')
+  const built = createMocapClips()
+  const summary = {}
+  for (const [id, meta] of Object.entries(expected)) {
+    const data = MOCAP_CLIP_BY_ID[id]
+    assert.equal(data.role, meta.role, `${id} role`)
+    assert.deepEqual([data.rig.team, data.rig.number], meta.rig, `${id} rig preset`)
+    assert.equal(data.source, meta.source, `${id} source file`)
+    assert.equal(data.playbackSpeed, 1, `${id} playback speed contract is 1x`)
+    assert.equal(data.fps, 30, `${id} sample rate`)
+    assert.equal(data.sourceStart, 0, `${id} is untrimmed`)
+    // Duration metadata equals the source clip duration; playback at 1x takes the source duration.
+    assert.equal(data.duration, data.sourceDuration, `${id} duration metadata equals source duration`)
+    assert.equal(data.duration, meta.duration, `${id} matches the audited FBX source duration`)
+    // Inclusive endpoints: frameCount - 1 covers the source duration at the sample rate (within half a frame).
+    assert.ok(Math.abs((data.frameCount - 1) - data.sourceDuration * data.fps) <= 0.51, `${id} inclusive endpoint frame count matches duration*fps`)
+    assert.ok(Math.abs((data.frameCount - 1) / data.fps - data.sourceDuration) <= 1 / data.fps + 1e-6, `${id} frameCount/fps matches the 1x duration`)
+    assert.equal(data.times.length, data.frameCount, `${id} times length`)
+    assert.equal(data.times[0], 0, `${id} starts at 0`)
+    assert.equal(data.times[data.times.length - 1], data.duration, `${id} ends at duration`)
+    for (let i = 1; i < data.times.length; i++) {
+      const step = data.times[i] - data.times[i - 1]
+      assert.ok(step > 0 && Math.abs(step - data.duration / (data.frameCount - 1)) < 1e-4, `${id} uniform source-time samples`)
+    }
+    // 11 joints, finite unit quaternions, vertical hips only (horizontal root travel stripped).
+    assert.deepEqual(Object.keys(data.tracks).sort(), [...MOCAP_JOINTS].sort(), `${id} has all 11 joints`)
+    for (const joint of MOCAP_JOINTS) {
+      const q = data.tracks[joint]
+      assert.equal(q.length, data.frameCount * 4, `${id} ${joint} quaternion count`)
+      for (let i = 0; i < q.length; i += 4) {
+        assert.ok(q.slice(i, i + 4).every(Number.isFinite), `${id} ${joint} frame ${i / 4} is finite`)
+        const length = Math.hypot(q[i], q[i + 1], q[i + 2], q[i + 3])
+        assert.ok(Math.abs(length - 1) < 1e-4, `${id} ${joint} frame ${i / 4} is unit length (${length})`)
+      }
+    }
+    assert.equal(data.hipsY.length, data.frameCount, `${id} hipsY count`)
+    assert.ok(data.hipsY.every(y => Number.isFinite(y) && y > 0.2 && y < 1.4), `${id} hips height is finite and in rig range`)
+    assert.ok(Math.max(...data.hipsY) - Math.min(...data.hipsY) > 0.02, `${id} keeps vertical hips motion`)
+    assert.equal('x' in data || 'z' in data, false, `${id} has no horizontal root arrays`)
+    // Runtime AnimationClip built from the data.
+    const clip = built[id]
+    assert.equal(clip.duration, data.sourceDuration, `${id} AnimationClip duration is the source duration at 1x`)
+    assert.equal(clip.tracks.filter(t => t.name.endsWith('.quaternion')).length, 11, `${id} AnimationClip has 11 quaternion tracks`)
+    for (const track of clip.tracks) {
+      assert.ok(track.values.every(Number.isFinite), `${id} ${track.name} values are finite`)
+      assert.equal(track.times.length, data.frameCount, `${id} ${track.name} key count`)
+      assert.equal(track.times[0], 0, `${id} ${track.name} first key is 0`)
+      assert.ok(Math.abs(track.times[track.times.length - 1] - data.duration) < 1e-5, `${id} ${track.name} last key is at duration`)
+    }
+    assert.deepEqual(clip.tracks.filter(t => t.name.endsWith('.position')).map(t => t.name), ['Hips.position'], `${id} only Hips position track`)
+    const pos = clip.tracks.find(t => t.name === 'Hips.position')
+    for (let i = 0; i < pos.values.length; i += 3) {
+      assert.equal(pos.values[i], 0, `${id} Hips X stripped`)
+      assert.equal(pos.values[i + 2], 0, `${id} Hips Z stripped`)
+      assert.ok(pos.values[i + 1] > 0.2 && pos.values[i + 1] < 1.4, `${id} Hips Y kept`)
+    }
+    summary[id] = { duration: clip.duration, frames: data.frameCount, fps: data.fps, tracks: clip.tracks.length }
+  }
+  // Default mixer playback is 1x: half a source duration advances the action by half, full duration finishes it.
+  {
+    const data = MOCAP_CLIP_BY_ID.Goalkeeper_Save_01
+    const rig = buildPlayer('goalkeeper', 1)
+    for (const name of MOCAP_JOINTS) assert.ok(rig.getObjectByName(name), `mocap joint ${name} exists on the keeper rig`)
+    disposeSkeletons(rig)
+    const mixer = new THREE.AnimationMixer(rig)
+    const action = mixer.clipAction(built.Goalkeeper_Save_01)
+    action.setLoop(THREE.LoopOnce, 1)
+    action.clampWhenFinished = true
+    action.play()
+    assert.equal(action.timeScale, 1, 'mocap action plays at 1x by default')
+    mixer.update(data.duration / 2)
+    assert.ok(Math.abs(action.time - data.duration / 2) < 1e-6, 'mixer advances mocap in source seconds at 1x')
+    mixer.update(data.duration / 2 + 0.01)
+    assert.ok(action.time <= built.Goalkeeper_Save_01.duration + 1e-6, 'one-shot mocap ends at the source duration')
+    mixer.stopAllAction()
+  }
+  metrics.mocap = summary
+}
+
 console.log('Motion checks passed', JSON.stringify(metrics))

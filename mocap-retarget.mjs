@@ -1,11 +1,14 @@
 #!/usr/bin/env node
 // Offline mocap retarget tool for the Anderson Rohr football pack in D:\mocap.
-// Raw FBX stays outside the repository; only derived JSON (joint quaternions + scaled
-// hips height, no horizontal root motion) is written to --out. No new dependency: parses
-// FBX with the Three.js FBXLoader already shipped in node_modules.
+// Raw FBX stays outside the repository; only derived runtime mocap data (joint quaternions +
+// hips vertical height, horizontal root travel stripped, 1x real-time duration) is written.
+// No new dependency: parses FBX with the Three.js FBXLoader already shipped in node_modules.
 //
 // Usage:
-//   node mocap-retarget.mjs --in <source.fbx> --out <target.json> [--fps 30]
+//   Single clip:
+//     node mocap-retarget.mjs --in <source.fbx> --out <target.json> [--fps 30]
+//   Phase 2-4 preset (regenerates the committed runtime clip modules under src/):
+//     node mocap-retarget.mjs --pack D:\mocap\Rokoko_Default --out-dir src/game/entities/player/mocap/clips [--fps 30]
 import fs from 'node:fs'
 import path from 'node:path'
 import { registerHooks } from 'node:module'
@@ -28,11 +31,18 @@ function arg(name, fallback) {
 }
 const input = arg('--in')
 const output = arg('--out')
+const pack = arg('--pack')
+const outDir = arg('--out-dir')
 const fps = Math.max(1, Math.min(120, Number(arg('--fps', '30')) || 30))
-if (!input || !output) {
-  console.error('Usage: node mocap-retarget.mjs --in <source.fbx> --out <target.json> [--fps 30]')
+const usage = 'Usage: node mocap-retarget.mjs --in <source.fbx> --out <target.json> [--fps 30]\n' +
+  '   or: node mocap-retarget.mjs --pack <pack dir> --out-dir <clip dir> [--fps 30]'
+if ((!input || !output) && (!pack || !outDir)) {
+  console.error(usage)
   process.exit(2)
 }
+
+const { MOCAP_JOINTS } = await import('./src/game/entities/player/mocap/MocapTypes.ts')
+const JOINT_ORDER = MOCAP_JOINTS
 
 // Rokoko anatomical Left is on +X while the semi-chibi rig names its +X side Right (and vice versa),
 // so map by world side to preserve the visible foot/arm motion.
@@ -49,12 +59,8 @@ const SOURCE_BY_TARGET = {
   LeftShin: 'RightShin',
   RightShin: 'LeftShin',
 }
-const JOINT_ORDER = [
-  'Hips', 'Spine', 'Head',
-  'LeftArm', 'LeftForearm', 'RightArm', 'RightForearm',
-  'LeftThigh', 'LeftShin', 'RightThigh', 'RightShin',
-]
 
+/** Field and goalkeeper share the same 19-bone skeleton; only the kit/gloves/cap differ. */
 const { buildPlayer, disposeSkeletons } = await import('./src/game/entities/player/PlayerRig.ts')
 const target = buildPlayer('home', 10)
 target.updateMatrixWorld(true)
@@ -69,95 +75,195 @@ for (const name of JOINT_ORDER) {
 }
 disposeSkeletons(target)
 
-const buffer = fs.readFileSync(input)
-const source = new FBXLoader().parse(buffer.buffer.slice(buffer.byteOffset, buffer.byteOffset + buffer.byteLength), '')
-source.updateMatrixWorld(true)
-const clip = source.animations?.[0]
-if (!clip) throw new Error(`retarget: no animation clip in ${path.basename(input)}`)
-const sourceBones = new Map()
-for (const targetName of JOINT_ORDER) {
-  const sourceName = SOURCE_BY_TARGET[targetName]
-  const bone = source.getObjectByName(sourceName)
-  if (!bone) throw new Error(`retarget: source clip is missing ${sourceName}`)
-  sourceBones.set(targetName, bone)
-}
-const mixer = new THREE.AnimationMixer(source)
-const action = mixer.clipAction(clip)
-action.play()
+/** Phase 2-4 preset: the field and goalkeeper clips previewed/consumed by the runtime loader. */
+const PRESET = [
+  { id: 'Dribble_01', label: 'Dribble 01', purpose: 'dribble', role: 'field', rig: { team: 'home', number: 10 }, file: '01_Dribble_01.fbx' },
+  { id: 'Side_Foot_Kick', label: 'Side-Foot Kick (pass)', purpose: 'pass', role: 'field', rig: { team: 'home', number: 10 }, file: '08_Side_Foot_Kick.fbx' },
+  { id: 'Power_Kick', label: 'Power Kick (shot)', purpose: 'shot', role: 'field', rig: { team: 'home', number: 10 }, file: '09_Power_Kick.fbx' },
+  { id: 'Goalkeeper_Save_01', label: 'Goalkeeper Save 01', purpose: 'keeper-save', role: 'goalkeeper', rig: { team: 'goalkeeper', number: 1 }, file: '15_Goalkeeper_Save_01.fbx' },
+  { id: 'Goalkeeper_Save_02', label: 'Goalkeeper Save 02', purpose: 'keeper-save', role: 'goalkeeper', rig: { team: 'goalkeeper', number: 1 }, file: '16_Goalkeeper_Save_02.fbx' },
+  { id: 'Goalkeeper_Save_03', label: 'Goalkeeper Save 03', purpose: 'keeper-save', role: 'goalkeeper', rig: { team: 'goalkeeper', number: 1 }, file: '17_Goalkeeper_Save_03.fbx' },
+]
 
-const worldQ = new THREE.Quaternion()
-const sourceRestWorld = new Map()
-const sourceRestHips = new THREE.Vector3()
-mixer.setTime(0)
-source.updateMatrixWorld(true)
-for (const [targetName, bone] of sourceBones) {
-  sourceRestWorld.set(targetName, bone.getWorldQuaternion(new THREE.Quaternion()))
-}
-sourceBones.get('Hips').getWorldPosition(sourceRestHips)
-const heightScale = targetRestHipsY / Math.max(1e-6, sourceRestHips.y)
-
-const frames = Math.max(2, Math.round(clip.duration * fps) + 1)
-const times = []
-const tracks = Object.fromEntries(JOINT_ORDER.map(name => [name, []]))
-const hipsY = []
-const parentWorld = new Map()
-const localQ = new THREE.Quaternion()
-const invParent = new THREE.Quaternion()
-
-function sampleAt(time) {
-  const t = Math.min(clip.duration, Math.max(0, time))
-  mixer.setTime(t)
+function retargetClip(file, meta) {
+  const buffer = fs.readFileSync(file)
+  const source = new FBXLoader().parse(buffer.buffer.slice(buffer.byteOffset, buffer.byteOffset + buffer.byteLength), '')
   source.updateMatrixWorld(true)
-  parentWorld.clear()
-  // JOINT_ORDER is parent-before-child for the target chain.
+  const clip = source.animations?.[0]
+  if (!clip) throw new Error(`retarget: no animation clip in ${path.basename(file)}`)
+  const sourceBones = new Map()
   for (const targetName of JOINT_ORDER) {
-    const bone = sourceBones.get(targetName)
-    bone.getWorldQuaternion(worldQ)
-    // deltaWorld = sourceWorld(t) * inverse(sourceWorld(rest)), applied to the target rest orientation.
-    const delta = worldQ.clone().multiply(sourceRestWorld.get(targetName).clone().invert())
-    const targetWorld = delta.multiply(targetRestWorld.get(targetName))
-    const parentName = targetParent.get(targetName)
-    const parentQ = parentWorld.get(parentName) ?? new THREE.Quaternion()
-    localQ.copy(invParent.copy(parentQ).invert()).multiply(targetWorld).normalize()
-    parentWorld.set(targetName, targetWorld)
-    tracks[targetName].push(...localQ.toArray().map(value => Number(value.toFixed(6))))
+    const sourceName = SOURCE_BY_TARGET[targetName]
+    const bone = source.getObjectByName(sourceName)
+    if (!bone) throw new Error(`retarget: source clip is missing ${sourceName}`)
+    sourceBones.set(targetName, bone)
   }
-  const hipsWorld = sourceBones.get('Hips').getWorldPosition(new THREE.Vector3())
-  // Vertical bob only: gameplay translation owns horizontal movement (no double movement/root motion).
-  hipsY.push(Number((targetRestHipsY + (hipsWorld.y - sourceRestHips.y) * heightScale).toFixed(5)))
+  const mixer = new THREE.AnimationMixer(source)
+  const action = mixer.clipAction(clip)
+  action.play()
+
+  const worldQ = new THREE.Quaternion()
+  const sourceRestWorld = new Map()
+  const sourceRestHips = new THREE.Vector3()
+  mixer.setTime(0)
+  source.updateMatrixWorld(true)
+  for (const [targetName, bone] of sourceBones) {
+    sourceRestWorld.set(targetName, bone.getWorldQuaternion(new THREE.Quaternion()))
+  }
+  sourceBones.get('Hips').getWorldPosition(sourceRestHips)
+  const heightScale = targetRestHipsY / Math.max(1e-6, sourceRestHips.y)
+
+  // Inclusive endpoint sampling: `frames` samples span [0, source duration] uniformly,
+  // so the clip keeps the source duration at 1x playback regardless of the sampling rate.
+  const sourceDuration = Number(clip.duration.toFixed(5))
+  const frames = Math.max(2, Math.round(clip.duration * fps) + 1)
+  const times = []
+  const tracks = Object.fromEntries(JOINT_ORDER.map(name => [name, []]))
+  const hipsY = []
+  const parentWorld = new Map()
+  const localQ = new THREE.Quaternion()
+  const invParent = new THREE.Quaternion()
+
+  function sampleAt(time) {
+    const t = Math.min(clip.duration, Math.max(0, time))
+    mixer.setTime(t)
+    source.updateMatrixWorld(true)
+    parentWorld.clear()
+    // JOINT_ORDER is parent-before-child for the target chain.
+    for (const targetName of JOINT_ORDER) {
+      const bone = sourceBones.get(targetName)
+      bone.getWorldQuaternion(worldQ)
+      // deltaWorld = sourceWorld(t) * inverse(sourceWorld(rest)), applied to the target rest orientation.
+      const delta = worldQ.clone().multiply(sourceRestWorld.get(targetName).clone().invert())
+      const targetWorld = delta.multiply(targetRestWorld.get(targetName))
+      const parentName = targetParent.get(targetName)
+      const parentQ = parentWorld.get(parentName) ?? new THREE.Quaternion()
+      localQ.copy(invParent.copy(parentQ).invert()).multiply(targetWorld).normalize()
+      parentWorld.set(targetName, targetWorld)
+      tracks[targetName].push(...localQ.toArray().map(value => Number(value.toFixed(6))))
+    }
+    const hipsWorld = sourceBones.get('Hips').getWorldPosition(new THREE.Vector3())
+    // Vertical bob only: gameplay translation owns horizontal movement (no double movement/root motion).
+    hipsY.push(Number((targetRestHipsY + (hipsWorld.y - sourceRestHips.y) * heightScale).toFixed(5)))
+  }
+
+  for (let i = 0; i < frames; i++) {
+    const time = clip.duration * i / (frames - 1)
+    times.push(Number(time.toFixed(5)))
+    sampleAt(time)
+  }
+  mixer.stopAllAction()
+  if (sourceBones.size === 0) throw new Error('retarget: empty skeleton mapping')
+
+  const result = {
+    format: 'san-phui-mocap-retarget@1',
+    id: meta.id,
+    label: meta.label,
+    purpose: meta.purpose,
+    role: meta.role,
+    rig: meta.rig,
+    source: path.basename(file),
+    sourceUnit: 'cm',
+    fps,
+    playbackSpeed: 1,
+    sourceStart: 0,
+    sourceDuration,
+    duration: sourceDuration,
+    frameCount: frames,
+    heightScale: Number(heightScale.toFixed(6)),
+    targetRig: 'PlayerRig field/keeper skeleton (19 bones)',
+    mapping: SOURCE_BY_TARGET,
+    times,
+    tracks: Object.fromEntries(JOINT_ORDER.map(name => [name, tracks[name]])),
+    hipsY,
+    rootMotion: 'stripped (XZ gameplay-driven; vertical hips bob kept)',
+  }
+  validate(result)
+  return result
 }
 
-for (let i = 0; i < frames; i++) {
-  const time = clip.duration * i / (frames - 1)
-  times.push(Number(time.toFixed(5)))
-  sampleAt(time)
+/** Rejects non-finite values, non-unit quaternions, bad timing or missing horizontal stripping. */
+function validate(result) {
+  const n = result.frameCount
+  if (result.times.length !== n || result.hipsY.length !== n) throw new Error(`${result.id}: sample count mismatch`)
+  if (result.times[0] !== 0 || Math.abs(result.times[n - 1] - result.duration) > 1e-5) throw new Error(`${result.id}: times must span [0, duration]`)
+  for (let i = 1; i < n; i++) if (!(result.times[i] > result.times[i - 1])) throw new Error(`${result.id}: times not strictly increasing`)
+  if (Math.abs(result.duration - result.sourceDuration) > 1e-9) throw new Error(`${result.id}: duration must equal source duration at 1x`)
+  // Inclusive endpoints: frameCount = round(duration * fps) + 1, so (frameCount - 1) / fps lands within half a frame.
+  if (Math.abs((n - 1) / result.fps - result.duration) > 1 / result.fps + 1e-5) throw new Error(`${result.id}: frame count does not match duration/fps`)
+  for (const joint of JOINT_ORDER) {
+    const values = result.tracks[joint]
+    if (!values || values.length !== n * 4) throw new Error(`${result.id}: ${joint} quaternion sample count mismatch`)
+    for (let i = 0; i < values.length; i += 4) {
+      const [x, y, z, w] = [values[i], values[i + 1], values[i + 2], values[i + 3]]
+      const length = Math.hypot(x, y, z, w)
+      if (!values.slice(i, i + 4).every(Number.isFinite) || Math.abs(length - 1) > 1e-4) {
+        throw new Error(`${result.id}: ${joint} frame ${i / 4} has a non-finite or non-unit quaternion (|q|=${length})`)
+      }
+    }
+  }
+  for (const y of result.hipsY) if (!Number.isFinite(y) || y <= 0) throw new Error(`${result.id}: invalid hips height ${y}`)
 }
-mixer.stopAllAction()
-if (sourceBones.size === 0) throw new Error('retarget: empty skeleton mapping')
 
-const result = {
-  format: 'san-phui-mocap-retarget@1',
-  source: path.basename(input),
-  sourceUnit: 'cm',
-  fps,
-  duration: Number(clip.duration.toFixed(5)),
-  frameCount: frames,
-  heightScale: Number(heightScale.toFixed(6)),
-  targetRig: 'PlayerRig field skeleton (19 bones)',
-  mapping: SOURCE_BY_TARGET,
-  tracks: Object.fromEntries(JOINT_ORDER.map(name => [name, tracks[name]])),
-  hipsY,
-  rootMotion: 'stripped (XZ gameplay-driven; vertical hips bob kept)',
+function writeTsClip(result, targetDir) {
+  const { tracks, mapping, ...rest } = result
+  const lines = [
+    `// Generated by mocap-retarget.mjs from the licensed Anderson Rohr pack. Do not edit by hand.`,
+    `// Source: ${result.source} · ${result.fps} fps · ${result.frameCount} samples · 1x real-time (${result.sourceDuration} s, untrimmed).`,
+    `// Regenerate: node mocap-retarget.mjs --pack D:\\mocap\\Rokoko_Default --out-dir ${path.relative(process.cwd(), path.resolve(targetDir)).replaceAll('\\', '/')} --fps ${result.fps}`,
+    `import type { MocapClipData } from '../MocapTypes'`,
+    ``,
+    `const clip: MocapClipData = {`,
+  ]
+  for (const [key, value] of Object.entries(rest)) {
+    if (key === 'mapping') continue
+    lines.push(`  ${key}: ${JSON.stringify(value)},`)
+  }
+  lines.push('  mapping: {')
+  for (const [joint, source] of Object.entries(mapping)) lines.push(`    ${joint}: ${JSON.stringify(source)},`)
+  lines.push('  },')
+  lines.push('  tracks: {')
+  for (const joint of JOINT_ORDER) lines.push(`    ${joint}: [${tracks[joint].join(',')}],`)
+  lines.push('  },')
+  lines.push('}')
+  lines.push('')
+  lines.push('export default clip')
+  lines.push('')
+  fs.mkdirSync(targetDir, { recursive: true })
+  const outFile = path.join(targetDir, `${result.id}.ts`)
+  fs.writeFileSync(outFile, lines.join('\n'))
+  return outFile
 }
-fs.mkdirSync(path.dirname(path.resolve(output)), { recursive: true })
-fs.writeFileSync(output, JSON.stringify(result))
-console.log(JSON.stringify({
-  ok: true,
-  out: output,
-  source: result.source,
-  duration: result.duration,
-  fps,
-  frames,
-  joints: JOINT_ORDER.length,
-  heightScale: result.heightScale,
-}))
+
+if (pack && outDir) {
+  const written = []
+  for (const preset of PRESET) {
+    const file = path.join(pack, preset.file)
+    if (!fs.existsSync(file)) throw new Error(`retarget: missing pack clip ${file}`)
+    const result = retargetClip(file, preset)
+    const outFile = writeTsClip(result, outDir)
+    written.push({ id: result.id, out: outFile, source: result.source, duration: result.duration, fps, frames: result.frameCount })
+  }
+  console.log(JSON.stringify({ ok: true, pack, outDir, clips: written }))
+} else {
+  const meta = {
+    id: path.basename(input).replace(/\.fbx$/i, ''),
+    label: path.basename(input).replace(/\.fbx$/i, ''),
+    purpose: 'dribble',
+    role: 'field',
+    rig: { team: 'home', number: 10 },
+  }
+  const result = retargetClip(input, meta)
+  fs.mkdirSync(path.dirname(path.resolve(output)), { recursive: true })
+  fs.writeFileSync(output, JSON.stringify(result))
+  console.log(JSON.stringify({
+    ok: true,
+    out: output,
+    source: result.source,
+    duration: result.duration,
+    fps,
+    frames: result.frameCount,
+    joints: JOINT_ORDER.length,
+    heightScale: result.heightScale,
+  }))
+}
