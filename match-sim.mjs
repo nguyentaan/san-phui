@@ -16,6 +16,7 @@ const M = await load('systems/Match.ts')
 const { BallStep } = await load('systems/BallStep.ts')
 const { Squad } = await load('systems/Squad.ts')
 const { KeeperMotion } = await load('systems/KeeperMotion.ts')
+const { KEEPER_BODY } = await load('systems/KeeperConfig.ts')
 const { createKeeper } = await load('entities/player/KeeperRig.ts')
 const { aimAtGoal } = await load('systems/BallControlSystem.ts')
 const { trySpecial } = await load('systems/KickControl.ts')
@@ -111,9 +112,9 @@ export function createRig({ size = 5, arena = false, difficulty = 'normal' } = {
     // Three.js draws object ids from Math.random: keep the model's size out of the match's seed.
     const seeded = Math.random
     Math.random = random
-    const rig = createKeeper(), body = kinematic(x, 0.77, 0)
+    const rig = createKeeper(), body = kinematic(x, KEEPER_BODY.centerY, 0)
     Math.random = seeded
-    add(body, R.ColliderDesc.capsule(0.39, 0.265).setCollisionGroups(0x00020001), x < 0 ? 'home-keeper' : 'goalkeeper')
+    add(body, R.ColliderDesc.capsule(KEEPER_BODY.halfHeight, KEEPER_BODY.radius).setCollisionGroups(0x00020001), x < 0 ? 'home-keeper' : 'goalkeeper')
     const hands = rig.proxies.map(proxy => {
       const hand = kinematic(x,0.7,0)
       add(hand, R.ColliderDesc.ball(proxy.radius).setCollisionGroups(0x00020001)

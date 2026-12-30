@@ -1,11 +1,19 @@
 import type { KeeperMotion } from '../../systems/KeeperMotion'
 import { Quaternion, Vector3 } from 'three'
-import { buildPlayer } from './PlayerRig'
+import { BODY, KEEPER_GLOVE, buildPlayer } from './PlayerRig'
 import { createFace } from './Face'
 import { PLAYER_ASSET_CONFIG } from '../../core/AssetConfig'
 
 const scale = PLAYER_ASSET_CONFIG.scale
 const lerp = (a: number, b: number, t: number) => a + (b - a) * t
+// Contact proxies follow the shared field skeleton: these fractions place the same body parts as the old rig.
+const body = BODY.field
+const gloveY = KEEPER_GLOVE.y
+const gloveZ = KEEPER_GLOVE.z
+const forearmY = -body.elbow * (0.07 / 0.24)
+const thighY = -body.knee * 0.6
+const shinY = -body.sole * (0.09 / 0.35)
+const footY = -(body.sole - 0.075)
 
 export function createKeeper() {
   const root = buildPlayer('goalkeeper', 1)
@@ -22,17 +30,17 @@ export function createKeeper() {
   const center = new Vector3()
   const bodyQuaternion = new Quaternion()
   const proxies = sides.flatMap(side => [
-    { part: 'glove', radius: 0.125, at: side.hand, joint: side.elbow, y: -0.205, z: 0.015 },
-    { part: 'forearm', radius: 0.068, at: new Vector3(), joint: side.elbow, y: -0.07, z: 0 },
-    { part: 'leg', radius: 0.095, at: new Vector3(), joint: side.thigh, y: -0.15, z: 0 },
-    { part: 'leg', radius: 0.085, at: new Vector3(), joint: side.knee, y: -0.09, z: 0 },
-    { part: 'foot', radius: 0.108, at: new Vector3(), joint: side.knee, y: -0.275, z: 0.075 },
+    { part: 'glove', radius: 0.125, at: side.hand, joint: side.elbow, y: gloveY, z: gloveZ },
+    { part: 'forearm', radius: 0.068, at: new Vector3(), joint: side.elbow, y: forearmY, z: 0 },
+    { part: 'leg', radius: 0.095, at: new Vector3(), joint: side.thigh, y: thighY, z: 0 },
+    { part: 'leg', radius: 0.085, at: new Vector3(), joint: side.knee, y: shinY, z: 0 },
+    { part: 'foot', radius: 0.108, at: new Vector3(), joint: side.knee, y: footY, z: 0.075 },
   ])
   proxies.push({ part: 'chest', radius: 0.225, at: new Vector3(), joint: spine, y: 0.17, z: 0.025 })
   /** Rest the lowest body part on the ground without moving the pelvis above its saved height. */
   function pose(m: KeeperMotion, x: number) {
     const goal = Math.sign(x)
-    root.position.set(x - goal * (m.advance ?? 0), (m.y ?? 0.58) * scale, goal * (m.z ?? 0))
+    root.position.set(x - goal * (m.advance ?? 0), (m.y ?? 0.84) * scale, goal * (m.z ?? 0))
     root.rotation.set(0, -goal * Math.PI / 2 + (m.yaw ?? 0), 0, 'XYZ')
 
     hips.position.set(0, 0, 0)
@@ -173,20 +181,21 @@ export function createKeeper() {
       }
     }
 
-    // Closing down a dribble or reaching low for a gather.
+    // Closing down a dribble or reaching low for a gather. The longer field limbs need a deeper
+    // fold to bring the gloves to turf level without lifting the boots off it.
     if (scoop > 0.001) {
       const w = Math.min(1, scoop)
-      spine.rotation.x = lerp(spine.rotation.x, 0.94, w)
+      spine.rotation.x = lerp(spine.rotation.x, 1.45, w)
       spine.rotation.z = lerp(spine.rotation.z, 0, w)
       head.rotation.x = lerp(head.rotation.x, -0.28, w)
       for (const s of sides) {
         const sign = s.sign
-        s.arm.rotation.x = lerp(s.arm.rotation.x, -0.96, w * 0.92)
-        s.arm.rotation.z = lerp(s.arm.rotation.z, sign * 0.22, w * 0.85)
-        s.elbow.rotation.x = lerp(s.elbow.rotation.x, -0.34, w * 0.85)
-        s.thigh.rotation.x = lerp(s.thigh.rotation.x, -0.78, w * 0.72)
-        s.thigh.rotation.z = lerp(s.thigh.rotation.z, sign * 0.24, w * 0.7)
-        s.knee.rotation.x = lerp(s.knee.rotation.x, 1.32, w * 0.75)
+        s.arm.rotation.x = lerp(s.arm.rotation.x, -1.72, w * 0.92)
+        s.arm.rotation.z = lerp(s.arm.rotation.z, sign * 0.20, w * 0.85)
+        s.elbow.rotation.x = lerp(s.elbow.rotation.x, -0.08, w * 0.85)
+        s.thigh.rotation.x = lerp(s.thigh.rotation.x, -1.08, w * 0.80)
+        s.thigh.rotation.z = lerp(s.thigh.rotation.z, sign * 0.28, w * 0.7)
+        s.knee.rotation.x = lerp(s.knee.rotation.x, 1.86, w * 0.80)
       }
     }
 

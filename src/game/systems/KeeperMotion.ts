@@ -1,7 +1,7 @@
 import type { Outcome } from './KeeperHandling'
 import { MathUtils } from 'three'
 import { DEFAULT_PITCH, KEEPER_CARRY_CONFIG } from '../core/GameConfig'
-import { getFieldBounds } from '../core/FieldBounds'
+import { getFieldBounds, PENALTY_RADIUS } from '../core/FieldBounds'
 import { PLAYER_ASSET_CONFIG } from '../core/AssetConfig'
 import type { GameRuntime } from '../core/GameRuntime'
 import { inputManager } from '../controls/InputManager'
@@ -49,7 +49,7 @@ export class KeeperMotion {
   scoop = 0
   yaw = 0
   z = 0
-  y = 0.58
+  y = cfg.save.standHeight
   roll = 0
   reach = 0
   high = 0
@@ -114,7 +114,7 @@ export class KeeperMotion {
   private recoveryDuration = 0
   private lastPhase: SavePhase = 'none'
   private kickoffSeen = false
-  private startY = 0.6
+  private startY = cfg.save.standHeight
   private shotStart = 0
   private hasIntercept = false
   private interceptZ = 0
@@ -182,7 +182,7 @@ export class KeeperMotion {
     this.scoop = 0
     this.yaw = 0
     this.z = 0
-    this.y = 0.62
+    this.y = cfg.save.standHeight
     this.roll = 0
     this.reach = 0
     this.high = 0
@@ -514,12 +514,12 @@ export class KeeperMotion {
     this.recoverBlend = t >= this.recoveryAt ? Math.sin(Math.PI * recoveryU) : 0
     this.anticipate = this.waitTime > 0 && t > this.prepTime && t < this.extendStart
       ? Math.sin(Math.PI * clamp((t - this.prepTime) / Math.max(0.001, this.waitTime), 0, 1)) : 0
-    const standY = 0.60 - 0.04 * this.ready
+    const standY = cfgSave.standHeight - cfgSave.readyDrop * this.ready - 0.01 * PLAYER_ASSET_CONFIG.scale
     const groundY = dive ? cfgSave.landingHeightDive
-      : action === 'spreadBlock' ? 0.54 * PLAYER_ASSET_CONFIG.scale
+      : action === 'spreadBlock' ? 0.82 * PLAYER_ASSET_CONFIG.scale
       : action === 'jumpCatch' ? cfgSave.landingHeightStand
-      : action === 'lowCatch' ? 0.47 * PLAYER_ASSET_CONFIG.scale
-      : action === 'parry' ? lerp(0.54, 0.48, 1 - this.high) * PLAYER_ASSET_CONFIG.scale
+      : action === 'lowCatch' ? 0.72 * PLAYER_ASSET_CONFIG.scale
+      : action === 'parry' ? lerp(0.68, 0.86, this.high) * PLAYER_ASSET_CONFIG.scale
       : standY
     const drop = standY - groundY
     const prepProgress = clamp(t / Math.max(0.001, this.prepTime), 0, 1)
@@ -527,15 +527,19 @@ export class KeeperMotion {
       : t <= this.extendStart ? 1
       : 1 - smoothstep(t, this.extendStart, this.extendStart + Math.max(0.001, this.extendTime) * 0.5)
     this.prepBlend = prepBlend
-    const prepDrop = prepBlend * 0.09 + this.anticipate * 0.025
+    const prepDrop = prepBlend * 0.10 + this.anticipate * 0.03
     // Carry the small stance offset from locomotion into the save so the pelvis does not snap on commit.
     const entry = (this.startY - standY) * (1 - smoothstep(t, 0, Math.max(0.09, this.prepTime + 0.08)))
+    // The taller field skeleton carries the pelvis down with the reaching limb by contact, leaving a small
+    // cushioned settle for the landing window instead of hovering over ground balls.
     const baseY = (dive || action === 'spreadBlock' || action === 'jumpCatch' || action === 'lowCatch'
-      ? standY + this.lift * rise - drop * (0.72 * extension + 0.28 * settle) - prepDrop
-      : standY - drop * extension - prepDrop) + entry - this.landBlend * 0.03
+      ? standY + this.lift * rise - drop * (0.95 * extension + 0.05 * settle) - prepDrop
+      : standY - drop * (0.95 * extension + 0.05 * settle) - prepDrop) + entry - this.landBlend * 0.03
     this.reach = extension * (1 - recover)
+    // The field skeleton carries a longer torso and arms, so a high dive rolls slightly less to keep the same
+    // recorded glove envelope over the bar's corners; low dives keep their full upper roll.
     this.roll = dive
-      ? this.aim * (0.80 + 0.22 * (1 - this.high)) * extension * (1 - recover)
+      ? this.aim * (0.64 + 0.38 * (1 - this.high)) * extension * (1 - recover)
       : action === 'spreadBlock' ? this.aim * 0.34 * extension * (1 - recover)
       : 0
     this.y = Math.max(cfgSave.landingHeightDive, lerp(baseY, standY, recover))
@@ -639,10 +643,10 @@ export class KeeperMotion {
     this.landBlend = damp(this.landBlend, 0, 14, dt)
     this.recoverBlend = damp(this.recoverBlend, 0, 14, dt)
     this.anticipate = damp(this.anticipate, 0, 16, dt)
-    // Allow the full own-half range so a keeper who carried the ball forward walks back
-    // to his goal area instead of snapping to the old shot-stopping depth clamp.
+    // Allow a wide own-half range so a keeper who collected the ball walks back
+    // to his goal area instead of snapping to the shot-stopping depth clamp.
     const minDepth = Math.min(0.28, KEEPER_CARRY_CONFIG.goalMargin)
-    const maxDepth = Math.max(4.55, this.line - KEEPER_CARRY_CONFIG.centreMargin)
+    const maxDepth = Math.max(4.55, this.line - 1)
     this.advance = clamp(this.advance + dt * this.forward, minDepth - this.startDepth, maxDepth - this.startDepth)
     this.z += dt * this.lateral
     const gait = Math.hypot(this.forward, this.lateral)
@@ -658,15 +662,55 @@ export class KeeperMotion {
     this.scoop = damp(this.scoop, collecting ? 1 : 0, 21, dt)
     this.roll = damp(this.roll, 0, 12, dt)
     this.reach = damp(this.reach, 0, 12, dt)
-    this.y = damp(this.y, 0.62 - 0.045 * this.ready - 0.035 * Math.abs(this.stride) - 0.18 * this.scoop, 15, dt)
+    this.y = damp(this.y, cfg.save.standHeight - cfg.save.readyDrop * this.ready - cfg.save.strideDrop * Math.abs(this.stride) - cfg.save.scoopDrop * this.scoop, 15, dt)
     this.fatigue = clamp(this.fatigue + dt * (gait * 0.013 * (1.3 - a.stamina / 100) - 0.009), 0, 1)
     this.animationProgress = Math.abs(gait) > 0.05
       ? ((this.gait / (Math.PI * 2)) % 1 + 1) % 1
       : (this.stateElapsed * 0.5) % 1
   }
 
-  /** Human-controlled carry: accelerate, clamp to the pitch/own half, face and walk with the ball. */
-  private carryStep(dt: number, ix: number, iz: number) {
+  /**
+   * Project a local (depth, lateral z) point into the penalty arc and the depth floor.
+   * Returns the projected point and the outward boundary normal when the projection moved it.
+   */
+  private clampCarry(depth: number, z: number, floor: number, post: number, radius: number) {
+    let d = depth, nextZ = z
+    let nx = 0, nz = 0
+    if (d < floor) {
+      // Outward normal at the goal-line floor points back toward the goal.
+      d = floor
+      nx = -1
+      nz = 0
+    }
+    const dz = Math.max(0, Math.abs(nextZ) - post)
+    const len = Math.hypot(d, dz)
+    if (len > radius) {
+      const sign = nextZ < 0 ? -1 : 1
+      if (Math.abs(nextZ) <= post) {
+        d = radius
+        nx = 1
+        nz = 0
+      } else {
+        const ux = d / len, uz = dz / len
+        d = radius * ux
+        nextZ = sign * (post + radius * uz)
+        nx = ux
+        nz = sign * uz
+      }
+    }
+    // The arc curves back toward the goal line beside the posts; keep the depth floor too.
+    if (d < floor) {
+      d = floor
+      const outer = Math.sqrt(Math.max(0, radius * radius - d * d))
+      if (Math.abs(nextZ) > post + outer) nextZ = (nextZ < 0 ? -1 : 1) * (post + outer)
+      nx = -1
+      nz = 0
+    }
+    return { depth: d, z: nextZ, nx, nz }
+  }
+
+  /** Human-controlled carry: accelerate, clamp inside the penalty arc, face and walk with the ball. */
+  private carryStep(dt: number, ix: number, iz: number, width: number) {
     const c = KEEPER_CARRY_CONFIG
     const team = this.team || 1
     const mag = Math.hypot(ix, iz)
@@ -684,32 +728,23 @@ export class KeeperMotion {
       this.lateral += dl * step
     }
     const depthNow = this.startDepth + this.advance
-    const minDepth = c.goalMargin
-    const maxDepth = Math.max(minDepth + 0.05, this.line - c.centreMargin)
     // A keeper who collected the ball shallower than the carry margin keeps his current spot and can only walk out;
     // never snap forward on the first hold frame. Once above the margin the normal floor applies.
-    const floor = Math.min(minDepth, depthNow)
-    const nextDepth = depthNow + this.forward * dt
-    if (nextDepth <= floor) {
-      this.advance = floor - this.startDepth
-      if (this.forward < 0) this.forward = 0
-    } else if (nextDepth >= maxDepth) {
-      this.advance = maxDepth - this.startDepth
-      if (this.forward > 0) this.forward = 0
-    } else {
-      this.advance = nextDepth - this.startDepth
+    const floor = Math.min(c.goalMargin, depthNow)
+    const post = width / 2
+    const radius = Math.max(0.5, PENALTY_RADIUS - c.areaMargin)
+    const tentative = this.clampCarry(depthNow + this.forward * dt, this.z + this.lateral * dt, floor, post, radius)
+    if (tentative.nx || tentative.nz) {
+      // Stop outward velocity but keep the tangential component so the keeper slides along the arc.
+      const outward = this.forward * tentative.nx + this.lateral * tentative.nz
+      if (outward > 0) {
+        this.forward -= outward * tentative.nx
+        this.lateral -= outward * tentative.nz
+      }
     }
-    const lateralBound = Math.max(0.2, this.halfWidth - c.touchMargin)
-    const nextZ = this.z + this.lateral * dt
-    if (nextZ <= -lateralBound) {
-      this.z = -lateralBound
-      if (this.lateral < 0) this.lateral = 0
-    } else if (nextZ >= lateralBound) {
-      this.z = lateralBound
-      if (this.lateral > 0) this.lateral = 0
-    } else {
-      this.z = nextZ
-    }
+    const settled = this.clampCarry(tentative.depth, tentative.z, floor, post, radius)
+    this.advance = settled.depth - this.startDepth
+    this.z = settled.z
     const forwardAccel = (this.forward - this.prevForward) / Math.max(0.001, dt)
     const lateralAccel = (this.lateral - this.prevLateral) / Math.max(0.001, dt)
     this.bank = damp(this.bank, clamp(this.lateral / c.speed * 0.85 + lateralAccel / c.acceleration * 0.25, -1.15, 1.15), 10, dt)
@@ -733,7 +768,7 @@ export class KeeperMotion {
     this.roll = damp(this.roll, 0, 12, dt)
     this.reach = damp(this.reach, 0, 12, dt)
     this.scoop = damp(this.scoop, 0, 18, dt)
-    this.y = damp(this.y, 0.62 - 0.035 * Math.abs(this.stride), 15, dt)
+    this.y = damp(this.y, cfg.save.standHeight - cfg.save.strideDrop * Math.abs(this.stride), 15, dt)
     this.fatigue = clamp(this.fatigue + dt * (speed * 0.013 * (1.3 - this.ratings.stamina / 100) - 0.009), 0, 1)
     this.animationProgress = speed > 0.05
       ? ((this.gait / (Math.PI * 2)) % 1 + 1) % 1
@@ -759,7 +794,7 @@ export class KeeperMotion {
     this.scoop = damp(this.scoop, 0, 18, dt)
     if (controlled) {
       const input = runtime.keeperMove ?? inputManager.getMoveDirection()
-      this.carryStep(dt, input.x, input.z)
+      this.carryStep(dt, input.x, input.z, width)
       if (this.state === 'DISTRIBUTION') this.animationProgress = this.windup
     } else {
       const walk = smoothstep(this.heldTime, 0.22, 1.45)

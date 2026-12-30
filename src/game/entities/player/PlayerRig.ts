@@ -51,20 +51,19 @@ export function disposeSkeletons(root: THREE.Object3D) {
 }
 
 /**
- * Skeleton sizes in metres, about five heads tall. The keeper keeps the joints that drive physics (spine, arms, legs)
- * where the contact zones were recorded; only the head sits differently. `hand` and `sole` are measured down from the
- * elbow and the knee. `torso` is the shirt's [radius, height] profile from the hem up.
+ * Skeleton sizes in metres, about five heads tall. Every player — goalkeeper included — uses the same field skeleton,
+ * head, face and hair system, so a keeper differs only by kit, gloves and cap. `hand` and `sole` are measured down from
+ * the elbow and the knee. `torso` is the shirt's [radius, height] profile from the hem up.
  */
 export const BODY = {
   field: {
     hips: 0.86, spine: 0.08, head: 0.48, shoulder: [0.218, 0.35], elbow: 0.27, hand: 0.255, hip: 0.098, knee: 0.4, sole: 0.43,
     torso: [[0, -0.08], [0.178, -0.078], [0.158, 0.03], [0.148, 0.09], [0.18, 0.21], [0.208, 0.31], [0.19, 0.375], [0.078, 0.42], [0, 0.425]],
   },
-  keeper: {
-    hips: 0.65, spine: 0.12, head: 0.43, shoulder: [0.255, 0.27], elbow: 0.24, hand: 0.205, hip: 0.125, knee: 0.25, sole: 0.35,
-    torso: [[0, -0.05], [0.185, -0.04], [0.17, 0.05], [0.18, 0.09], [0.215, 0.17], [0.24, 0.265], [0.205, 0.325], [0.09, 0.355], [0, 0.36]],
-  },
 }
+
+/** Centre of the goalkeeper's palm in the forearm bone's space, shared by the glove mesh and its collider proxy. */
+export const KEEPER_GLOVE = { y: -(BODY.field.hand + 0.007), z: 0.015 }
 
 export const HEAD = new THREE.Vector3(0.155, 0.185, 0.165), HEAD_CENTER = new THREE.Vector3(0, 0.175, 0.01)
 /** Rows of the head from chin to crown: [height, half width, front, back], all on the unit sphere's scale. */
@@ -264,10 +263,10 @@ function build(team: PlayerTeam, number: number, jerseyColor?: string) {
     lines.push(drawn)
   }
 
-  const size = keeper ? BODY.keeper : BODY.field
+  const size = BODY.field
   const shade = `#${new THREE.Color(look.skin).lerp(new THREE.Color('#8A2F55'), 0.18).getHexString()}`
   const hips = bone(root, 'Hips', 0, size.hips)
-  add(hips, lathe(keeper ? [[0, -0.12], [0.13, -0.09], [0.182, 0.02], [0.172, 0.09]] : [[0, -0.11], [0.1, -0.085], [0.142, 0], [0.128, 0.06]], 12), SHORTS, { scale: [1, 1, 0.68] })
+  add(hips, lathe([[0, -0.11], [0.1, -0.085], [0.142, 0], [0.128, 0.06]], 12), SHORTS, { scale: [1, 1, 0.68] })
   const spine = bone(hips, 'Spine', 0, size.spine)
   // Torso: square shoulders, a slim waist and a loose hem.
   const profile = size.torso, DEPTH = 0.74
@@ -463,10 +462,12 @@ function build(team: PlayerTeam, number: number, jerseyColor?: string) {
     const wrist = size.hand - 0.04
     add(forearm, lathe([[0.025, -wrist], [0.041, -wrist * 0.4], [0.031, 0], [0, 0.012]], 8), look.skin, { bare: v => v.y > 0 })
     if (keeper) {
-      add(forearm, tube(0.06, 0.052, 0.07), SHORTS, { at: [0, -0.135, 0.005] })
-      add(forearm, ball(10, 7), WHITE, { at: [0, -0.212, 0.015], scale: [0.095, 0.115, 0.07], paint: (v, c) => { if (v.z > 0.06) c.set('#FF8A3D') } })
-      for (let i = -1; i <= 1; i++) add(forearm, ball(5, 4), WHITE, { at: [i * 0.056, -0.305 + Math.abs(i) * 0.016, 0.022], scale: [0.031, 0.052, 0.036] })
-      add(forearm, ball(7, 5), WHITE, { at: [-s * 0.092, -0.18, 0.03], scale: [0.03, 0.062, 0.033], turn: [0, 0, -s * 0.6] })
+      // The keeper kit's glove rides the same field forearm; all offsets are relative to the shared hand centre.
+      const glove = KEEPER_GLOVE.y
+      add(forearm, tube(0.06, 0.052, 0.07), SHORTS, { at: [0, glove + 0.077, 0.005] })
+      add(forearm, ball(10, 7), WHITE, { at: [0, glove, KEEPER_GLOVE.z], scale: [0.095, 0.115, 0.07], paint: (v, c) => { if (v.z > 0.06) c.set('#FF8A3D') } })
+      for (let i = -1; i <= 1; i++) add(forearm, ball(5, 4), WHITE, { at: [i * 0.056, glove - 0.093 + Math.abs(i) * 0.016, 0.022], scale: [0.031, 0.052, 0.036] })
+      add(forearm, ball(7, 5), WHITE, { at: [-s * 0.092, glove + 0.032, 0.03], scale: [0.03, 0.062, 0.033], turn: [0, 0, -s * 0.6] })
     } else {
       // Strapping on two players: a wristband.
       if (s > 0 && number === (team === 'home' ? 7 : 9)) add(forearm, lathe([[0.031, -wrist], [0.038, -wrist + 0.06]]), WHITE)

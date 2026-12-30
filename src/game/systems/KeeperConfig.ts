@@ -46,11 +46,20 @@ const save = {
   parrySpeedWindow: 5,
   diveShiftCap: 1.25 * scale,
   armReachDive: 0.6 * scale,
-  landingHeightDive: 0.42 * scale,
-  landingHeightStand: 0.52 * scale,
+  landingHeightDive: 0.46 * scale,
+  landingHeightStand: 0.84 * scale,
+  // Pelvis heights for the shared field skeleton: standing on the turf, sinking into the ready crouch,
+  // stepping and scooping without burying the boots.
+  standHeight: 0.875 * scale,
+  readyDrop: 0.027 * scale,
+  strideDrop: 0.04 * scale,
+  scoopDrop: 0.20 * scale,
   goalHalfWidth: goal.goalWidth / 2,
   goalHeight: goal.goalHeight,
 }
+
+/** Collider capsule of the keeper torso, shared by the entity and the headless harness. */
+export const KEEPER_BODY = { halfHeight: 0.55 * scale, radius: 0.265 * scale, centerY: 1.025 * scale } as const
 
 export const keeperConfig = {
   horizon: 2, interval: 1 / 30, tactics: 15, gravity: 9.81,

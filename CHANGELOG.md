@@ -1,5 +1,11 @@
 # SÂN PHỦI · Version history
 
+## v0.43.0 · One model for every player, and keeper control inside the penalty arc
+
+- Goalkeepers now use the same current field-player skeleton, proportions, head, face and hair system as outfield players (`BODY.field`), keeping only the yellow/black keeper kit, gloves and cap as identity. The old shorter `BODY.keeper` rig was removed; keeper proxies, torso capsule (`KEEPER_BODY`), pelvis/landing heights and the debug overlay follow the shared body.
+- When the human controls the red goalkeeper while carrying the ball, movement is confined to the game's 6 m penalty arc around the posts (same shape as `Restarts.inArea`) with a 0.55 m body margin. Input slides along the arc, cannot cross the goal-line floor, centre line or touchline, and the 4 s timeout still projects the indirect restart onto the arc.
+- Updated keeper scene/arena/duel continuity checks, golden pose values, carry-area sweep tests and documentation for the shared body and penalty-area restriction.
+
 ## v0.42.0 · Standard gamepad support
 
 - Added standard-mapping (`Gamepad.mapping === "standard"`) gamepad support through the shared `InputManager` path. `GameLoop.ts` polls `InputManager.pollGamepads(paused)` once per frame before pause handling; no React state, component rules or simulation changes. Missing/throwing Gamepad APIs, no pad, disconnected pads and non-standard mappings are safe no-ops.
