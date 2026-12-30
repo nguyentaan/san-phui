@@ -1949,6 +1949,35 @@ assert.match(readFileSync('src/game/scene/GameScene.tsx','utf8'),/new Squad\(siz
   setMode(5)
   setDifficulty('normal')
 }
+// The chosen level survives a reload. The cup and the challenge leave it alone.
+{
+  const {readLevel,startCup}=await import('./src/game/systems/Match.ts')
+  const saved=Object.getOwnPropertyDescriptor(globalThis,'localStorage')
+  const items=new Map(), key='san-phui-level'
+  Object.defineProperty(globalThis,'localStorage',{configurable:true,value:{getItem:key=>items.get(key)??null,setItem:(key,value)=>items.set(key,value)}})
+  for (const level of ['hard','easy','normal']) {
+    setDifficulty(level)
+    assert.equal(items.get(key),level)
+    assert.equal(readLevel(),level)
+  }
+  for (const bad of [null,'','HARD','2','toString','__proto__']) {
+    items.set(key,bad)
+    assert.equal(readLevel(),'normal',String(bad))
+  }
+  setDifficulty('hard')
+  startCup()
+  startChallenge()
+  assert.equal(items.get(key),'hard')
+  Object.defineProperty(globalThis,'localStorage',{configurable:true,get(){ throw new Error('blocked') }})
+  assert.equal(readLevel(),'normal')
+  setDifficulty('easy')
+  assert.equal(match.getState().difficulty,'easy')
+  if(saved) Object.defineProperty(globalThis,'localStorage',saved)
+  else delete globalThis.localStorage
+  setMode(0)
+  setMode(5)
+  setDifficulty('normal')
+}
 console.log('Team size level checks passed')
 
 // The on-screen stick moves, sprints and aims.
