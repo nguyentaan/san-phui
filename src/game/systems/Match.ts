@@ -57,6 +57,8 @@ export interface MatchState {
   aim: number
   /** Latest goal scorer, kept during the result phase and cleared on reset/new play/save/miss. */
   scorer: MatchScorer | null
+  /** Every goal of this match, in order. */
+  scorers: MatchScorer[]
   /** The special shot gauge, 0 to 100 in steps of 5. */
   energy: number
   /** Set while the close-up of a special shot holds the match still. */
@@ -75,6 +77,7 @@ const CELEBRATION_MATCH = 2.8
 const store = createStore<MatchState>(() => ({
   phase: { kind: 'playing' }, matchSerial: 0, size: 5, difficulty: 'normal', paused: false, number: 10,
   goals: 0, away: 0, saves: 0, clock: MATCH_LENGTH, seconds: RESTART_LIMIT, challenge: null, cup: null, chargingPass: false, power: 0, struck: null, aim: 0, scorer: null, energy: 0, special: null, summary: null,
+  scorers: [],
 }))
 
 /** Read-only outside this file. Change the match through the commands below. */
@@ -284,6 +287,7 @@ export function score(result: MatchResult, goalZ = 0, touchId?: number | null) {
   const scorer = result === 'goal' || result === 'away' ? scorerFor(result, touchId) : null
   enter({ kind: 'result', result }, {
     challenge, scorer,
+    scorers: scorer && state.size ? [...state.scorers, scorer] : state.scorers,
     away: state.away + Number(result === 'away'), goals: state.goals + Number(result === 'goal'),
     saves: state.saves + Number(result === 'save'), power: 0, aim: 0,
   })
