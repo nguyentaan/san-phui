@@ -187,6 +187,12 @@ type Phase =
 - **Prevents:** balance drifting when the goal celebration length changes.
 - **Rule:** `Goalkeeper.tsx` and `match-sim.mjs` skip `KeeperMotion.update` while `playStopped()` (goal result or full time), so keeper state, pose, position, fatigue and timers are frozen for the whole result; `KeeperMotion.update` also early-returns when passed `finished`. On the first frame of every kickoff restart, `KeeperMotion.resetForKickoff()` sets a canonical ready stance/position directly (state `READY`, depth 1, z 0, no lock/reach/action pose) without logging an invalid transition. The squad rests during the result and the ball resets at kickoff, so 1.65 s and 2.8 s results produce identical kickoff conditions (covered by `check-duel.mjs` `Result-duration independence passed`).
 
+### AD-14: Movement integrates by trapezoid, independent of frame rate
+
+- **Binds:** `MovementSystem.ts`, `ChibiPlayer.tsx`, `SquadRestarts.ts`, `check-duel.mjs`
+- **Prevents:** frame-rate-dependent travel distance from semi-implicit Euler or an off-pitch restart handoff.
+- **Rule:** `updateMovement` advances position with `0.5 * (v_old + v_new) * dt` after limiting the velocity change, preserving the 6.4/9.2 m/s caps, acceleration/deceleration, plant-foot 2.6 m/s turn cap and `1 - exp(-16 * dt)` facing rotation. `ChibiPlayer.tsx` and `match-sim.mjs` publish `gameRuntime.playerVelocity` from the new movement state velocity instead of the old `displacement / dt` shortcut, so ball-touch prediction keeps its pre-trapezoid behaviour. `updateTackle` integrates the slide speed curve `10 * max(0, 1 - (t/0.5)^2)` trapezoidally over `[t, t + dt]` along the fixed facing (won speed capped at 6 m/s), without carrying pre-slide velocity into the first slide step. `SquadRestarts.startRestart(r, bounds)` stores the active pitch bounds and `takeHandoff()` clamps the human handoff inside the pitch minus the player radius (`BallStep.ts` passes its bounds), so corner/line takers are legal before the restart resolves. `check-duel.mjs` `Player movement precision checks passed` covers P1-01…P1-09 and reports steady-speed spreads and 30↔120 FPS position drift.
+
 ## Conventions
 
 | Concern | Convention |

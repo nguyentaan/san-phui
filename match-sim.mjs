@@ -192,10 +192,9 @@ export function createRig({ size = 5, arena = false, difficulty = 'normal' } = {
       if (input.strike === 'kick') Object.assign(g, { shotPower: input.power, shotStyle: 'normal' })
     }
     if (size && !reset && !result && !(squad.holdingStep && squad.untouched?.team === 1)) {
-      const { x, z } = state.position
       updateMovement(state, input.move, true, DT, halfLength, halfWidth, g.controllingBall)
       separatePlayers(state, squad.players, bounds)
-      g.playerVelocity.set((state.position.x - x) / DT, 0, (state.position.z - z) / DT)
+      g.playerVelocity.set(state.velocity.x, 0, state.velocity.z)
     }
     if (action?.name !== 'kick' || action.time === 0) {
       aimAtGoal(g.ballPosition, halfLength, goalWidth, input.aim ?? 0, squad && !squad.hasKeepers ? state.facing : undefined)

@@ -25,7 +25,7 @@ Work proceeds in this order once the feedback sprint is complete. A lower priori
 
 | Priority | Requirement | Desired outcome | Acceptance contract |
 |---|---|---|---|
-| 1 | **Player movement** | Responsive, predictable movement and tackling on keyboard (and touch where supported) with no bounds/overlap/exploit bugs. | `ACCEPTANCE_CRITERIA.md` § P1 |
+| 1 | **Player movement** | Responsive, predictable movement and tackling on keyboard (and touch where supported) with no bounds/overlap/exploit bugs. | `ACCEPTANCE_CRITERIA.md` § P1 — **Done** via N1 (v0.38.1, QA PASS; `docs/reviews/2026-12-30-n1-movement-precision.md`; P1-10 human feel residual) |
 | 2 | **Ball physics** | Weighty, readable ball behaviour: dribbling, bounce, friction, posts, net, no tunneling or wedging. | § P2 |
 | 3 | **Passing and shooting** | Clear, skillful short/lob/through passes and normal/curl/low shots; charging and aiming always do what the input promises. | § P3 |
 | 4 | **Player switching** | Switching and automatic handoff always put the human on the intended teammate, with no lost or duplicated possession. | § P4 |
