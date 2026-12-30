@@ -36,6 +36,7 @@ export class FootPlantIK {
   private readonly l1 = BODY.field.knee
   private readonly l2 = SOLE_LOCAL.length()
   private clip = ''
+  private pelvisDropBudget = 0
 
   // Scratch objects reused every frame (no per-frame allocations).
   private readonly sole = new THREE.Vector3()
@@ -99,6 +100,8 @@ export class FootPlantIK {
     const groundY = this.root.getWorldPosition(this.a).y
     const gait = GAITS[clip as CycleLocomotionClip]
     const phase = gait ? ((clipTime % gait.duration) + gait.duration) % gait.duration / gait.duration : 0
+    // Shared by both legs for this frame so double support cannot double the 4 cm pelvis cap.
+    this.pelvisDropBudget = MAX_PELVIS_DROP
     for (const side of ['left', 'right'] as const) {
       if (gait) {
         // Exact FootPlant..FootLift windows from the authored marker schedule.
@@ -159,7 +162,9 @@ export class FootPlantIK {
     // If the authored pelvis is a few centimetres too high for the locked foot, let the pelvis
     // sink instead of stretching or dragging the planted shoe. Mixer.update resets it next frame.
     if (rawDistance > maxReach) {
-      this.hips.position.y -= Math.min(rawDistance - maxReach, MAX_PELVIS_DROP)
+      const drop = Math.min(rawDistance - maxReach, this.pelvisDropBudget)
+      this.pelvisDropBudget -= drop
+      this.hips.position.y -= drop
       this.hips.updateMatrixWorld(true)
       thigh.getWorldPosition(this.hip)
       this.dir.subVectors(this.target, this.hip)

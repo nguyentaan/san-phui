@@ -37,20 +37,16 @@ export function eventsBetween(config: ClipEvents, fromTime: number, toTime: numb
   if (!(config.duration > 0) || !config.events.length || !Number.isFinite(fromTime) || !Number.isFinite(toTime)) return []
   if (toTime <= fromTime) return []
   const out: SampledAnimationEvent[] = []
-  const span = toTime - fromTime
-  const push = (event: AnimationEvent, upper: number) => {
-    // Find the smallest occurrence in the half-open interval (fromTime, toTime].
-    const first = Math.ceil((fromTime - event.time) / config.duration)
-    const time = event.time + first * config.duration
-    if (time > fromTime && time <= upper) out.push({ ...event, clipTime: time })
-    if (span >= config.duration && !out.some(e => e === event)) {
-      // A very large dt crossing multiple cycles still reports the marker at least once.
-      if (time > upper) out.push({ ...event, clipTime: event.time + Math.ceil((upper - event.time) / config.duration) * config.duration })
-    }
-  }
   for (const event of config.events) {
-    if (config.loop) push(event, toTime)
-    else if (event.time > fromTime && event.time <= Math.min(toTime, config.duration)) out.push({ ...event, clipTime: event.time })
+    if (config.loop) {
+      // First occurrence strictly after fromTime; one report per event per call.
+      let k = Math.floor((fromTime - event.time) / config.duration) + 1
+      let time = event.time + k * config.duration
+      if (!(time > fromTime)) { k += 1; time = event.time + k * config.duration }
+      if (time <= toTime) out.push({ ...event, clipTime: time })
+    } else if (event.time > fromTime && event.time <= Math.min(toTime, config.duration)) {
+      out.push({ ...event, clipTime: event.time })
+    }
   }
   out.sort((a, b) => a.clipTime - b.clipTime)
   return out

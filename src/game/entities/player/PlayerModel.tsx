@@ -11,7 +11,7 @@ import {
 } from './PlayerAnimations'
 import { createFace, expressionFor, mood } from './Face'
 import { LocomotionStateMachine, EMPTY_MOTION_SAMPLE, type LocomotionInput, type PlayerMotionSample } from './LocomotionStateMachine'
-import { CYCLE_LOCOMOTION, GAITS, LOCOMOTION_CLIPS, LOCOMOTION_SYNC, isPlantLockFeasible, type CycleLocomotionClip } from './LocomotionConfig'
+import { CYCLE_LOCOMOTION, GAITS, LOCOMOTION_CLIPS, LOCOMOTION_SYNC, LOCOMOTION_THRESHOLDS, isPlantLockFeasible, type CycleLocomotionClip } from './LocomotionConfig'
 import { FootPlantIK } from './FootPlantIK'
 
 export type PlayerTeam = 'home' | 'away' | 'goalkeeper'
@@ -75,7 +75,7 @@ export function PlayerModel({
     const action = !LOCOMOTION_REQUESTS.has(wanted)
     let clip: ClipName
     let clipTimeScale = 1
-    let fade = styleActions.has(wanted as ClipName) ? 0.06 : 0.12
+    let fade = styleActions.has(wanted as ClipName) ? LOCOMOTION_THRESHOLDS.fade.action : 0.12
     if (action) {
       // One-shot gameplay actions (kick/pass/tackle/fall/celebrate) keep their authored clips/timings.
       clip = wanted === 'celebrate' ? celebrations[Math.floor(number / 3) % 3] : wanted as ClipName
@@ -149,7 +149,8 @@ export function PlayerModel({
     // while the turf speed actually matches their authored stance sweep; otherwise natural 1x
     // playback wins over dragging/pelvis-snapping the short rig.
     const gait = activeClip in GAITS ? activeClip as CycleLocomotionClip : null
-    const lockAllowed = !gait || isPlantLockFeasible(gait, groundSpeed, current.timeScale)
+    const wasLocked = controller.footIK.isLocked('left') || controller.footIK.isLocked('right')
+    const lockAllowed = !gait || isPlantLockFeasible(gait, groundSpeed, current.timeScale, wasLocked)
     controller.footIK.update(activeClip, step, !hero, current.time, lockAllowed)
     controller.face(hero ? 'effort' : expressionFor(wanted, feeling), step, hero)
     // Expose a read-only debug summary on the root for the animation debug tooling/tests.

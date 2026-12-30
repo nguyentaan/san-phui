@@ -77,9 +77,9 @@ Consequences for animation:
   `strafeRight`, `backpedal`) are authored as two-step cycles with a planted stance phase and a
   lifted swing phase. `GAITS` stores duration, duty factor, stride, hip drop, lift, arm/elbow
   amplitudes, lean, hip/shoulder counter-rotation, pelvis/spine roll, flight height and direction.
-- `cycleReferenceSpeed(name) = 2 * stride / (duty * duration)` is the clip's authored ground
-  speed. `cycleTimeScale(name, speed)` = clamped/damped `speed / reference` drives
-  `AnimationAction.timeScale`, so stance-foot travel matches ground travel at every speed.
+- `LOCOMOTION_REFERENCE` stores the natural playback speed of each cyclic clip (explicit table,
+  not a stride formula); `cycleTimeScale(name, speed)` is the speed/reference ratio clamped to
+  0.75–1.15 (damping happens in `PlayerModel` with `AnimationAction.timeScale`).
 - `accelerate` is a low, forward-leaning drive cycle; `decelerate` is a braking cycle with a
   slight backward lean and wider base; `backpedal` reverses the leg cycle while the torso stays
   upright; strafes use planar lateral leg IK with a lean into the step and square chest.
@@ -139,15 +139,16 @@ and speed derivatives were used raw. The state machine now guards transitions:
   does not tilt 45° on the shin-only rig, and flight hip height now interpolates stance height +
   airborne rise instead of grounding the lowest swing foot (removing the downward body dip).
 - **Plant-lock IK is feasibility-gated in game.** `isPlantLockFeasible` locks a cyclic gait foot
-  only when turf speed is within 0.75–1.35× the clip's authored stance sweep
-  (`authoredStanceSpeed`). Arcade run/sprint speeds use natural authored strides (accepting some
-  short-leg slide) instead of over-extending the leg; when the lock is active, pelvis drop is
-  capped at 4 cm per frame so an unexpected mismatch slides slightly instead of snapping.
+  only while turf speed stays within the authored stance sweep (`authoredStanceSpeed`): enter at
+  0.78–1.30×, hold until 0.68–1.45× so the lock cannot toggle frame-to-frame at the boundary.
+  Arcade run/sprint speeds use natural authored strides (accepting some short-leg slide) instead
+  of over-extending the leg; when the lock is active, pelvis drop is capped at 4 cm total per
+  frame (shared across both legs) so an unexpected mismatch slides slightly instead of snapping.
 
 ### Crossfades, phase continuity and IK
 
 - Transition crossfades: locomotion 0.14 s, accelerate 0.11 s, stop 0.10 s, turn 0.10 s, action
-  0.07 s, recovery 0.12 s. Crossfades use `AnimationAction.fadeIn/fadeOut`.
+  0.06 s, recovery 0.12 s. Crossfades use `AnimationAction.fadeIn/fadeOut`.
 - Normalized stride phase (`time / duration`) is carried across cyclic locomotion switches; a
   per-player deterministic phase offset (number/team) keeps NPC legs from moving in lockstep.
 - `cycleTimeScale` is damped each frame (`LOCOMOTION_SYNC.damp = 10`) and clamped to
