@@ -1,5 +1,7 @@
 # SÂN PHỦI · Lộ trình phát triển
 
+BảB?n v0.41.1 cho cầu thủ di chuyển như nhau ở mọi tốc độ khung hình (đóng góp của nguyentaan, lúc đầu đánh số 0.38.1).
+
 Bản v0.39.1 vẽ bóng to hơn trên màn hình nhỏ để dễ thấy (không đổi vật lý hay luật; cần thử trên điện thoại thật).
 
 Bản v0.39.0 thêm cú sút đặc biệt: thanh NỘ đầy thì nhấn X để quay cận cảnh và tung chiêu. Lần đầu chỉ đội đỏ có. Cần người chơi thử để chỉnh tốc độ đầy thanh và tỉ lệ ghi bàn.

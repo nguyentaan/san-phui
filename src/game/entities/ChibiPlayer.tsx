@@ -184,11 +184,11 @@ export function ChibiPlayer({ spawn, pitch, squad }: { squad?: Squad; spawn: Vec
       gameRuntime.ballActionConsumed = false
     }
     if (!challenge && !reset && !result && !(squad?.holdingStep && squad.untouched?.team === 1)) {
-      const { x, z } = state.position
       if (action.current?.name === 'tackle') updateTackle(state, action.current.time, gameRuntime.ballActionConsumed, dt, bounds.halfLength, bounds.halfWidth)
       else updateMovement(state, direction, sprinting, dt, bounds.halfLength, bounds.halfWidth, gameRuntime.controllingBall)
       if (squad && action.current?.name !== 'tackle') separatePlayers(state, squad.players, bounds)
-      if (dt > 0) gameRuntime.playerVelocity.set((state.position.x - x) / dt, 0, (state.position.z - z) / dt)
+      // Trapezoidal position integration changed the old displacement/dt shortcut; report the movement state's velocity.
+      gameRuntime.playerVelocity.set(state.velocity.x, 0, state.velocity.z)
       if (match.getState().aim !== inputManager.shotDirection()) setShot({ aim: inputManager.shotDirection() })
     }
     // Snapshot direction at release. Movement during follow-through cannot steer a shot.

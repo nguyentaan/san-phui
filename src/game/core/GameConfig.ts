@@ -93,7 +93,8 @@ export const SIZE_CONFIG: Partial<Record<number, Partial<Record<Difficulty, Part
   // Two pressers leave a small team nobody to mark the pass.
   3: { hard: { doublePress: false } },
   4: { hard: { doublePress: false } },
-  5: { hard: { doublePress: false, carry: 7 } },
+  // normal: accurate movement made Vừa much harder to win; a slightly slower chase gives that back.
+  5: { normal: { chase: 6.3 }, hard: { doublePress: false, carry: 7 } },
 }
 
 /** The special shot. `shot` to `perSecond` fill the gauge of 100; `perSecond` counts red's time on the ball. */

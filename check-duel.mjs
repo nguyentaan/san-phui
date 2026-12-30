@@ -521,8 +521,8 @@ for(const fps of [30,60,120]) for(const size of [1,5]){
     const won=tackle({...ahead,...from})
     off()
     assert.equal(announced,1,'A won tackle is announced once')
-    assert.ok(won.wonAt!==null && won.wonAt<=slide.winUntil)
-    assert.ok(won.upAt<slide.followThrough+0.05)
+    assert.ok(won.wonAt!==null && won.wonAt<=slide.winUntil,`tackle win time ${won.wonAt} fps ${fps} size ${size} ${JSON.stringify(from)}`)
+    assert.ok(won.upAt<slide.followThrough+0.05,`tackle recovery ${won.upAt} won at ${won.wonAt} fps ${fps} size ${size} ${JSON.stringify(from)}`)
     assert.ok(won.kept,'Tackler lost the ball after winning it')
     assert.ok(won.blueAt===null || won.blueAt>=won.wonAt+slide.stun-0.05,'Opponent won it straight back')
   }
@@ -3175,6 +3175,412 @@ console.log('Blue keeper checks passed')
   aimAtGoal({x:4,z:0},14,4.4,-1,undefined,true); assert.equal(g.shotAim,-1,'A chosen corner stays')
   aimAtGoal({x:4,z:0},14,4.4,0); assert.equal(g.shotAim,0,'An ordinary shot still goes down the middle')
   console.log('Special shot checks passed')
+}
+
+// P1: deterministic player movement precision, bounds, collision, tackle and restart rules.
+{
+  const {PLAYER_CONFIG:movePlayer}=await import('./src/game/core/GameConfig.ts')
+  const {separatePlayers,defendRestart}=await import('./src/game/systems/MovementSystem.ts')
+  const {normalize2D}=await import('./src/shared/utils/math.ts')
+  const {CENTER_RADIUS:centerRadius}=await import('./src/game/core/FieldBounds.ts')
+  const field=getFieldBounds(p) // default 28 x 18 m pitch: halfLength 13.6, halfWidth 8.6
+  const fresh=(x=0,z=0,facing=0)=>({position:{x,z},velocity:{x:0,z:0},facing})
+  const speedOf=s=>Math.hypot(s.velocity.x,s.velocity.z)
+  const near=(a,b,eps=1e-6)=>Math.abs(a-b)<=eps
+  const finiteState=s=>[s.position.x,s.position.z,s.velocity.x,s.velocity.z,s.facing].every(Number.isFinite)
+  const withinField=(s,radius=movePlayer.radius,limit=field)=>{
+    assert.ok(Number.isFinite(s.position.x)&&Number.isFinite(s.position.z),'position stays finite')
+    assert.ok(Math.abs(s.position.x)<=limit.halfLength-radius+1e-9,`x inside pitch (${s.position.x})`)
+    assert.ok(Math.abs(s.position.z)<=limit.halfWidth-radius+1e-9,`z inside pitch (${s.position.z})`)
+  }
+  const stepMove=(s,input,sprint,fps,seconds,controlling=false,limit=field)=>{
+    const dt=1/fps,frames=Math.round(seconds*fps)
+    for(let i=0;i<frames;i++) updateMovement(s,input,sprint,dt,limit.halfLength,limit.halfWidth,controlling)
+    return s
+  }
+
+  // P1-01: keyboard mapping, cancelling, normalized diagonals and analog touch stick.
+  {
+    const stopInput=inputManager.attach()
+    inputManager.clearHeld(); inputManager.setStick(null); inputManager.setRestartControls(false)
+    try {
+      const key=(code,down)=>keyEvent(down?'keydown':'keyup',code)
+      const dirs={ArrowLeft:[-1,0],ArrowRight:[1,0],ArrowUp:[0,-1],ArrowDown:[0,1]}
+      for(const [code,[x,z]] of Object.entries(dirs)){
+        inputManager.clearHeld()
+        key(code,true)
+        const d=inputManager.getMoveDirection()
+        assert.ok(near(d.x,x,1e-9)&&near(d.z,z,1e-9),`${code} moves to (${x}, ${z})`)
+        key(code,false)
+      }
+      inputManager.clearHeld()
+      key('ArrowLeft',true); key('ArrowRight',true)
+      assert.deepEqual(inputManager.getMoveDirection(),{x:0,z:0},'left + right cancel')
+      key('ArrowLeft',false); key('ArrowRight',false)
+      key('ArrowUp',true); key('ArrowDown',true)
+      assert.deepEqual(inputManager.getMoveDirection(),{x:0,z:0},'up + down cancel')
+      key('ArrowUp',false); key('ArrowDown',false)
+      key('ArrowRight',true); key('ArrowUp',true)
+      const diag=inputManager.getMoveDirection()
+      const inv=1/Math.SQRT2
+      assert.ok(near(diag.x,inv,1e-9)&&near(diag.z,-inv,1e-9),'diagonal is normalized')
+      assert.ok(near(Math.hypot(diag.x,diag.z),1,1e-9),'diagonal magnitude 1')
+      key('ArrowRight',false); key('ArrowUp',false)
+      const cardinal=fresh(); stepMove(cardinal,{x:1,z:0},false,60,1.2)
+      const diagonal=fresh(); stepMove(diagonal,diag,false,60,1.2)
+      assert.ok(near(speedOf(cardinal),movePlayer.walkSpeed,0.05),`cardinal walk ${speedOf(cardinal)}`)
+      assert.ok(near(speedOf(diagonal),speedOf(cardinal),0.05),`diagonal ${speedOf(diagonal)} equals cardinal ${speedOf(cardinal)}`)
+
+      inputManager.clearHeld(); inputManager.setStick({x:0,z:1})
+      assert.ok(inputManager.isSprinting(),'full stick marks sprint')
+      const fullStick=fresh(); stepMove(fullStick,inputManager.getMoveDirection(),inputManager.isSprinting(),60,1.2)
+      assert.ok(near(speedOf(fullStick),movePlayer.sprintSpeed,0.05),'full stick reaches 9.2')
+      inputManager.setStick({x:0,z:0.95})
+      assert.ok(inputManager.isSprinting(),'>0.9 marks sprint without snapping')
+      const analog=fresh(); stepMove(analog,inputManager.getMoveDirection(),inputManager.isSprinting(),60,1.2)
+      const analogTarget=0.95*movePlayer.sprintSpeed
+      assert.ok(near(speedOf(analog),analogTarget,0.05)&&Math.abs(speedOf(analog)-movePlayer.sprintSpeed)>0.3,'0.95 stick scales to 8.74')
+      inputManager.setStick({x:0,z:0.5})
+      assert.equal(inputManager.isSprinting(),false,'0.5 stick is walk')
+      const half=fresh(); stepMove(half,inputManager.getMoveDirection(),inputManager.isSprinting(),60,1.2)
+      assert.ok(near(speedOf(half),0.5*movePlayer.walkSpeed,0.05),'0.5 stick scales walk speed')
+      inputManager.setStick(null)
+      inputManager.clearHeld(); key('ArrowRight',true); key('KeyE',true)
+      assert.ok(inputManager.isSprinting(),'E marks sprint')
+      const keyboardSprint=fresh(); stepMove(keyboardSprint,inputManager.getMoveDirection(),inputManager.isSprinting(),60,1.2)
+      assert.ok(near(speedOf(keyboardSprint),movePlayer.sprintSpeed,0.05),'keyboard sprint reaches 9.2')
+      inputManager.clearHeld()
+    } finally {
+      stopInput(); inputManager.clearHeld(); inputManager.setStick(null); inputManager.setRestartControls(false)
+    }
+  }
+
+  // P1-02: exact speeds, ball-control cap and plant-foot turning.
+  {
+    assert.ok(near(movePlayer.walkSpeed,6.4,1e-9)&&near(movePlayer.sprintSpeed,9.2,1e-9))
+    const walk=fresh(); stepMove(walk,{x:0,z:1},false,60,1.0)
+    assert.ok(near(speedOf(walk),6.4,0.05),`walk speed ${speedOf(walk)}`)
+    const sprint=fresh(); stepMove(sprint,{x:0,z:1},true,60,1.0)
+    assert.ok(near(speedOf(sprint),9.2,0.05),`sprint speed ${speedOf(sprint)}`)
+    const ballWalk=fresh(); stepMove(ballWalk,{x:0,z:1},false,60,1.0,true)
+    assert.ok(near(speedOf(ballWalk),6.4,0.05),'moving with the ball does not exceed walk speed')
+    const ballSprint=fresh(); stepMove(ballSprint,{x:0,z:1},true,60,1.0,true)
+    assert.ok(near(speedOf(ballSprint),9.2,0.05),'moving with the ball does not exceed sprint speed')
+
+    const capAngle=Math.asin(0.149)
+    const capped=fresh(0,0,capAngle)
+    for(let i=0;i<90;i++){ capped.facing=capAngle; updateMovement(capped,{x:1,z:0},false,1/60,field.halfLength,field.halfWidth,true) }
+    assert.ok(near(speedOf(capped),2.6,1e-6),`plant-foot cap is 2.6 (${speedOf(capped)})`)
+    const aboveAngle=Math.asin(0.151)
+    const above=fresh(0,0,aboveAngle)
+    for(let i=0;i<90;i++){ above.facing=aboveAngle; updateMovement(above,{x:1,z:0},false,1/60,field.halfLength,field.halfWidth,true) }
+    assert.ok(near(speedOf(above),6.4,1e-6),'alignment above 0.15 is not capped')
+    const lost=fresh(0,0,capAngle)
+    for(let i=0;i<90;i++){ lost.facing=capAngle; updateMovement(lost,{x:1,z:0},false,1/60,field.halfLength,field.halfWidth,true) }
+    const beforeLost=speedOf(lost)
+    lost.facing=capAngle; updateMovement(lost,{x:1,z:0},false,1/60,field.halfLength,field.halfWidth,false)
+    assert.ok(speedOf(lost)>beforeLost&&speedOf(lost)>2.6,'losing the ball restores movement immediately')
+    for(let i=0;i<90;i++) updateMovement(lost,{x:1,z:0},false,1/60,field.halfLength,field.halfWidth,false)
+    assert.ok(near(speedOf(lost),6.4,0.05),'walk speed restored after losing the ball')
+
+    // A genuine 90-degree cut while controlling starts capped, then releases once turned.
+    const cut=fresh(0,0,0)
+    let sawCap=false,sawRelease=false
+    for(let i=0;i<120;i++){
+      const align=Math.sin(cut.facing)
+      updateMovement(cut,{x:1,z:0},false,1/60,field.halfLength,field.halfWidth,true)
+      if(align<0.15){ sawCap=true; assert.ok(speedOf(cut)<=2.6+1e-6,'misaligned cut stays capped') }
+      else sawRelease=true
+      if(align>=0.15&&speedOf(cut)>=6.4-1e-6) break
+    }
+    assert.ok(sawCap&&sawRelease,'plant-foot cut caps then releases')
+    assert.ok(near(speedOf(cut),6.4,1e-6),'cut reaches walk speed after alignment')
+  }
+
+  // P1-03: acceleration/deceleration responsiveness and no overshoot at 30/60/120 FPS.
+  {
+    const accelerationTime=(fps,sprint)=>{
+      const target=sprint?9.2:6.4,dt=1/fps,s=fresh()
+      let time=0
+      for(let i=0;i<Math.round(0.6*fps);i++){
+        updateMovement(s,{x:0,z:1},sprint,dt,field.halfLength,field.halfWidth)
+        time+=dt
+        assert.ok(speedOf(s)<=target+1e-9,`no overshoot ${fps} ${sprint}`)
+        if(speedOf(s)>=target-1e-9) return time
+      }
+      return Infinity
+    }
+    const stopTime=(fps,sprint)=>{
+      const dt=1/fps,s=fresh()
+      stepMove(s,{x:0,z:1},sprint,fps,1.0)
+      const initial=speedOf(s)
+      let time=0,last=initial
+      for(let i=0;i<Math.round(0.5*fps);i++){
+        updateMovement(s,{x:0,z:0},false,dt,field.halfLength,field.halfWidth)
+        time+=dt
+        const v=speedOf(s)
+        assert.ok(v<=last+1e-9,'stopping is monotonic')
+        last=v
+        if(v<=1e-9) return time
+      }
+      return Infinity
+    }
+    for(const fps of [30,60,120]){
+      const walkT=accelerationTime(fps,false)
+      const sprintT=accelerationTime(fps,true)
+      assert.ok(walkT<=0.25+1e-9,`walk acceleration at ${fps} FPS: ${walkT}`)
+      assert.ok(sprintT<=(fps===30?0.30:0.25)+1e-9,`sprint acceleration at ${fps} FPS: ${sprintT}`)
+      assert.ok(stopTime(fps,false)<=0.20+1e-9,`walk stop at ${fps} FPS`)
+      assert.ok(stopTime(fps,true)<=0.20+1e-9,`sprint stop at ${fps} FPS`)
+      const steady=fresh()
+      stepMove(steady,{x:1,z:0},true,fps,1.0)
+      const v=speedOf(steady),facing=steady.facing
+      stepMove(steady,{x:1,z:0},true,fps,0.5)
+      assert.ok(near(speedOf(steady),v,1e-9),'steady run has no speed jitter')
+      assert.ok(steady.facing>=facing-1e-12&&steady.facing<=Math.PI/2+1e-12&&Math.abs(steady.facing-facing)<1e-3,'steady run facing settles without jitter')
+    }
+  }
+
+  // P1-04: facing rotation follows 1 - exp(-rotationLerp * dt) and converges.
+  {
+    for(const fps of [60,120]){
+      const s=fresh(0,0,0); s.velocity.x=3
+      updateMovement(s,{x:1,z:0},false,1/fps,field.halfLength,field.halfWidth)
+      const expected=(Math.PI/2)*(1-Math.exp(-movePlayer.rotationLerp/fps))
+      assert.ok(near(s.facing,expected,1e-9),`facing step at ${fps} FPS should be ${expected} (got ${s.facing})`)
+    }
+    for(const fps of [20,30,60,120]){
+      const s=fresh(0,0,0)
+      stepMove(s,{x:1,z:0},false,fps,0.5)
+      assert.ok(Math.abs(s.facing-Math.PI/2)<0.05,`facing converges by 0.5 s at ${fps} FPS`)
+      stepMove(s,{x:1,z:0},false,fps,0.5)
+      assert.ok(Math.abs(s.facing-Math.PI/2)<0.01,`facing holds at ${fps} FPS`)
+    }
+  }
+
+  // P1-05: bounds and finite positions from every corner/direction at all frame rates.
+  {
+    const maxX=field.halfLength-movePlayer.radius,maxZ=field.halfWidth-movePlayer.radius
+    for(const cx of [-1,1]) for(const cz of [-1,1]) for(const fps of [30,60,120]) for(let k=0;k<8;k++){
+      const angle=k*Math.PI/4
+      const s=fresh(cx*maxX,cz*maxZ)
+      stepMove(s,{x:Math.sin(angle),z:Math.cos(angle)},k%2===0,fps,3)
+      withinField(s)
+      assert.ok(finiteState(s),`corner ${cx},${cz} dir ${k} at ${fps} FPS finite`)
+    }
+    const edge=fresh(maxX-0.01,maxZ-0.01)
+    updateMovement(edge,{x:Math.SQRT1_2,z:Math.SQRT1_2},true,0.05,field.halfLength,field.halfWidth)
+    withinField(edge); assert.ok(finiteState(edge),'max 0.05 dt step cannot escape')
+    const zero=fresh(maxX,maxZ)
+    updateMovement(zero,{x:1,z:1},true,0,field.halfLength,field.halfWidth)
+    withinField(zero); assert.ok(finiteState(zero),'dt=0 stays finite')
+  }
+
+  // P1-06: player separation, tangential sliding and boundary clamp behaviour.
+  {
+    const s=fresh(0,0,0); s.velocity.x=3; s.velocity.z=2
+    separatePlayers(s,[{x:0.5,z:0}],field)
+    assert.ok(near(Math.hypot(s.position.x-0.5,s.position.z),0.72,1e-6),'human kept 0.72 m away')
+    assert.ok(near(s.velocity.x,0,1e-9)&&near(s.velocity.z,2,1e-9),'inward velocity removed, tangential kept')
+    const overlap=fresh(0,0,0); overlap.velocity.x=4
+    separatePlayers(overlap,[{x:0,z:0}],field)
+    withinField(overlap); assert.ok(finiteState(overlap))
+    assert.ok(near(Math.hypot(overlap.position.x,overlap.position.z),0.72,1e-6),'overlap separates along a stable normal')
+
+    // AI at its clamp limit (length - 0.36) and human at its clamp: separation stays inside bounds.
+    const aiLimit=field.halfLength-0.36, humanLimit=field.halfLength-movePlayer.radius
+    assert.ok(near(aiLimit,13.24,1e-9)&&near(humanLimit,13.18,1e-9),'boundary clamp constants')
+    const boundary=fresh(humanLimit,0,0); boundary.velocity.x=5
+    separatePlayers(boundary,[{x:aiLimit,z:0}],field)
+    withinField(boundary); assert.ok(finiteState(boundary))
+    const boundaryGap=Math.hypot(boundary.position.x-aiLimit,boundary.position.z)
+    assert.ok(boundaryGap>=0.72-1e-6||near(boundary.position.x,humanLimit,1e-9),`boundary gap ${boundaryGap}`)
+    // Geometry-relaxed case: AI between centre and wall; human stays clamped inside bounds.
+    const relaxed=fresh(humanLimit,0,0); relaxed.velocity.x=5
+    const innerAi=field.halfLength-0.7
+    separatePlayers(relaxed,[{x:innerAi,z:0}],field)
+    withinField(relaxed); assert.ok(finiteState(relaxed))
+    assert.ok(near(relaxed.position.x,humanLimit,1e-9),'human cannot be pushed outside the fence')
+    assert.ok(Math.hypot(relaxed.position.x-innerAi,0)<0.72,'relaxed gap is what boundary clamps imply')
+
+    // Separation is deliberately skipped during an active slide tackle in ChibiPlayer.
+    const chibi=readFileSync('src/game/entities/ChibiPlayer.tsx','utf8')
+    assert.match(chibi,/action\.current\?\.name !== 'tackle'\) separatePlayers/,'tackle skips separation')
+  }
+
+  // P1-07: slide tackle speed/decay/straight line, boundary rules, strike via strikeBall, stun.
+  {
+    for(const [key,value] of Object.entries({slideSpeed:10,slideTime:0.5,winUntil:0.35,followThrough:0.3,reach:1.1,cone:0.35,ballSpeed:6,stunRadius:1.6,stun:0.8}))
+      assert.equal(slide[key],value,`TACKLE_CONFIG.${key}`)
+    assert.equal(ACTION_DURATION.tackle,0.85,'tackle animation duration 0.85 s')
+    for(const t of [0,0.125,0.25,0.375,0.5,0.6]){
+      const s=fresh(0,0,Math.PI/2)
+      updateTackle(s,t,false,1/60,field.halfLength,field.halfWidth)
+      const expected=10*Math.max(0,1-(t/0.5)**2)
+      assert.ok(near(s.velocity.x,expected,1e-9)&&near(s.velocity.z,0,1e-9),`slide speed at t=${t} is ${expected}`)
+      assert.ok(near(speedOf(s),expected,1e-9))
+    }
+    // Straight-line slide with no steering, decaying to a stop; won cap is ballSpeed.
+    const facing=0.7,dirX=Math.sin(facing),dirZ=Math.cos(facing)
+    const slideState=fresh(0,0,facing)
+    for(let i=0;i<30;i++) updateTackle(slideState,i/60,false,1/60,field.halfLength,field.halfWidth)
+    const along=slideState.position.x*dirX+slideState.position.z*dirZ
+    const across=Math.abs(slideState.position.x*dirZ-slideState.position.z*dirX)
+    assert.ok(across<1e-9,'slide cannot steer sideways')
+    assert.equal(slideState.facing,facing,'slide facing unchanged')
+    assert.ok(along>3.25&&along<3.4,`slide distance about 3.33 m (${along})`)
+    const stopped={...slideState.position}
+    for(const t of [0.5,0.6,0.9]){
+      updateTackle(slideState,t,false,1/60,field.halfLength,field.halfWidth)
+      assert.ok(near(slideState.position.x,stopped.x,1e-9)&&near(slideState.position.z,stopped.z,1e-9),'slide stops after 0.5 s')
+      assert.ok(near(speedOf(slideState),0,1e-9))
+    }
+    for(const t of [0,0.25,0.45,0.5]){
+      const w=fresh(0,0,1.0)
+      updateTackle(w,t,true,1/60,field.halfLength,field.halfWidth)
+      const slideSpeed=10*Math.max(0,1-(t/0.5)**2)
+      const expected=Math.min(slideSpeed,6)
+      assert.ok(near(speedOf(w),expected,1e-9),`won tackle speed at ${t} is ${expected}`)
+    }
+    // Ball-win boundaries through touchBall/strikeBall.
+    const touchCase=({x,z,y=b.radius,time=0.1,actionTime=time,facing=Math.PI/2})=>{
+      const world=new R.World({x:0,y:-9.81,z:0})
+      const ball=world.createRigidBody(R.RigidBodyDesc.dynamic().setTranslation(x,y,z).setLinearDamping(b.linearDamping).setAngularDamping(b.angularDamping))
+      world.createCollider(R.ColliderDesc.ball(b.radius).setMass(b.mass).setFriction(b.friction).setRestitution(b.restitution),ball)
+      const saved={action:g.action,actionTime:g.actionTime,playerFacing:g.playerFacing,ballActionConsumed:g.ballActionConsumed,
+        controllingBall:g.controllingBall,strikeKind:g.strikeKind,strikeTeam:g.strikeTeam,strikeId:g.strikeId,
+        player:[g.playerPosition.x,g.playerPosition.y,g.playerPosition.z],velocity:[g.playerVelocity.x,g.playerVelocity.y,g.playerVelocity.z],
+        origin:g.strikeOrigin.clone()}
+      g.playerPosition.set(0,0,0); g.playerVelocity.set(0,0,0)
+      Object.assign(g,{action:'tackle',actionTime,playerFacing:facing,ballActionConsumed:false,controllingBall:false,strikeKind:null,strikeTeam:1})
+      const previousStrike=g.strikeId
+      const result=touchBall(ball,time,-1,b.radius,0)
+      const v=ball.linvel()
+      const out={won:g.strikeKind==='tackle'&&g.ballActionConsumed,result,vx:v.x,vy:v.y,vz:v.z,speed:Math.hypot(v.x,v.y,v.z),strikeDelta:g.strikeId-previousStrike}
+      world.free()
+      Object.assign(g,{action:saved.action,actionTime:saved.actionTime,playerFacing:saved.playerFacing,ballActionConsumed:saved.ballActionConsumed,
+        controllingBall:saved.controllingBall,strikeKind:saved.strikeKind,strikeTeam:saved.strikeTeam,strikeId:saved.strikeId})
+      g.playerPosition.set(...saved.player); g.playerVelocity.set(...saved.velocity); g.strikeOrigin.copy(saved.origin)
+      return out
+    }
+    // Rapier stores positions in float32, so test just inside/outside the 1.1 m boundary.
+    const hit=touchCase({x:slide.reach-0.001,z:0})
+    assert.ok(hit.won,`reach <= 1.1 m wins ${JSON.stringify(hit)}`)
+    assert.ok(near(hit.vx,6,1e-6)&&near(hit.vy,0,1e-9)&&near(hit.vz,0,1e-9),'tackle strike is 6 m/s along facing, planar')
+    assert.equal(hit.strikeDelta,1,'tackle win strikes once through strikeBall')
+    assert.equal(touchCase({x:slide.reach+0.001,z:0}).won,false,'reach > 1.1 m misses')
+    const coneWinDx=slide.cone+0.005,coneMissDx=slide.cone-0.005
+    assert.equal(touchCase({x:coneWinDx,z:Math.sqrt(1-coneWinDx**2)}).won,true,'cone cos >= 0.35 wins')
+    assert.equal(touchCase({x:coneMissDx,z:Math.sqrt(1-coneMissDx**2)}).won,false,'cone cos < 0.35 misses')
+    assert.equal(touchCase({x:0.5,z:0,time:slide.winUntil,actionTime:slide.winUntil}).won,true,'time <= 0.35 wins')
+    assert.equal(touchCase({x:0.5,z:0,time:slide.winUntil+0.0001,actionTime:slide.winUntil+0.0001}).won,false,'time > 0.35 misses')
+    assert.equal(touchCase({x:0.5,z:0,y:b.radius*3.5-0.001}).won,true,'height <= 3.5r wins')
+    assert.equal(touchCase({x:0.5,z:0,y:b.radius*3.5+0.001}).won,false,'height > 3.5r misses')
+    const angledFacing=0.7,dist=0.8
+    const angled=touchCase({x:Math.sin(angledFacing)*dist,z:Math.cos(angledFacing)*dist,facing:angledFacing})
+    assert.ok(angled.won&&near(angled.vx,6*Math.sin(angledFacing),1e-6)&&near(angled.vz,6*Math.cos(angledFacing),1e-6),'strike follows facing direction')
+    const stunSquad=new Squad(5)
+    const blueBots=stunSquad.players.filter(bot=>bot.side<0)
+    blueBots.forEach((bot,i)=>{ bot.x=i===0?1.0:5; bot.z=0; bot.cooldown=0 })
+    stunSquad.dispossess({x:0,z:0})
+    assert.ok(near(stunSquad.locked,slide.stun,1e-9),'tackle stun locks the squad timer')
+    assert.ok(blueBots[0].cooldown>=slide.stun-1e-9,'near opponent is stunned for 0.8 s')
+    assert.ok(blueBots.slice(1).every(bot=>bot.cooldown===0),'distant opponents are not stunned')
+  }
+
+  // P1-08: identical 2 s scripted sequence at 30/60/120 FPS.
+  const movementMetrics={}
+  {
+    const runSequence=fps=>{
+      const dt=1/fps
+      // Start away from the fences so the comparison measures integration, not a wall clamp.
+      const s=fresh(-6,-2,Math.PI/2)
+      const walkFrames=Math.round(0.5*fps),sprintFrames=Math.round(0.5*fps),turnFrames=Math.round(0.2*fps),
+        walk2Frames=Math.round(0.3*fps),slideFrames=Math.round(0.5*fps)
+      const steady={}
+      for(let i=0;i<walkFrames;i++) updateMovement(s,{x:1,z:0},false,dt,field.halfLength,field.halfWidth)
+      steady.walk=speedOf(s)
+      for(let i=0;i<sprintFrames;i++) updateMovement(s,{x:1,z:0},true,dt,field.halfLength,field.halfWidth)
+      steady.sprint=speedOf(s)
+      for(let i=0;i<turnFrames;i++) updateMovement(s,{x:0,z:1},true,dt,field.halfLength,field.halfWidth)
+      for(let i=0;i<walk2Frames;i++) updateMovement(s,{x:1,z:0},false,dt,field.halfLength,field.halfWidth)
+      let slideMax=0
+      for(let i=0;i<slideFrames;i++){
+        updateTackle(s,i*dt,false,dt,field.halfLength,field.halfWidth)
+        slideMax=Math.max(slideMax,speedOf(s))
+      }
+      steady.slide=slideMax
+      const frames=walkFrames+sprintFrames+turnFrames+walk2Frames+slideFrames
+      assert.equal(frames,Math.round(2*fps),'2 s scripted sequence has exact 2 s frame count')
+      withinField(s)
+      return {position:{...s.position},steady}
+    }
+    const runs={30:runSequence(30),60:runSequence(60),120:runSequence(120)}
+    const speedSpread=kind=>Math.max(...[30,60,120].map(fps=>runs[fps].steady[kind]))-Math.min(...[30,60,120].map(fps=>runs[fps].steady[kind]))
+    const walkSpread=speedSpread('walk'),sprintSpread=speedSpread('sprint'),slideSpread=speedSpread('slide')
+    assert.ok(Math.abs(runs[30].steady.walk-movePlayer.walkSpeed)/movePlayer.walkSpeed<=0.02,'walk steady within 2%')
+    assert.ok(sprintSpread/Math.max(1,runs[120].steady.sprint)<=0.02,'sprint steady within 2% across FPS')
+    assert.ok(walkSpread/Math.max(1,runs[120].steady.walk)<=0.02,'walk steady within 2% across FPS')
+    assert.ok(slideSpread/Math.max(1,runs[120].steady.slide)<=0.02,'slide speed within 2% across FPS')
+    const drift=(a,b)=>Math.hypot(runs[a].position.x-runs[b].position.x,runs[a].position.z-runs[b].position.z)
+    const drift30=drift(30,120),drift60=drift(60,120)
+    assert.ok(drift30<=0.10,`30 FPS position within 0.10 m of 120 FPS (diff ${drift30})`)
+    assert.ok(drift60<=0.10,`60 FPS position within 0.10 m of 120 FPS (diff ${drift60})`)
+    movementMetrics.fpsDiff={walkSpread:Number(walkSpread.toFixed(4)),sprintSpread:Number(sprintSpread.toFixed(4)),slideSpread:Number(slideSpread.toFixed(4)),
+      pos30to120:Number(drift30.toFixed(4)),pos60to120:Number(drift60.toFixed(4))}
+    movementMetrics.positions={30:Object.fromEntries(Object.entries(runs[30].position).map(([k,v])=>[k,Number(v.toFixed(3))])),
+      120:Object.fromEntries(Object.entries(runs[120].position).map(([k,v])=>[k,Number(v.toFixed(3))]))}
+  }
+
+  // P1-09: restart exclusion zones, handoff legality and the corner/fence conflict branch.
+  {
+    const restarts=[{kind:'kickoff',x:0,z:0},{kind:'line',x:0,z:field.halfWidth},{kind:'corner',x:-line,z:field.halfWidth},{kind:'indirect',x:-3,z:1}]
+    for(const size of [1,2,3,4,5]){
+      setMode(0); setMode(size)
+      for(const base of restarts) for(const team of [1,-1]){
+        const squad=new Squad(size)
+        const r={...base,team}
+        squad.startRestart(r,field)
+        const handoff=squad.takeHandoff()
+        if(handoff){
+          assert.ok(Number.isFinite(handoff.x)&&Number.isFinite(handoff.z)&&Number.isFinite(handoff.facing),'handoff finite')
+          assert.ok(Math.abs(handoff.x)<=field.halfLength-movePlayer.radius+1e-9,`handoff x legal ${size} ${r.kind} ${team}: ${handoff.x}`)
+          assert.ok(Math.abs(handoff.z)<=field.halfWidth-movePlayer.radius+1e-9,`handoff z legal ${size} ${r.kind} ${team}: ${handoff.z}`)
+        }
+      }
+      // Blue restarts: the defender cannot enter the exclusion zone while pushing toward the ball.
+      for(const base of restarts){
+        const r={...base,team:-1}
+        const squad=new Squad(size)
+        g.playerPosition.set(-3.5,0,1.4)
+        squad.startRestart(r,field)
+        const handoff=squad.takeHandoff()??{x:-3.5,z:1.4,facing:Math.PI/2}
+        const state={position:{x:handoff.x,z:handoff.z},velocity:{x:0,z:0},facing:handoff.facing}
+        withinField(state)
+        for(let i=0;i<90;i++){
+          const toward=normalize2D(r.x-state.position.x,r.z-state.position.z)
+          defendRestart(state,toward,false,1/60,field,r,squad.players)
+          withinField(state); assert.ok(finiteState(state),`restart ${r.kind} size ${size} stays legal`)
+          const gap=Math.hypot(state.position.x-r.x,state.position.z-r.z)
+          if(r.kind==='kickoff'){
+            assert.ok(state.position.x<=-movePlayer.radius+1e-6,`kickoff defender cannot cross centre line (size ${size})`)
+            assert.ok(gap>=centerRadius-0.001,`kickoff defender stays outside 3 m circle (${gap})`)
+          }else{
+            assert.ok(gap>=5-0.001,`${r.kind} defender respects 5 m exclusion (size ${size}: ${gap})`)
+          }
+        }
+      }
+    }
+    // Corner/fence conflict: when clamping kills the projected 5 m spot, the old legal spot is restored.
+    const tiny={halfLength:2,halfWidth:2}
+    const conflict={position:{x:0,z:0},velocity:{x:0,z:0},facing:0}
+    defendRestart(conflict,{x:1,z:0},false,1/60,tiny,{kind:'line',team:-1,x:0,z:2},[])
+    assert.ok(near(conflict.position.x,0,1e-12)&&near(conflict.position.z,0,1e-12),'conflict branch restores old legal spot')
+    assert.ok(finiteState(conflict))
+    assert.ok(near(conflict.velocity.x,0,1e-12)&&near(conflict.velocity.z,0,1e-12))
+  }
+
+  console.log('Player movement precision checks passed',JSON.stringify(movementMetrics))
 }
 
 // Outfield animation polish (P8): planted stride, weight shift, arm counterbalance, and kick/pass strike beats.
