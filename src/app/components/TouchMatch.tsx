@@ -99,7 +99,7 @@ export function TouchMatch() {
   if (fullTime && !played) setPlayed(true)
   return (
     <>
-      <div className={`absolute top-4 left-4 flex h-12 items-center gap-2 font-comic text-sm font-black tabular-nums ${cinematic ? 'hidden' : ''}`}>
+      <div className={`absolute top-4 left-4 flex h-12 items-center gap-1 wide:gap-2 font-comic text-sm font-black tabular-nums ${cinematic ? 'hidden' : ''}`}>
         <div className="board flex h-11 items-center gap-1.5 px-1.5">
           <span className="border-b-4 border-[#ff5a4e]">ĐỎ</span>
           <span className="min-w-4 text-center text-2xl">{goals}</span>
@@ -108,7 +108,7 @@ export function TouchMatch() {
           <span className="border-b-4 border-[#54affe]">XANH</span>
         </div>
         <span role="timer" aria-label="Thời gian còn lại" className={`panel -rotate-2 px-2 py-2 ${clock <= 10 ? 'text-team-red' : ''}`}>{Math.floor(clock / 60)}:{String(clock % 60).padStart(2, '0')}</span>
-        <span className="panel px-2 py-1.5 text-xs font-bold">{controlledTag}</span>
+        <span className="panel hidden wide:block px-2 py-1.5 text-xs font-bold">{controlledTag}</span>
       </div>
       {/* Always in the page, or a screen reader misses the first message. */}
       <div aria-live="polite" className={`absolute inset-x-4 top-19 mx-auto w-fit text-center text-sm font-bold ${cinematic ? 'hidden' : ''}`}>
