@@ -149,7 +149,7 @@ export function keeperSkill() {
   const { challenge } = store.getState()
   if (!challenge) return DIFFICULTY_CONFIG[level()].keeper
   const bonus = Math.max(0, challenge.attempt - targets.length)
-  return Math.min(CHALLENGE_CONFIG.keeperMax, DIFFICULTY_CONFIG.normal.keeper + bonus * CHALLENGE_CONFIG.keeperStep)
+  return Math.min(CHALLENGE_CONFIG.keeperMax, CHALLENGE_CONFIG.keeperStart + bonus * CHALLENGE_CONFIG.keeperStep)
 }
 
 /** A whole number from 0 to 999. Anything else in storage counts as 0. */

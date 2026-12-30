@@ -1301,7 +1301,7 @@ console.log('Touch input, record, framing and frame time checks passed')
     let last=0
     for(let i=0;i<20;i++) {
       const skill=keeperSkill()
-      if(i<=5) assert.equal(skill,levels.normal.keeper,'The same keeper at every level')
+      if(i<=5) assert.equal(skill,bonus.keeperStart,'The same keeper at every level')
       else assert.ok(skill>last || skill===bonus.keeperMax)
       last=skill
       shoot('goal')
@@ -1363,7 +1363,7 @@ console.log('Touch input, record, framing and frame time checks passed')
   }
   for (const aim of [-1,1]) {
     for (const power of [0.78,0.8]) assert.ok(shot(power,aim,bonus.keeperMax),`${power} must beat the best keeper`)
-    assert.ok(shot(0.6,aim,levels.normal.keeper))
+    assert.ok(shot(0.6,aim,bonus.keeperStart))
     assert.ok(!shot(0.6,aim,bonus.keeperMax),'The run must get harder')
   }
 }
