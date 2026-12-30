@@ -134,11 +134,15 @@ export function cycleReferenceSpeed(name: CycleLocomotionClip): number {
  * stance speed; at arcade speeds the short chibi legs would drag the pelvis down, so the
  * animation plays naturally instead of snapping.
  */
-export function isPlantLockFeasible(name: CycleLocomotionClip, groundSpeed: number, timeScale: number): boolean {
+export function isPlantLockFeasible(
+  name: CycleLocomotionClip, groundSpeed: number, timeScale: number, wasLocked = false,
+): boolean {
   const authored = authoredStanceSpeed(name) * Math.max(0.01, timeScale)
   if (!Number.isFinite(authored) || authored <= 0 || !(groundSpeed > 0.05)) return false
   const ratio = groundSpeed / authored
-  return ratio >= 0.75 && ratio <= 1.35
+  const min = wasLocked ? LOCOMOTION_THRESHOLDS.lockExitMin : LOCOMOTION_THRESHOLDS.lockEnterMin
+  const max = wasLocked ? LOCOMOTION_THRESHOLDS.lockExitMax : LOCOMOTION_THRESHOLDS.lockEnterMax
+  return ratio >= min && ratio <= max
 }
 
 export const LOCOMOTION_DURATION: Readonly<Record<LocomotionClip, number>> = {
@@ -185,8 +189,13 @@ export const LOCOMOTION_THRESHOLDS = {
   decelerateExit: -6,
   /** Low-pass rate (1/s) for acceleration so single-frame bot speed jitter cannot swap clips. */
   accelSmooth: 16,
-  /** Accelerate/decelerate only apply while facing and travel are roughly aligned, not during a cut. */
+  /** Show the pivot accent once the heading error is roughly resolved. */
   accelHeading: 0.5,
+  /** Hysteresis for plant-lock feasibility (enter 0.78-1.30, keep 0.68-1.45). */
+  lockEnterMin: 0.78,
+  lockEnterMax: 1.3,
+  lockExitMin: 0.68,
+  lockExitMax: 1.45,
   /** Falling below this speed after moving triggers the stop plant. */
   stopBelow: 0.8,
   stopMinPlay: 0.06,
@@ -215,7 +224,7 @@ export const LOCOMOTION_THRESHOLDS = {
     accelerate: 0.11,
     stop: 0.10,
     turn: 0.10,
-    action: 0.07,
+    action: 0.06,
     recover: 0.12,
   },
 } as const
