@@ -68,15 +68,25 @@ export class LocomotionStateMachine {
   previous: LocomotionClip = 'athleticReady'
   elapsed = 0
   reason = 'spawn'
-  private cooldown = 0
+  private turnCooldown = 0
+  private stopCooldown = 0
   private previousSpeed = 0
+  private acceleration = 0
+  private accelerationReady = false
+  private directionCandidate: 'strafeLeft' | 'strafeRight' | 'backpedal' | null = null
+  private directionTime = 0
 
   reset(clip: LocomotionClip = 'athleticReady') {
     this.clip = this.previous = clip
     this.elapsed = 0
     this.reason = 'reset'
-    this.cooldown = 0
+    this.turnCooldown = 0
+    this.stopCooldown = 0
     this.previousSpeed = 0
+    this.acceleration = 0
+    this.accelerationReady = false
+    this.directionCandidate = null
+    this.directionTime = 0
   }
 
   get isOneShot() { return ONE_SHOTS.has(this.clip) }
@@ -102,12 +112,34 @@ export class LocomotionStateMachine {
   update(input: LocomotionInput, dt: number): LocomotionOutput {
     const step = Number.isFinite(dt) && dt > 0 ? Math.min(dt, 0.05) : 0
     const speed = Math.max(0, finite(input.speed))
-    const accel = finite(input.acceleration)
+    const rawAccel = finite(input.acceleration)
     const turnRate = finite(input.turnRate)
     const right = finite(input.localRight)
     const forward = finite(input.localForward)
+    const absTurnRate = Math.abs(turnRate)
     this.elapsed += step
-    this.cooldown = Math.max(0, this.cooldown - step)
+    this.turnCooldown = Math.max(0, this.turnCooldown - step)
+    this.stopCooldown = Math.max(0, this.stopCooldown - step)
+    if (step > 0) {
+      // First sample uses the raw signal so a fresh state machine reacts on frame one; afterwards a
+      // low-pass filter removes single-frame speed jitter from physics/bot stepping.
+      if (!this.accelerationReady) {
+        this.acceleration = rawAccel
+        this.accelerationReady = true
+      } else {
+        this.acceleration += (rawAccel - this.acceleration) * (1 - Math.exp(-LOCOMOTION_THRESHOLDS.accelSmooth * step))
+      }
+    } else if (!this.accelerationReady) {
+      this.acceleration = rawAccel
+    }
+    const accel = this.acceleration
+
+    // Facing-relative movement error: + is target heading clockwise/right of current facing.
+    const directionLength = Math.hypot(right, forward)
+    const localRight = directionLength > 1e-4 ? right / directionLength : 0
+    const localForward = directionLength > 1e-4 ? forward / directionLength : 1
+    const headingError = Math.atan2(localRight, localForward)
+    const absHeadingError = Math.abs(headingError)
 
     let out: LocomotionOutput = {
       clip: this.clip, previous: this.previous, changed: false, oneShot: false,
@@ -115,18 +147,26 @@ export class LocomotionStateMachine {
       fade: 0, reason: this.reason,
     }
 
-    // One-shot pivot/stop clips run to completion unless play stops or the hero is requested.
+    // One-shot stop/pivot clips run only while justified: pivots cancel once facing catches up,
+    // stop cancels if the player accelerates away again. This keeps a pivot from dragging on while
+    // the character is already running.
     if (ONE_SHOTS.has(this.clip)) {
       if (input.hero || input.calm) {
         const target: LocomotionClip = 'idle'
         this.previousSpeed = speed
         return this.apply(target, input.hero ? 'special close-up' : 'play stopped', LOCOMOTION_THRESHOLDS.fade.recover, out)
       }
-      if (this.elapsed < LOCOMOTION_DURATION[this.clip]) {
+      const duration = LOCOMOTION_DURATION[this.clip]
+      const isTurn = this.clip.startsWith('turn')
+      const turnResolved = isTurn && this.elapsed >= LOCOMOTION_THRESHOLDS.turnMinPlay &&
+        (absHeadingError <= LOCOMOTION_THRESHOLDS.turnRecoveryAngle || speed <= LOCOMOTION_THRESHOLDS.moving)
+      const stopResumed = this.clip === 'stop' && this.elapsed >= LOCOMOTION_THRESHOLDS.stopMinPlay &&
+        speed > LOCOMOTION_THRESHOLDS.stopBelow + 0.25
+      if (this.elapsed < duration && !turnResolved && !stopResumed) {
         this.previousSpeed = speed
         return { ...out, clip: this.clip, oneShot: true, timeScale: 1, fade: 0, reason: this.reason }
       }
-      // Finished: fall through to normal selection with a short recovery cooldown.
+      // Finished or cancelled: fall through to normal selection.
       this.elapsed = 0
       out = { ...out, previous: this.clip, clip: this.clip, changed: false }
     }
@@ -138,26 +178,29 @@ export class LocomotionStateMachine {
     }
 
     const moving = speed >= LOCOMOTION_THRESHOLDS.moving
-    const lateralLength = Math.hypot(right, forward)
-    const localRight = lateralLength > 1e-4 ? right / lateralLength : 0
-    const localForward = lateralLength > 1e-4 ? forward / lateralLength : 1
 
-    // Pivots: a sharp facing change while moving gets its own planted footwork clip.
-    const absTurn = Math.abs(turnRate)
-    if (moving && speed > 0.25 && absTurn >= LOCOMOTION_THRESHOLDS.turnMin && this.cooldown <= 0 && !input.calm) {
-      const target: LocomotionClip = absTurn >= LOCOMOTION_THRESHOLDS.turn180Min ? 'turn180' : turnRate > 0 ? 'turnRight90' : 'turnLeft90'
-      this.cooldown = LOCOMOTION_THRESHOLDS.turnCooldown
+    // Pivots: real heading error while facing is rotating, at low/moderate speed. A small steering
+    // correction or a high-speed running cut keeps the forward gait instead.
+    if (moving && speed > 0.25 && speed <= LOCOMOTION_THRESHOLDS.turnMaxSpeed &&
+        absHeadingError >= LOCOMOTION_THRESHOLDS.turnMinAngle && absTurnRate >= LOCOMOTION_THRESHOLDS.turnMinRate &&
+        this.turnCooldown <= 0 && !input.calm) {
+      const target: LocomotionClip = absHeadingError >= LOCOMOTION_THRESHOLDS.turn180MinAngle
+        ? 'turn180'
+        : headingError >= 0 ? 'turnRight90' : 'turnLeft90'
+      this.turnCooldown = LOCOMOTION_THRESHOLDS.turnCooldown
       this.elapsed = 0
       this.previousSpeed = speed
       const savedPrevious = this.previous
-      const result = this.apply(target, `turn ${absTurn.toFixed(1)} rad/s`, LOCOMOTION_THRESHOLDS.fade.turn, out)
+      const degrees = (absHeadingError * 180 / Math.PI).toFixed(0)
+      const result = this.apply(target, `turn ${degrees}°`, LOCOMOTION_THRESHOLDS.fade.turn, out)
       this.previous = savedPrevious
       return { ...result, oneShot: true, timeScale: 1 }
     }
 
     // Stop plant after moving, before settling into the ready stance.
-    if (this.previousSpeed > LOCOMOTION_THRESHOLDS.stopBelow && speed <= LOCOMOTION_THRESHOLDS.stopBelow && !input.calm && this.cooldown <= 0) {
-      this.cooldown = 0.18
+    if (this.previousSpeed > LOCOMOTION_THRESHOLDS.stopBelow && speed <= LOCOMOTION_THRESHOLDS.stopBelow &&
+        !input.calm && this.stopCooldown <= 0) {
+      this.stopCooldown = LOCOMOTION_THRESHOLDS.stopCooldown
       this.elapsed = 0
       this.previousSpeed = speed
       const result = this.apply('stop', `brake to ${speed.toFixed(2)} m/s`, LOCOMOTION_THRESHOLDS.fade.stop, out)
@@ -167,21 +210,41 @@ export class LocomotionStateMachine {
     let target: LocomotionClip
     let reason: string
     let fade: number = LOCOMOTION_THRESHOLDS.fade.locomotion
+    // Strafe/backpedal only apply when facing is stable and the sideways/backward input persists;
+    // a one-frame lag while the body rotates to a new heading is a turn, not a shuffle.
+    const stableFacing = absTurnRate < LOCOMOTION_THRESHOLDS.turnMinRate
+    let lateralTarget: 'strafeLeft' | 'strafeRight' | 'backpedal' | null = null
+    if (moving && stableFacing) {
+      if (localForward < -LOCOMOTION_THRESHOLDS.backpedalMin && Math.abs(localForward) >= Math.abs(localRight) * 0.8) {
+        lateralTarget = 'backpedal'
+      } else if (Math.abs(localRight) >= LOCOMOTION_THRESHOLDS.lateralMin && Math.abs(localRight) >= Math.abs(localForward) * 0.9) {
+        lateralTarget = localRight > 0 ? 'strafeRight' : 'strafeLeft'
+      }
+    }
+    if (lateralTarget !== null && lateralTarget === this.directionCandidate) this.directionTime += step
+    else {
+      this.directionCandidate = lateralTarget
+      this.directionTime = 0
+    }
+    const lateralReady = lateralTarget !== null &&
+      (this.directionTime >= LOCOMOTION_THRESHOLDS.directionHold || this.clip === lateralTarget)
+    const forwardAligned = absHeadingError <= LOCOMOTION_THRESHOLDS.accelHeading
     if (!moving) {
       target = input.calm ? 'idle' : 'athleticReady'
       reason = target === 'idle' ? 'calm stance' : 'athletic ready stance'
       fade = LOCOMOTION_THRESHOLDS.fade.recover
-    } else if (localForward < -LOCOMOTION_THRESHOLDS.backpedalMin && Math.abs(localForward) >= Math.abs(localRight) * 0.8) {
+    } else if (lateralReady && lateralTarget === 'backpedal') {
       target = 'backpedal'
       reason = 'backpedal'
-    } else if (Math.abs(localRight) >= LOCOMOTION_THRESHOLDS.lateralMin && Math.abs(localRight) >= Math.abs(localForward) * 0.9) {
-      target = localRight > 0 ? 'strafeRight' : 'strafeLeft'
+    } else if (lateralReady && lateralTarget !== null) {
+      target = lateralTarget
       reason = target === 'strafeRight' ? 'strafe right' : 'strafe left'
-    } else if (speed > 0.4 && accel >= LOCOMOTION_THRESHOLDS.accelerate) {
+    } else if (forwardAligned && speed > 0.4 && speed < LOCOMOTION_THRESHOLDS.jogMax &&
+        accel >= (this.clip === 'accelerate' ? LOCOMOTION_THRESHOLDS.accelerateExit : LOCOMOTION_THRESHOLDS.accelerate)) {
       target = 'accelerate'
       reason = `accelerating ${accel.toFixed(0)} m/s²`
       fade = LOCOMOTION_THRESHOLDS.fade.accelerate
-    } else if (speed > LOCOMOTION_THRESHOLDS.stopBelow && accel <= LOCOMOTION_THRESHOLDS.decelerate) {
+    } else if (forwardAligned && speed > LOCOMOTION_THRESHOLDS.stopBelow && accel <= (this.clip === 'decelerate' ? LOCOMOTION_THRESHOLDS.decelerateExit : LOCOMOTION_THRESHOLDS.decelerate)) {
       target = 'decelerate'
       reason = `braking ${accel.toFixed(0)} m/s²`
       fade = LOCOMOTION_THRESHOLDS.fade.accelerate

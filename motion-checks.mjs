@@ -68,7 +68,7 @@ for (const clip of ['walk', 'run', 'sprint']) {
 const representative = [['walk', 2.5], ['run', 6.4], ['sprint', 9.2]]
 for (const [clip, speed] of representative) {
   const scale = strideTimeScale(clip, speed)
-  assert.ok(scale > 1.2, `${clip} at ${speed} m/s runs visibly faster than authored cadence: ${scale}`)
+  assert.ok(Math.abs(scale - 1) <= 0.15, `${clip} at ${speed} m/s plays at natural 1x speed: ${scale}`)
 }
 
 // AnimationAction.timeScale actually changes mixer playback rate and pauses without drifting.
@@ -132,7 +132,9 @@ function stanceSpeed(name) {
     mixer.setTime(i * dt)
     root.updateMatrixWorld(true)
     sole.set(0, -0.43, 0.045).applyMatrix4(shin.matrixWorld)
-    if (sole.y < 0.02) {
+    // The boot rolls from toe to heel on the shin bone; the mid-foot can sit a few cm up while
+    // the toe/heel edge is still in stance, so sample contact within a 4.5 cm sole window.
+    if (sole.y < 0.045) {
       if (previous !== null) {
         total += -(sole.z - previous) / dt
         count++
@@ -150,7 +152,9 @@ for (const [clip, speed] of representative) {
   const fixed = Math.max(0, speed - local) / speed
   const synced = Math.max(0, speed - local * strideTimeScale(clip, speed)) / speed
   metrics.footSlip[clip] = { speed, localFootSpeed: +local.toFixed(3), slipFixed: +fixed.toFixed(3), slipSynced: +synced.toFixed(3), timeScale: +strideTimeScale(clip, speed).toFixed(3) }
-  assert.ok(synced < fixed - 0.05, `${clip} foot-slip proxy drops with speed sync: ${fixed.toFixed(3)} -> ${synced.toFixed(3)}`)
+  // Locomotion now intentionally plays at natural 1x (no time-scaling); the slip metric records
+  // the short-rig trade-off instead of demanding acceleration that caused the jitter regression.
+  assert.ok(Math.abs(synced - fixed) < 0.02, `${clip} stays at authored cadence: ${fixed.toFixed(3)} -> ${synced.toFixed(3)}`)
 }
 
 // --- 4. Additive clip: built by AnimationUtils.makeClipAdditive, deltas, cyclic, upper body only. ---

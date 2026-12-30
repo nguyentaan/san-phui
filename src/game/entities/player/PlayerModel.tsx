@@ -11,7 +11,7 @@ import {
 } from './PlayerAnimations'
 import { createFace, expressionFor, mood } from './Face'
 import { LocomotionStateMachine, EMPTY_MOTION_SAMPLE, type LocomotionInput, type PlayerMotionSample } from './LocomotionStateMachine'
-import { CYCLE_LOCOMOTION, LOCOMOTION_CLIPS, LOCOMOTION_SYNC } from './LocomotionConfig'
+import { CYCLE_LOCOMOTION, GAITS, LOCOMOTION_CLIPS, LOCOMOTION_SYNC, isPlantLockFeasible, type CycleLocomotionClip } from './LocomotionConfig'
 import { FootPlantIK } from './FootPlantIK'
 
 export type PlayerTeam = 'home' | 'away' | 'goalkeeper'
@@ -145,8 +145,12 @@ export function PlayerModel({
       leanStrength.current = 0
     }
     controller.mixer.update(step)
-    // Runtime plant-foot lock/IK after the mixer pose, before rendering.
-    controller.footIK.update(activeClip, step, !hero, current.time)
+    // Runtime plant-foot lock/IK after the mixer pose, before rendering. Cyclic gaits only lock
+    // while the turf speed actually matches their authored stance sweep; otherwise natural 1x
+    // playback wins over dragging/pelvis-snapping the short rig.
+    const gait = activeClip in GAITS ? activeClip as CycleLocomotionClip : null
+    const lockAllowed = !gait || isPlantLockFeasible(gait, groundSpeed, current.timeScale)
+    controller.footIK.update(activeClip, step, !hero, current.time, lockAllowed)
     controller.face(hero ? 'effort' : expressionFor(wanted, feeling), step, hero)
     // Expose a read-only debug summary on the root for the animation debug tooling/tests.
     root.userData.animationState = {

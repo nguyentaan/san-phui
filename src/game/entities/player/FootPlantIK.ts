@@ -13,6 +13,8 @@ const SOLE_LOCAL = new THREE.Vector3(0, -BODY.field.sole, SOLE_Z)
 const PLANT_ENTER = 0.022
 const PLANT_EXIT = 0.048
 const MAX_REACH_MARGIN = 0.001
+/** Never sink the whole body more than this in one frame; an unreachable lock accepts a little slide instead of a pop. */
+const MAX_PELVIS_DROP = 0.04
 
 type FootSide = 'left' | 'right'
 
@@ -78,9 +80,9 @@ export class FootPlantIK {
   lockTarget(side: FootSide): THREE.Vector3 | null { return this.locks[side] }
 
   /** Call after AnimationMixer.update and before scene rendering. */
-  update(clip: string, dt: number, active = true, clipTime = 0) {
+  update(clip: string, dt: number, active = true, clipTime = 0, lockAllowed = true) {
     if (!active || !(dt > 0)) return
-    if (!IK_CLIPS.has(clip)) {
+    if (!IK_CLIPS.has(clip) || !lockAllowed) {
       this.reset()
       return
     }
@@ -157,7 +159,7 @@ export class FootPlantIK {
     // If the authored pelvis is a few centimetres too high for the locked foot, let the pelvis
     // sink instead of stretching or dragging the planted shoe. Mixer.update resets it next frame.
     if (rawDistance > maxReach) {
-      this.hips.position.y -= rawDistance - maxReach
+      this.hips.position.y -= Math.min(rawDistance - maxReach, MAX_PELVIS_DROP)
       this.hips.updateMatrixWorld(true)
       thigh.getWorldPosition(this.hip)
       this.dir.subVectors(this.target, this.hip)
