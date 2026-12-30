@@ -1,6 +1,12 @@
 # SÂN PHỦI · Version history
 
-## v0.47.0 - Phase 2–4 mocap preview (field + goalkeeper) at 1x real-time
+## v0.47.1 - Human-like player hands, keeper glove fingers and forearm taper
+
+- Reworked player hands in `PlayerRig.ts` from simple mitten blobs into readable relaxed hands: palm, four separate slightly curled two-segment fingers (index/middle/ring/pinky with individual proportions), a two-segment thumb angled forward and a tapered wrist/forearm profile. Keeps existing skin tones, outlines, wristband and kit identity; all vertices still single-bone skinned to the existing 19-bone rig with no new bones.
+- Rebuilt goalkeeper gloves with a padded palm/backhand, orange palm pad, four distinct two-segment white fingers, a two-segment thumb and a wrist strap, matching the reference glove silhouette more closely than the previous mitten blob.
+- Geometry stays procedural and low-poly within the existing 8k triangle budget (home #10: 7415 tris, goalkeeper #1: 7587 tris); `npm run build` passes and T-pose/preview checks show natural arms/hands. Version synced to **0.47.1** in `package.json`, `package-lock.json` and `index.html`.
+
+## v0.47.0 - Phase 2-4 mocap preview (field + goalkeeper) at 1x real-time
 
 - Generated the first committed derived mocap clips from the licensed Anderson Rohr pack (raw FBX stays outside the repo): field `Dribble_01` (dribble), `Side_Foot_Kick` (pass), `Power_Kick` (shot) and goalkeeper `Goalkeeper_Save_01/02/03`, sampled at 30 fps with 1x real-time playback (each clip trims the source's 1-frame bind/T-pose lead-in while keeping real-time speed; full source duration is recorded). Each clip maps 11 joints onto the shared semi-chibi rig with finite unit-length quaternions, vertical hips bob kept and horizontal root travel stripped.
 - Extended `mocap-retarget.mjs` with a `--pack <dir> --out-dir <dir>` batch preset that writes the typed clip modules into `src/game/entities/player/mocap/clips/` and validates finite/unit quaternions, monotonic times, trimmed span `duration === sourceDuration - sourceStart` (1x) and endpoint continuity (LoopOnce/clamped end sampling, no T-pose start or rest wrap); single-clip JSON mode still works. Added `MocapClips.ts` (`buildMocapClip`, `createMocapClips`) to build `THREE.AnimationClip`s so playback stays at 1x.
