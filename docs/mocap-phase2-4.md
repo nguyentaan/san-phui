@@ -11,14 +11,16 @@ only the small derived clip modules under `src/game/entities/player/mocap/clips/
 | Derived clip id | Source FBX (`D:\mocap\Rokoko_Default\`) | Role / preview rig | Purpose | Source duration | Samples @ 30 fps |
 |---|---|---|---|---|---|
 | `Dribble_01` | `01_Dribble_01.fbx` | field / `buildPlayer('home', 10)` | Phase 2 dribbling | 5.93333 s | 179 |
-| `Side_Foot_Kick` | `08_Side_Foot_Kick.fbx` | field / `buildPlayer('home', 10)` | Phase 3 pass | 4.51667 s | 137 |
+| `Side_Foot_Kick` | `08_Side_Foot_Kick.fbx` | field / `buildPlayer('home', 10)` | Phase 3 pass | 4.51667 s | 136 |
 | `Power_Kick` | `09_Power_Kick.fbx` | field / `buildPlayer('home', 10)` | Phase 3 shot | 4.45 s | 134 |
-| `Goalkeeper_Save_01` | `15_Goalkeeper_Save_01.fbx` | goalkeeper / `buildPlayer('goalkeeper', 1)` | Phase 4 keeper save | 7.18333 s | 217 |
-| `Goalkeeper_Save_02` | `16_Goalkeeper_Save_02.fbx` | goalkeeper / `buildPlayer('goalkeeper', 1)` | Phase 4 keeper save | 4.38333 s | 133 |
-| `Goalkeeper_Save_03` | `17_Goalkeeper_Save_03.fbx` | goalkeeper / `buildPlayer('goalkeeper', 1)` | Phase 4 keeper save | 8.91667 s | 269 |
+| `Goalkeeper_Save_01` | `15_Goalkeeper_Save_01.fbx` | goalkeeper / `buildPlayer('goalkeeper', 1)` | Phase 4 keeper save | 7.18333 s | 216 |
+| `Goalkeeper_Save_02` | `16_Goalkeeper_Save_02.fbx` | goalkeeper / `buildPlayer('goalkeeper', 1)` | Phase 4 keeper save | 4.38333 s | 132 |
+| `Goalkeeper_Save_03` | `17_Goalkeeper_Save_03.fbx` | goalkeeper / `buildPlayer('goalkeeper', 1)` | Phase 4 keeper save | 8.91667 s | 268 |
 
-All clips are **untrimmed** (`sourceStart = 0`, `sourceEnd = sourceDuration`); no preview segment is
-cut, so the source segment start/end is `0 → sourceDuration` for every clip.
+The source durations in the table are the full FBX lengths. Every clip trims the single 1-frame
+bind/T-pose lead-in (`sourceStart = 0.01667 s`) so the real take spans
+`sourceStart → sourceDuration` at 1x playback (`duration = sourceDuration - sourceStart`; derived
+playback durations: 5.91667, 4.5, 4.43333, 7.16667, 4.36667, 8.9 s).
 
 ### Retarget contract
 
@@ -77,7 +79,8 @@ node mocap-retarget.mjs --in D:\mocap\Rokoko_Default\01_Dribble_01.fbx --out ret
 
 - Batch mode writes one `src/game/entities/player/mocap/clips/<ClipId>.ts` module per preset clip,
   typed by `MocapClipData` from `MocapTypes.ts`. The tool validates finite values, unit quaternions,
-  strictly increasing times, `duration === sourceDuration` and frame-count consistency before writing.
+  strictly increasing times, `duration === sourceDuration - sourceStart` (trimmed bind lead-in,
+  1x speed) and frame-count consistency before writing.
 - Runtime loading/building lives in `src/game/entities/player/mocap/MocapClips.ts`:
   `MOCAP_CLIPS` (catalog), `MOCAP_CLIP_BY_ID`, `buildMocapClip(data)` and `createMocapClips()`.
   `buildMocapClip` produces 11 `QuaternionKeyframeTrack`s plus one `Hips.position` track carrying
@@ -102,18 +105,22 @@ chunk, so the normal match bundle does not include mocap data). The match route 
 
 ## 5. Tests
 
-- `node motion-checks.mjs` section 8 (derived mocap clips):
+- `node motion-checks.mjs` section 9 (derived mocap clips):
   - all six clip ids exist with expected role/rig/source file;
-  - `duration === sourceDuration` and equals the audited FBX duration; `playbackSpeed === 1`;
+  - `sourceStart = 1/60 s` trims the bind lead-in; `duration = sourceDuration - sourceStart` keeps
+    1x speed and matches the audited full FBX source duration; `playbackSpeed === 1`;
     frame count matches `duration × 30` (half-frame rounding) and sample times are uniform and span
     `0 → duration`;
+  - endpoint continuity: first/last frame joint angular step < 0.45 rad (no bind/T-pose start
+    snap, no `LoopRepeat` end wrap) and end pose differs from start;
+  - arm calibration probes: ~1.36 s forearms hang below shoulders on their own side;
   - every joint has `frameCount` finite unit-length quaternions (`|q|` within 1e-4 of 1);
   - no horizontal root translation (no X/Z arrays; built `Hips.position` has `x = z = 0` every key)
     while hips height stays positive, in rig range and animated (variation > 0.02 m);
-  - built `THREE.AnimationClip` has `duration === sourceDuration`, 11 quaternion tracks + 1 position
+  - built `THREE.AnimationClip` has `duration === data.duration`, 11 quaternion tracks + 1 position
     track, finite values, keys from `0` to `duration`;
-  - a real `AnimationMixer` with default `timeScale = 1` advances half the source duration in half a
-    source duration of mixer time and finishes at the source duration;
+  - a real `AnimationMixer` with default `timeScale = 1` advances half the playback duration in half
+    a playback duration of mixer time and finishes at that duration;
   - the keeper rig builds and carries all 11 mapped joints.
 - `npm run build`, `npx oxlint` on touched files, `node check-duel.mjs` (gameplay regression gate).
 - Browser check: `/?mocapDebug=1` loads with zero console errors, clip selector works for field and

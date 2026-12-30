@@ -105,6 +105,11 @@ function MocapStage({ entry, control }: { entry: MocapClipData; control: { curre
       }
     }
     action.timeScale = 1
+    // LoopOnce + clampWhenFinished marks the action paused when it reaches the end. Mixer.setTime
+    // resets action.time but does not clear paused, so re-enable it each frame to evaluate the
+    // requested pose (end hold, scrub back, Play from end, Replay).
+    action.paused = false
+    action.enabled = true
     mixer.setTime(THREE.MathUtils.clamp(c.time, 0, clip.duration))
     actor.updateMatrixWorld(true)
   })

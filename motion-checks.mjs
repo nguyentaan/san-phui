@@ -607,6 +607,26 @@ assert.equal(stepSpeed({ x: 0, z: 0 }, { x: 0.25, z: 0 }, 1 / 60), 12, 'visual s
     assert.ok(Math.abs(jointPos('LeftForearm').x) > 0.15 && Math.abs(jointPos('RightForearm').x) > 0.15, 'forearms stay on their own side of the torso')
     armProbe.stopAllAction()
     disposeSkeletons(rig)
+    // LoopOnce+clampWhenFinished marks the action paused at the natural end; clearing paused before
+    // setTime is what lets the preview evaluate real poses again on replay/scrub (regression guard).
+    {
+      const replayRig = buildPlayer('goalkeeper', 1)
+      const replayMixer = new THREE.AnimationMixer(replayRig)
+      const replayAction = replayMixer.clipAction(built.Goalkeeper_Save_01)
+      replayAction.setLoop(THREE.LoopOnce, 1)
+      replayAction.clampWhenFinished = true
+      replayAction.play()
+      replayMixer.setTime(data.duration)
+      assert.equal(replayAction.paused, true, 'finished LoopOnce action reports paused')
+      replayAction.paused = false
+      replayAction.enabled = true
+      replayMixer.setTime(1.36)
+      replayRig.updateMatrixWorld(true)
+      const pos = name => replayRig.getObjectByName(name).getWorldPosition(new THREE.Vector3())
+      assert.ok(pos('LeftForearm').y < pos('LeftArm').y - 0.05, 'unpausing and setting time re-evaluates the clip pose after the end')
+      replayMixer.stopAllAction()
+      disposeSkeletons(replayRig)
+    }
     const checkRig = buildPlayer('goalkeeper', 1)
     const mixer = new THREE.AnimationMixer(checkRig)
     const action = mixer.clipAction(built.Goalkeeper_Save_01)
