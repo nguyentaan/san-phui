@@ -50,6 +50,16 @@ export function ChibiPlayer({ spawn, pitch, squad }: { squad?: Squad; spawn: Vec
     const fullTime = phase.kind === 'fullTime'
     const reset = (inputManager.consume('KeyR') && (!challenge || fullTime)) || initial.current
     initial.current = false
+    // Q and a fresh S press switch to the nearest red teammate off the ball.
+    // S is also a charge key, so its edge is read before readCharge and its charge dropped on a switch.
+    const qSwitch = inputManager.consume('KeyQ')
+    const sSwitch = inputManager.consumePress('KeyS')
+    // No switching mid-action, or a missed tackle would cost nothing.
+    if ((qSwitch || sSwitch) && phase.kind === 'playing' && !reset && !action.current &&
+        !gameRuntime.charging && !gameRuntime.controllingBall && !squad?.holdingStep) {
+      if (sSwitch) inputManager.discard('KeyS')
+      squad?.switchPlayer(gameRuntime.ballPosition)
+    }
     const charge = inputManager.readCharge()
     // Curl and low shots beat the keeper at almost any power, and a touch screen has neither.
     const input = challenge ? { ...charge, style: 'normal' as const } : charge
@@ -58,9 +68,6 @@ export function ChibiPlayer({ spawn, pitch, squad }: { squad?: Squad; spawn: Vec
     const specialKey = inputManager.consume('KeyX')
     const alternate = inputManager.consume('KeyA')
     const direction = inputManager.getMoveDirection()
-    // No switching mid-action, or a missed tackle would cost nothing.
-    if (inputManager.consume('KeyQ') && phase.kind === 'playing' && !reset && !action.current &&
-        !gameRuntime.charging && !gameRuntime.controllingBall && !squad?.holdingStep) squad?.switchPlayer(gameRuntime.ballPosition)
     if (squad?.handoff && !reset) {
       const next = squad.takeHandoff()!
       state.position = {x:next.x,z:next.z}

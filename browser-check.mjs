@@ -145,6 +145,22 @@ async function main() {
     summary.screenshots.push(file)
   }
   const key = (type, code, keyName) => evaluate(`window.dispatchEvent(new KeyboardEvent('${type}', { code: '${code}', key: '${keyName}', bubbles: true }))`)
+  const waitFor = async (check, timeout = 6000) => {
+    const end = Date.now() + timeout
+    while (Date.now() < end) {
+      if (await check()) return true
+      await sleep(100)
+    }
+    return false
+  }
+  const skipIntro = async () => {
+    await evaluate(`(() => {
+      const el = document.querySelector('.match-intro')
+      if (el) el.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }))
+      return !!el
+    })()`)
+    return waitFor(() => evaluate(`!document.querySelector('.match-intro')`), 2500)
+  }
   const keeper = () => evaluate(`(() => {
     const runtime = window.__sanPhuiRuntime, blue = runtime?.awayMotion
     return blue ? { state: blue.state, events: blue.events, attempts: blue.attempts, delay: blue.delay,
@@ -165,16 +181,16 @@ async function main() {
     return { title: document.title, canvas: canvas ? [canvas.width, canvas.height] : null,
       webgl: !!gl, contextLost: gl ? gl.isContextLost() : null, keys: Object.keys(window.__sanPhuiRuntime || {}).length }
   })()`)
+  // R2: a new-play match intro appears after the first drawn frame and can be skipped.
+  const initialIntro = await waitFor(() => evaluate(`!!document.querySelector('.match-intro')`), 2500)
+  if (initialIntro) await sleep(120)
+  summary.intro = { initial: await evaluate(`(() => {
+    const el = document.querySelector('.match-intro')
+    return el ? { role: el.getAttribute('role'), text: el.textContent, serial: el.dataset.serial, reduced: el.dataset.reduced } : null
+  })()`) }
+  await shot('00-match-intro.png')
+  summary.intro.initialSkipped = await skipIntro()
   await shot('01-initial.png')
-
-  const waitFor = async (check, timeout = 6000) => {
-    const end = Date.now() + timeout
-    while (Date.now() < end) {
-      if (await check()) return true
-      await sleep(100)
-    }
-    return false
-  }
 
   // F3: HUD controlled card and on-pitch nameplates are present at kickoff.
   await waitFor(() => evaluate(`(window.__sanPhuiRuntime?.nameTags ?? 0) >= 10`), 4000)
@@ -211,6 +227,8 @@ async function main() {
   })()`)
   summary.modes.oneVsOneClicked = await click('1v1')
   await waitFor(() => evaluate(`!window.__sanPhuiRuntime.homeMotion && !window.__sanPhuiRuntime.awayMotion`), 5000)
+  summary.intro.oneVsOneShown = await waitFor(() => evaluate(`document.querySelector('.match-intro')?.textContent.includes('1v1') === true`), 2500)
+  summary.intro.oneVsOneSkipped = await skipIntro()
   summary.modes.oneVsOne = await evaluate(`(() => {
     const pressed = [...document.querySelectorAll('button')].filter(b => b.getAttribute('aria-pressed') === 'true').map(b => b.textContent.trim())
     const runtime = window.__sanPhuiRuntime
@@ -219,6 +237,8 @@ async function main() {
   await shot('03-1v1.png')
   summary.modes.fiveVsFiveClicked = await click('5v5')
   await waitFor(() => evaluate(`!!window.__sanPhuiRuntime.homeMotion && !!window.__sanPhuiRuntime.awayMotion`), 5000)
+  summary.intro.fiveVsFiveShown = await waitFor(() => evaluate(`document.querySelector('.match-intro')?.textContent.includes('5v5') === true`), 2500)
+  summary.intro.fiveVsFiveSkipped = await skipIntro()
   summary.modes.fiveVsFive = await evaluate(`(() => {
     const pressed = [...document.querySelectorAll('button')].filter(b => b.getAttribute('aria-pressed') === 'true').map(b => b.textContent.trim())
     const runtime = window.__sanPhuiRuntime
@@ -226,6 +246,10 @@ async function main() {
   })()`)
   await shot('04-5v5-again.png')
   summary.checks.modeSwitch = summary.modes.oneVsOne.keepers.every(value => !value) && summary.modes.fiveVsFive.keepers.some(Boolean)
+  summary.checks.matchIntro = !!(initialIntro && summary.intro.initial?.role === 'status' &&
+    summary.intro.initial?.text?.includes('SÂN PHỦI') && summary.intro.initialSkipped &&
+    summary.intro.oneVsOneShown && summary.intro.oneVsOneSkipped &&
+    summary.intro.fiveVsFiveShown && summary.intro.fiveVsFiveSkipped)
 
   // A charged normal shot from the kickoff should make the blue keeper react and commit.
   await sleep(350)
@@ -310,6 +334,8 @@ async function main() {
       M.setMode(5)
     })()`)
     await waitFor(() => evaluate(`(window.__sanPhuiRuntime?.nameTags ?? 0) >= 10 && !!window.__sanPhuiRuntime?.homeMotion && !!window.__sanPhuiBallBody`), 6000)
+    await waitFor(() => evaluate(`!!document.querySelector('.match-intro')`), 2500)
+    await skipIntro()
     await sleep(350)
 
     const nextFrames = () => evaluate(`new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve(true))))`)

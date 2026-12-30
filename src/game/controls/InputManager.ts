@@ -62,6 +62,8 @@ class InputManager {
   private released: ChargeKey | null = null
   private pressed = new Set<string>()
   private queued = new Set<string>()
+  /** Key-down edges not acted on yet; holding a key never adds it twice. */
+  private fresh = new Set<string>()
   /** Keys currently held through `hold`/`release` from keyboard, touch or direct callers. */
   private externalHeld = new Set<string>()
   /** Separate pad stick so the touch stick keeps precedence and pad movement never changes aim. */
@@ -104,6 +106,7 @@ class InputManager {
     if (source === 'pad') this.padHeldKeys.add(code)
     else this.externalHeld.add(code)
     if (this.pressed.has(code)) return
+    this.fresh.add(code)
     if (code === 'KeyS' || code === 'KeyD' || (this.setPiece && (code === 'KeyA' || code === 'KeyW'))) {
       if (code === 'KeyD' && !this.charge && (this.released === null || this.released === 'KeyD') && time - this.lastShotRelease <= 240) {
         this.low = true
@@ -145,6 +148,7 @@ class InputManager {
     if (this.pressed.has(code) && (source === 'pad' ? this.externalHeld.has(code) : this.padHeldKeys.has(code))) return
     if (code === this.charge) this.charge = null
     this.pressed.delete(code)
+    this.fresh.delete(code)
   }
 
   /** The on-screen stick, at most 1 long. It also aims, and letting go keeps the last aim. */
@@ -188,6 +192,7 @@ class InputManager {
       if (this.released === code) this.released = null
       this.pressed.delete(code)
       this.queued.delete(code)
+      this.fresh.delete(code)
     }
     this.padHeldKeys.clear()
   }
@@ -297,6 +302,7 @@ class InputManager {
   /** Forget key presses that nothing has acted on yet. */
   clearQueue() {
     this.queued.clear()
+    this.fresh.clear()
     this.charge = this.released = null
     this.lastShotRelease = -Infinity
     this.low = this.curl = false
@@ -348,6 +354,23 @@ class InputManager {
     const present = this.queued.has(code)
     this.queued.delete(code)
     return present
+  }
+
+  /** One-shot fresh key-down edge. Holding the key does not repeat it. */
+  consumePress(code: string): boolean {
+    const present = this.fresh.has(code)
+    this.fresh.delete(code)
+    return present
+  }
+
+  /** Drop a key's pending press, charge, release and held state without acting on them. */
+  discard(code: string) {
+    if (this.charge === code) this.charge = null
+    if (this.released === code) this.released = null
+    this.fresh.delete(code)
+    this.pressed.delete(code)
+    this.externalHeld.delete(code)
+    this.padHeldKeys.delete(code)
   }
 }
 

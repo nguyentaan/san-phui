@@ -1,13 +1,16 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { addAfterEffect, Canvas } from '@react-three/fiber'
 import type { MapConfig } from '../../shared/types/game'
 import { GameScene } from '../../game/scene/GameScene'
 
 /** Mounts with the scene, once physics has loaded, and drops the loading text from index.html after a drawn frame. */
-function FirstFrame() {
+function FirstFrame({ onFirstFrame }: { onFirstFrame?: () => void }) {
+  const notify = useRef(onFirstFrame)
+  useEffect(() => { notify.current = onFirstFrame }, [onFirstFrame])
   useEffect(() => {
     const stop = addAfterEffect(() => {
       document.getElementById('loading')?.remove()
+      notify.current?.()
       stop()
     })
     return stop
@@ -15,7 +18,7 @@ function FirstFrame() {
   return null
 }
 
-export function GameCanvas({ mapConfig }: { mapConfig: MapConfig }) {
+export function GameCanvas({ mapConfig, onFirstFrame }: { mapConfig: MapConfig; onFirstFrame?: () => void }) {
   const [lost, setLost] = useState(false)
   return (
     <>
@@ -33,7 +36,7 @@ export function GameCanvas({ mapConfig }: { mapConfig: MapConfig }) {
         }}
       >
         <GameScene config={mapConfig} />
-        <FirstFrame />
+        <FirstFrame onFirstFrame={onFirstFrame} />
       </Canvas>
       {lost && <div role="alert" className="notice">
         <p>Trận đấu bị gián đoạn.</p>

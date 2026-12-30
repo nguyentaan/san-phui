@@ -279,4 +279,63 @@ assert.equal(stepSpeed({ x: 0, z: 0 }, { x: 2, z: 0 }, 1 / 60), 0, 'teleport/res
 assert.equal(stepSpeed({ x: 0, z: 0 }, { x: 0.2, z: 0 }, Number.NaN), 0)
 assert.equal(stepSpeed({ x: 0, z: 0 }, { x: 0.25, z: 0 }, 1 / 60), 12, 'visual speed is capped')
 
+// --- 7. Goal impact camera keeps the goal-side keeper out of the ball/net sightline. ---
+{
+  const { GoalCamera } = await import('./src/game/camera/GoalCamera.ts')
+  const camera = new GoalCamera()
+  const pitch = { halfLength: 13.6, halfWidth: 8.6, goalWidth: 4.4, goalHeight: 2.1, goalDepth: 1.5 }
+  const impactScene = (side, keeperZ, impactZ, elapsed) => ({
+    elapsed, duration: 2.8, goalSide: side, pitch,
+    keepers: [
+      { team: 1, x: -12.6, z: side === -1 ? keeperZ : 0 },
+      { team: -1, x: 12.6, z: side === 1 ? keeperZ : 0 },
+    ],
+    ballPosition: { x: side * 13.95, y: 0.8, z: impactZ },
+    netImpact: { y: 0.85, z: impactZ, speed: 18, delay: 0.05 },
+  })
+  // Horizontal distance from the keeper to the camera -> impact sightline, when the keeper lies on it.
+  const sightlineClearance = (pose, keeper) => {
+    const dx = pose.target.x - pose.position.x
+    const dz = pose.target.z - pose.position.z
+    const lengthSq = dx * dx + dz * dz
+    if (lengthSq < 1e-9) return 0
+    const u = ((keeper.x - pose.position.x) * dx + (keeper.z - pose.position.z) * dz) / lengthSq
+    if (u <= 0 || u >= 1) return Infinity
+    const px = pose.position.x + dx * u
+    const pz = pose.position.z + dz * u
+    return Math.hypot(keeper.x - px, keeper.z - pz)
+  }
+  let cases = 0
+  let minClearance = Infinity
+  let minPitchMargin = Infinity
+  for (const side of [1, -1]) {
+    for (const keeperZ of [-1.6, -0.8, 0, 0.55, 1.4]) {
+      for (const impactZ of [-1.8, -1.2, 0, 0.5, 1.4, 1.9]) {
+        for (const elapsed of [0, 0.2, 0.4, 0.6, 0.79]) {
+          const pose = camera.sample(impactScene(side, keeperZ, impactZ, elapsed))
+          assert.ok(pose.active && pose.phase === 'impact', `impact pose at ${elapsed}`)
+          const pitchMargin = pitch.halfLength - side * pose.position.x
+          minPitchMargin = Math.min(minPitchMargin, pitchMargin)
+          assert.ok(pitchMargin >= 1.0, `impact camera stays on the pitch side of the goal line (${pitchMargin.toFixed(2)} m)`)
+          assert.ok(Math.abs(pose.position.x) <= 12.8, `impact camera x inside bounds (${pose.position.x})`)
+          assert.ok(Math.abs(pose.position.z) <= 7.72, `impact camera z inside bounds (${pose.position.z})`)
+          const keeper = { x: side * 12.6, z: keeperZ }
+          const clearance = sightlineClearance(pose, keeper)
+          if (Number.isFinite(clearance)) {
+            minClearance = Math.min(minClearance, clearance)
+            assert.ok(clearance >= 0.8, `keeper clear of sightline at side ${side} keeperZ ${keeperZ} impactZ ${impactZ} t ${elapsed}: ${clearance.toFixed(3)} m`)
+          }
+          cases++
+        }
+      }
+    }
+  }
+  // Mirrored goals share the same z framing for symmetric scenes.
+  const plus = camera.sample(impactScene(1, 1.4, 1.4, 0.3))
+  const minus = camera.sample(impactScene(-1, 1.4, 1.4, 0.3))
+  assert.ok(Math.abs(plus.position.x + minus.position.x) < 1e-6, 'impact camera mirrors in x')
+  assert.ok(Math.abs(plus.position.z - minus.position.z) < 1e-6, 'impact camera keeps z when mirrored')
+  metrics.goalImpact = { cases, minKeeperClearance: +minClearance.toFixed(3), minPitchMargin: +minPitchMargin.toFixed(3) }
+}
+
 console.log('Motion checks passed', JSON.stringify(metrics))

@@ -1,0 +1,261 @@
+/* Comic match intro: layered diagonal sheets wipe away to reveal the pitch while the title card pops in. */
+.match-intro {
+  position: absolute;
+  inset: 0;
+  z-index: 7;
+  display: grid;
+  place-items: center;
+  padding: clamp(10px, 4vmin, 40px);
+  overflow: hidden;
+  cursor: pointer;
+  pointer-events: auto;
+  touch-action: manipulation;
+  user-select: none;
+  font-family: var(--font-comic, "Grandstander", "Be Vietnam Pro", "Segoe UI", Tahoma, sans-serif);
+  color: var(--color-ink, #35170f);
+}
+
+.match-intro-wipe {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.match-intro-sheet {
+  position: absolute;
+  inset: -22%;
+  display: block;
+  will-change: transform;
+}
+
+.match-intro-sheet-a {
+  z-index: 1;
+  background:
+    repeating-linear-gradient(135deg, #2a110b 0 22px, var(--color-ink, #35170f) 22px 44px);
+  animation: match-intro-sheet-left 460ms 420ms cubic-bezier(0.65, 0, 0.3, 1) both;
+}
+
+.match-intro-sheet-b {
+  z-index: 2;
+  background:
+    repeating-linear-gradient(115deg, var(--color-team-red, #c4161c) 0 56px, #a3121a 56px 112px);
+  animation: match-intro-sheet-right 460ms 270ms cubic-bezier(0.65, 0, 0.3, 1) both;
+}
+
+.match-intro-sheet-c {
+  z-index: 3;
+  background:
+    radial-gradient(circle at 24% 30%, #fff6df55 0 6px, transparent 7px) 0 0 / 28px 28px,
+    linear-gradient(118deg, var(--color-shout, #ffd23f) 0 62%, #ffb703 62%);
+  animation: match-intro-sheet-diag 480ms 120ms cubic-bezier(0.65, 0, 0.3, 1) both;
+}
+
+.match-intro-card {
+  position: relative;
+  z-index: 5;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: clamp(4px, 1.3vmin, 12px);
+  max-width: min(92vw, 720px);
+  padding: clamp(12px, 3.2vmin, 32px) clamp(18px, 5.5vmin, 60px) clamp(10px, 2.6vmin, 24px);
+  text-align: center;
+  background:
+    radial-gradient(circle at 12% 18%, #35170f12 0 3px, transparent 4px) 0 0 / 16px 16px,
+    radial-gradient(circle at 82% 74%, #35170f10 0 3px, transparent 4px) 0 0 / 20px 20px,
+    var(--color-paper, #fff6df);
+  border: clamp(3px, 0.8vmin, 6px) solid var(--color-ink, #35170f);
+  border-radius: 12px 18px 9px 15px;
+  box-shadow: 0 0 0 2px var(--color-ink, #35170f), clamp(5px, 1.3vmin, 10px) clamp(6px, 1.5vmin, 12px) 0 var(--color-ink, #35170f);
+  transform: rotate(-2deg);
+  animation: match-intro-card var(--intro-duration, 1600ms) cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+
+.match-intro-card::before {
+  content: "";
+  position: absolute;
+  top: clamp(-9px, -1.6vmin, -5px);
+  left: 50%;
+  width: clamp(74px, 18vmin, 150px);
+  height: clamp(15px, 3.4vmin, 28px);
+  background: var(--color-shout, #ffd23f);
+  border: 2px solid var(--color-ink, #35170f);
+  box-shadow: 2px 2px 0 var(--color-ink, #35170f);
+  transform: translateX(-50%) rotate(1.5deg);
+}
+
+.match-intro-kicker {
+  font-size: clamp(9px, 2vmin, 16px);
+  font-weight: 800;
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+  color: var(--color-team-blue, #0f55ad);
+}
+
+.match-intro-title {
+  max-width: 100%;
+  font-size: clamp(38px, 11.5vmin, 108px);
+  font-weight: 900;
+  line-height: 0.88;
+  letter-spacing: 0.015em;
+  color: var(--color-shout, #ffd23f);
+  -webkit-text-stroke: clamp(3px, 0.75vmin, 7px) var(--color-ink, #35170f);
+  paint-order: stroke fill;
+  text-shadow: clamp(2px, 0.6vmin, 6px) clamp(3px, 0.8vmin, 7px) 0 var(--color-ink, #35170f);
+  transform-origin: 50% 60%;
+  animation: match-intro-title var(--intro-duration, 1600ms) cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+
+.match-intro-mode {
+  max-width: 100%;
+  padding: 0.06em 0.7em 0.12em;
+  font-size: clamp(15px, 4vmin, 38px);
+  font-weight: 900;
+  line-height: 1.15;
+  text-transform: uppercase;
+  color: var(--color-paper, #fff6df);
+  background: var(--color-team-red, #c4161c);
+  border: clamp(2px, 0.5vmin, 4px) solid var(--color-ink, #35170f);
+  box-shadow: 3px 4px 0 var(--color-ink, #35170f);
+  transform: skewX(-6deg) rotate(-1deg);
+}
+
+.match-intro-versus {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: center;
+  gap: 0.15em 0.5em;
+  max-width: 100%;
+  font-size: clamp(13px, 2.8vmin, 24px);
+  font-weight: 800;
+  line-height: 1.2;
+}
+
+.match-intro-versus b {
+  color: var(--color-team-red, #c4161c);
+  letter-spacing: 0.03em;
+}
+
+.match-intro-skip {
+  font-family: "Be Vietnam Pro", "Segoe UI", Tahoma, sans-serif;
+  font-size: clamp(8px, 1.7vmin, 12px);
+  font-weight: 600;
+  opacity: 0.7;
+}
+
+.match-intro-sr {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+@keyframes match-intro-sheet-left {
+  from { transform: translateX(0) skewX(0deg); }
+  to { transform: translateX(-135%) skewX(-12deg); }
+}
+
+@keyframes match-intro-sheet-right {
+  from { transform: translateX(0) skewX(0deg); }
+  to { transform: translateX(135%) skewX(10deg); }
+}
+
+@keyframes match-intro-sheet-diag {
+  from { transform: translate3d(0, 0, 0) rotate(0deg); }
+  to { transform: translate3d(-132%, -18%, 0) rotate(-7deg); }
+}
+
+@keyframes match-intro-card {
+  0% { opacity: 0; transform: translateY(26px) scale(0.72) rotate(-6deg); }
+  12% { opacity: 1; transform: translateY(-4px) scale(1.06) rotate(-1deg); }
+  18% { opacity: 1; transform: translateY(0) scale(1) rotate(-2deg); }
+  82% { opacity: 1; transform: translateY(0) scale(1) rotate(-2deg); }
+  100% { opacity: 0; transform: translateY(-16px) scale(0.95) rotate(-2deg); }
+}
+
+@keyframes match-intro-title {
+  0% { opacity: 0; transform: scale(0.6) rotate(4deg); }
+  14% { opacity: 1; transform: scale(1.1) rotate(-2deg); }
+  22% { opacity: 1; transform: scale(1) rotate(-1deg); }
+  82% { opacity: 1; transform: scale(1) rotate(-1deg); }
+  100% { opacity: 0; transform: scale(0.96) rotate(-1deg); }
+}
+
+/* Reduced motion: calm short fade with no sweeps or pops. */
+.match-intro[data-reduced="true"] {
+  background: rgb(53 23 15 / 55%);
+  animation: match-intro-reduced var(--intro-duration, 1400ms) ease both;
+}
+
+.match-intro[data-reduced="true"] .match-intro-wipe {
+  display: none;
+}
+
+.match-intro[data-reduced="true"] .match-intro-card,
+.match-intro[data-reduced="true"] .match-intro-title {
+  animation: none;
+}
+
+.match-intro[data-reduced="true"] .match-intro-title {
+  transform: none;
+}
+
+@keyframes match-intro-reduced {
+  0% { opacity: 0; }
+  10% { opacity: 1; }
+  85% { opacity: 1; }
+  100% { opacity: 0; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .match-intro {
+    background: rgb(53 23 15 / 55%);
+    animation: match-intro-reduced var(--intro-duration, 1400ms) ease both;
+  }
+
+  .match-intro-wipe {
+    display: none;
+  }
+
+  .match-intro-card,
+  .match-intro-title {
+    animation: none;
+  }
+
+  .match-intro-title {
+    transform: none;
+  }
+}
+
+/* Short landscape screens: tighten vertical spacing so the card never clips. */
+@media (max-height: 430px) {
+  .match-intro-card {
+    gap: 3px;
+    padding-top: 10px;
+    padding-bottom: 8px;
+  }
+
+  .match-intro-kicker {
+    display: none;
+  }
+
+  .match-intro-title {
+    font-size: clamp(30px, 12vmin, 52px);
+  }
+
+  .match-intro-mode {
+    font-size: clamp(13px, 4.2vmin, 20px);
+  }
+
+  .match-intro-versus {
+    font-size: clamp(11px, 3.4vmin, 16px);
+  }
+}
