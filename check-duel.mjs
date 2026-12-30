@@ -1556,12 +1556,14 @@ console.log('Neighbourhood cup checks passed')
   for (const root of [first,buildPlayer('goalkeeper',1)])
     assert.ok(parts(root).reduce((n,{geometry:g})=>n+(g.index??g.attributes.position).count/3,0)<=8000)
   const thigh=root=>root.getObjectByName('LeftThigh').quaternion
-  const rest=thigh(second).clone()
+  const shin=root=>root.getObjectByName('LeftShin').quaternion
+  const rest=thigh(second).clone(), restShin=shin(second).clone()
   const mixer=new AnimationMixer(first)
   mixer.clipAction(createPlayerClips().run).play()
   mixer.update(0.2)
-  assert.ok(thigh(first).angleTo(rest)>0.1)
+  assert.ok(thigh(first).angleTo(rest)>0.05 || shin(first).angleTo(restShin)>0.05)
   assert.equal(thigh(second).angleTo(rest),0)
+  assert.equal(shin(second).angleTo(restShin),0)
 }
 console.log('Player model cache checks passed')
 
@@ -4064,7 +4066,7 @@ console.log('Blue keeper checks passed')
   const A = await import('./src/game/entities/player/PlayerAnimations.ts')
   const { LocomotionStateMachine } = await import('./src/game/entities/player/LocomotionStateMachine.ts')
   const { FootPlantIK } = await import('./src/game/entities/player/FootPlantIK.ts')
-  const { GAITS, LOCOMOTION_DURATION, cycleReferenceSpeed, cycleTimeScale } = await import('./src/game/entities/player/LocomotionConfig.ts')
+  const { GAITS, LOCOMOTION_DURATION, cycleReferenceSpeed, cycleTimeScale, authoredStanceSpeed, isPlantLockFeasible } = await import('./src/game/entities/player/LocomotionConfig.ts')
   const { eventsBetween, nextEventTime, hasBallContact, REQUIRED_MARKERS } = await import('./src/game/entities/player/AnimationEvents.ts')
   const { AnimationMixer, Vector3, LoopOnce } = await import('three')
   const clips = A.createPlayerClips()
@@ -4075,12 +4077,20 @@ console.log('Blue keeper checks passed')
     assert.ok(clips[name].tracks.some(t => t.name === 'Hips.position[y]'), `${name} keeps vertical pelvis motion`)
     assert.ok(!clips[name].tracks.some(t => /^Hips\.position\[(x|z)\]$/.test(t.name)), `${name} has no root translation (no double movement)`)
   }
-  // Authored cyclic clips match their speed reference (within 5%): timeScale=1 has no stride/turf mismatch.
-  for (const [name, gait] of Object.entries(GAITS)) {
+  // Cyclic clips play at natural 1x at their reference speeds (no sped-up limb flailing).
+  for (const name of Object.keys(GAITS)) {
     const ref = cycleReferenceSpeed(name)
     assert.ok(ref > 0.2 && Number.isFinite(ref), `${name} reference speed positive`)
-    assert.ok(Math.abs(ref - 2 * gait.stride / (gait.duty * gait.duration)) < 1e-9)
+    assert.ok(authoredStanceSpeed(name) > 0.2, `${name} authored stance sweep positive`)
+    assert.equal(cycleTimeScale(name, ref), 1, `${name} is 1x at its natural reference speed`)
   }
+  assert.equal(isPlantLockFeasible('run', 6.4, 1), false, 'arcade run speed skips the short-leg gait lock')
+  assert.equal(isPlantLockFeasible('run', authoredStanceSpeed('run'), 1), true, 'matched stance speed may lock')
+  assert.equal(isPlantLockFeasible('run', authoredStanceSpeed('run') * 0.75, 1), false, 'below the enter band does not start a lock')
+  assert.equal(isPlantLockFeasible('run', authoredStanceSpeed('run') * 0.75, 1, true), true, 'an active lock holds through the hysteresis band')
+  assert.equal(isPlantLockFeasible('run', authoredStanceSpeed('run') * 0.6, 1, true), false, 'an active lock releases below the exit band')
+  assert.equal(cycleTimeScale('run', 0), 0.75, 'slow/zero speed clamps safely near 1x')
+  assert.equal(cycleTimeScale('sprint', 100), 1.15, 'extreme speed clamps safely near 1x')
   // Phase 1 clips stand on the turf, keep feet clear in swing, and distinguish walk / jog / run / sprint.
   const metrics = {}
   for (const name of locomotion) {
@@ -4150,6 +4160,9 @@ console.log('Blue keeper checks passed')
     const walkEvents = A.CLIP_EVENTS.walk
     const wrap = eventsBetween(walkEvents, walkEvents.duration - 0.01, walkEvents.duration + 0.02)
     assert.ok(wrap.length >= 1 && wrap.every(e => e.clipTime > walkEvents.duration - 0.01), 'looping markers wrap across cycle boundary')
+    const longSpan = eventsBetween(walkEvents, 0, walkEvents.duration * 10)
+    assert.equal(longSpan.length, walkEvents.events.length, 'looping markers report once per call even across many cycles')
+    assert.ok(longSpan.every(e => e.clipTime > 0 && e.clipTime <= walkEvents.duration * 10), 'looping marker times stay inside the requested span')
     const once = eventsBetween(A.CLIP_EVENTS.kick, 0, A.CLIP_EVENTS.kick.duration * 3)
     assert.equal(once.filter(e => e.kind === 'BallContact').length, 1, 'one-shot markers fire once')
     assert.ok(nextEventTime(walkEvents, 'FootPlant', 0) > 0)
@@ -4182,24 +4195,48 @@ console.log('Blue keeper checks passed')
     sm.reset(); run({ speed: 4.0 }); assert.equal(run({ speed: 0.3, acceleration: -60 }).clip, 'stop')
     assert.equal(run({ speed: 0, calm: false }, 1 / 60, 1).oneShot, true)
     assert.equal(run({ speed: 0 }, 1 / 60, 30).clip, 'athleticReady', 'stop settles into athleticReady')
-    // Local direction states.
-    sm.reset(); assert.equal(run({ speed: 3, localRight: 0.95, localForward: 0.1 }).clip, 'strafeRight')
-    sm.reset(); assert.equal(run({ speed: 3, localRight: -0.95, localForward: 0.1 }).clip, 'strafeLeft')
-    sm.reset(); assert.equal(run({ speed: 3, localRight: 0, localForward: -0.95 }).clip, 'backpedal')
-    // Turns.
-    sm.reset(); out = run({ speed: 4, turnRate: 6 }); assert.equal(out.clip, 'turnRight90'); assert.equal(out.oneShot, true)
-    assert.equal(run({ speed: 4, turnRate: 0 }, 1 / 60, 1).clip, 'turnRight90', 'turn one-shot holds until duration')
-    sm.reset(); assert.equal(run({ speed: 4, turnRate: -6 }).clip, 'turnLeft90')
-    sm.reset(); assert.equal(run({ speed: 4, turnRate: 12 }).clip, 'turn180')
-    // Turn cooldown prevents chained pivots.
-    sm.reset(); run({ speed: 4, turnRate: 6 }); run({ speed: 4, turnRate: 0 }, 1 / 60, 30)
-    assert.ok(run({ speed: 4, turnRate: 6 }).clip === 'turnRight90')
+    // Local direction states need a stable facing and a short hold so a turning lag never flashes a shuffle.
+    sm.reset(); assert.notEqual(run({ speed: 3, localRight: 0.95, localForward: 0.1 }).clip, 'strafeRight', 'single frame lag does not commit a strafe')
+    sm.reset(); assert.equal(run({ speed: 3, localRight: 0.95, localForward: 0.1 }, 1 / 60, 6).clip, 'strafeRight')
+    sm.reset(); assert.equal(run({ speed: 3, localRight: -0.95, localForward: 0.1 }, 1 / 60, 6).clip, 'strafeLeft')
+    sm.reset(); assert.equal(run({ speed: 3, localRight: 0, localForward: -0.95 }, 1 / 60, 6).clip, 'backpedal')
+    // A fast facing rotation is a turn, not a sideways shuffle, even when the target is lateral.
+    sm.reset(); run({ speed: 6.4, localRight: 0, localForward: 1 }, 1 / 60, 10)
+    assert.equal(run({ speed: 6.4, localRight: 0.95, localForward: 0.1, turnRate: 20 }).clip, 'run', 'high-speed lateral cut keeps the forward gait')
+    sm.reset(); run({ speed: 6.4, localRight: 0, localForward: 1 }, 1 / 60, 10)
+    assert.equal(run({ speed: 6.4, localRight: 0.2, localForward: 0.98, turnRate: 16 }).clip, 'run', 'small steering correction does not trigger a pivot')
+    // Turns key off facing-relative heading error at low/moderate speed.
+    sm.reset(); out = run({ speed: 2.5, localRight: 0.9, localForward: 0.3, turnRate: 6 })
+    assert.equal(out.clip, 'turnRight90'); assert.equal(out.oneShot, true)
+    assert.equal(run({ speed: 2.5, turnRate: 0 }, 1 / 60, 1).clip, 'turnRight90', 'turn one-shot holds at least its minimum play time')
+    sm.reset(); assert.equal(run({ speed: 2.5, localRight: -0.9, localForward: 0.3, turnRate: -6 }).clip, 'turnLeft90')
+    sm.reset(); assert.equal(run({ speed: 2.5, localRight: 0, localForward: -1, turnRate: 12 }).clip, 'turn180')
+    sm.reset(); assert.equal(run({ speed: 6.4, localRight: 0.9, localForward: 0.3, turnRate: 12 }).clip, 'run', 'high-speed running never snaps into a pivot one-shot')
+    // Pivot cancels once the facing catches up instead of dragging on while running again.
+    sm.reset(); run({ speed: 2.5, localRight: 0.9, localForward: 0.3, turnRate: 6 })
+    out = run({ speed: 2.5, localRight: 0, localForward: 1, turnRate: 0 }, 1 / 60, 12)
+    assert.equal(out.clip, 'walk', 'pivot resolves back to forward locomotion once aligned')
+    assert.equal(out.oneShot, false)
+    // Stop cancels if the player is already accelerating away again.
+    sm.reset(); run({ speed: 4.0 }); assert.equal(run({ speed: 0.3, acceleration: -60 }).clip, 'stop')
+    out = run({ speed: 1.2, localRight: 0, localForward: 1, acceleration: 20 }, 1 / 60, 6)
+    assert.notEqual(out.clip, 'stop', 'stop one-shot does not hold the player while moving again')
+    assert.equal(out.oneShot, false)
+    // Noisy acceleration on a steady run cannot flicker accelerate/decelerate.
+    sm.reset(); run({ speed: 6.4 })
+    for (let i = 0; i < 20; i++) assert.equal(run({ speed: 6.4, acceleration: i % 2 ? 30 : -30 }).clip, 'run', 'steady run ignores alternating acceleration noise')
+    // Turn cooldown prevents chained pivots after a cancelled turn.
+    sm.reset(); run({ speed: 2.5, localRight: 0.9, localForward: 0.3, turnRate: 6 })
+    run({ speed: 2.5, localRight: 0, localForward: 1, turnRate: 0 }, 1 / 60, 12)
+    assert.notEqual(run({ speed: 2.5, localRight: 0.9, localForward: 0.3, turnRate: 6 }).clip, 'turnRight90', 'cooldown blocks an immediate second pivot')
+    run({ speed: 2.5, localRight: 0, localForward: 1, turnRate: 0 }, 1 / 60, 18)
+    assert.equal(run({ speed: 2.5, localRight: 0.9, localForward: 0.3, turnRate: 6 }).clip, 'turnRight90', 'pivot is available again after cooldown')
     console.log('Animation Phase 1 state/event/clip checks passed', JSON.stringify(metrics))
   }
   // Foot plant lock + two-bone IK: matched stride holds the stance shoe to ~1 mm on the real rig,
   // and even an animation-rate mismatch is absorbed by pelvis drop instead of visible sliding.
   {
-    const runSpeed = 6.4
+    const runSpeed = authoredStanceSpeed('run')
     const dt = 1 / 60, frames = 150
     const drift = (solveIK, timeScale) => {
       const root = buildPlayer('home', 10)
@@ -4236,16 +4273,18 @@ console.log('Blue keeper checks passed')
       mixer.stopAllAction(); disposeSkeletons(root)
       return { max: errors.length ? Math.max(...errors) : 0, count: errors.length, drift: freeDrift.length ? Math.max(...freeDrift) : 0 }
     }
-    const locked = drift(true, A.strideTimeScale('run', runSpeed))
+    const locked = drift(true, 1)
     assert.ok(locked.count > 40, `IK locked feet on enough frames: ${locked.count}`)
     assert.ok(locked.max < 0.005, `planted foot lock max error ${locked.max.toFixed(4)} m`)
-    const matchedNoIk = drift(false, A.strideTimeScale('run', runSpeed))
-    // Simulate acceleration/under-rotated cadence: without IK the stance shoe drifts, with IK it stays planted.
-    const mismatchScale = A.strideTimeScale('run', runSpeed) * 0.72
+    const matchedNoIk = drift(false, 1)
+    // Simulate a cadence mismatch: without IK the stance shoe drifts further; with IK the pelvis
+    // drop is capped at 4 cm so the rig absorbs part of the error without snapping.
+    const mismatchScale = 0.72
     const freeMismatch = drift(false, mismatchScale)
     const lockedMismatch = drift(true, mismatchScale)
     assert.ok(freeMismatch.drift > 0.03, `unlocked stance shoe drifts under mismatch: ${freeMismatch.drift.toFixed(3)} m`)
-    assert.ok(lockedMismatch.max < 0.01, `IK absorbs cadence mismatch: ${lockedMismatch.max.toFixed(4)} m vs free ${freeMismatch.drift.toFixed(3)} m`)
+    assert.ok(lockedMismatch.max < 0.08, `IK cadence mismatch stays bounded without pelvis snap: ${lockedMismatch.max.toFixed(4)} m`)
+    assert.ok(lockedMismatch.max < freeMismatch.drift * 0.75, `IK reduces mismatch drift: ${lockedMismatch.max.toFixed(4)} vs ${freeMismatch.drift.toFixed(4)} m`)
     console.log('Animation Phase 1 foot IK checks passed', JSON.stringify({ lockedMax: +locked.max.toFixed(4), lockedFrames: locked.count, matchedFreeDrift: +matchedNoIk.drift.toFixed(3), mismatchFreeDrift: +freeMismatch.drift.toFixed(3), mismatchMax: +lockedMismatch.max.toFixed(4) }))
   }
 }

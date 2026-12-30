@@ -1,5 +1,12 @@
 # SÂN PHỦI · Version history
 
+## v0.46.1 - Fix running animation flicker/pop and play locomotion at natural 1x
+
+- Fixed the running-glitch regression in the Phase 1 state machine: pivots now require a real facing-relative heading error while facing is rotating (only at ≤ 3 m/s) and cancel once heading resolves instead of firing `turn180` on every steering correction; strafe/backpedal need a stable facing plus a 0.08 s hold; accelerate/decelerate use smoothed acceleration with hysteresis and align with facing (accelerate only below jog speed); `stop` cancels early when moving again. Zero single-frame shuffle/pivot flashes in runtime traces.
+- Locomotion playback is now natural **1x** (`LOCOMOTION_REFERENCE` matches typical gameplay speeds, timeScale clamped 0.75–1.15×, damped) instead of the previous 2.2–3.2× spin. Strides return near the original silhouette and flight hip-height no longer dips toward the lifted swing foot, removing the large body bounce/pop.
+- Added `isPlantLockFeasible` / `authoredStanceSpeed` so cyclic gait IK only locks when turf speed matches the authored stance sweep; pelvis drop is capped at 4 cm so mismatches never snap the body. One-shot/stop/pivot IK and tests remain.
+- Updated Phase 1 tests: `check-duel.mjs` adds no-flicker guards (high-speed cuts, small corrections, resolved pivots, stop cancel, acceleration noise, cooldown) and matched/capped-mismatch IK checks; `motion-checks.mjs` validates natural 1x cadence. Mocap retarget output documented as real-time 1x. Version synced to **0.46.1** in `package.json`, `package-lock.json` and `index.html`.
+
 ## v0.46.0 - Animation Phase 1: 15-clip locomotion, state machine, markers, foot IK and debug lab
 
 - Added the full Phase 1 locomotion set (`idle`, `athleticReady`, `walk`, `jog`, `run`, `sprint`, `accelerate`, `decelerate`, `stop`, `turnLeft90`, `turnRight90`, `turn180`, `strafeLeft`, `strafeRight`, `backpedal`) on the existing semi-chibi rig without changing proportions, clothing, hair, skeleton, camera or gameplay rules.

@@ -480,6 +480,7 @@ export function createPlayerClips(): Record<ClipName, THREE.AnimationClip> {
     const times = Array.from({ length: 41 }, (_, i) => i * duration / 40)
     const rotations = joints.map((): number[] => [])
     const heights: number[] = [], hipScales: number[] = [], spineScales: number[] = []
+    const airs: number[] = []
     times.forEach((_, i) => {
       const p = pose(name, i / 40, duration)
       const wide = (y: number) => [1 / Math.sqrt(y), y, 1 / Math.sqrt(y)]
@@ -493,9 +494,31 @@ export function createPlayerClips(): Record<ClipName, THREE.AnimationClip> {
       })
       // The lowest part of the pose rests on the ground, so the feet never sink or float.
       heights.push((p.air ?? 0) - gauge.lowest())
+      airs.push(p.air ?? 0)
       hipScales.push(...hips)
       spineScales.push(...spine)
     })
+    // During a run/sprint flight phase both feet are lifted, so grounding the lowest sole would
+    // pull the whole body down instead of letting it fly. Interpolate the stance hip height across
+    // the flight window and add only the real airborne rise; this removes the 10+ cm body bounce/pop.
+    const gait = GAITS[name as CycleLocomotionClip]
+    if (gait && gait.flight > 0) {
+      const wrap = (value: number) => value - Math.floor(value)
+      const stance = (t: number) => wrap(t) <= gait.duty + 1e-9 || wrap(t + 0.5) <= gait.duty + 1e-9
+      const stanceIndices: number[] = []
+      times.forEach((_, i) => { if (stance(i / 40)) stanceIndices.push(i) })
+      times.forEach((_, i) => {
+        if (stance(i / 40)) return
+        let prev = stanceIndices[0], next = stanceIndices[stanceIndices.length - 1]
+        for (const index of stanceIndices) {
+          if (index <= i) prev = index
+          if (index > i) { next = index; break }
+        }
+        const span = next - prev
+        const k = span > 0 ? (i - prev) / span : 0
+        heights[i] = THREE.MathUtils.lerp(heights[prev], heights[next], k) + airs[i]
+      })
+    }
     return [name, new THREE.AnimationClip(name, duration, [
       ...joints.map((joint, j) => new THREE.QuaternionKeyframeTrack(`${joint}.quaternion`, times, rotations[j])),
       new THREE.NumberKeyframeTrack('Hips.position[y]', times, heights),

@@ -13,6 +13,8 @@ const SOLE_LOCAL = new THREE.Vector3(0, -BODY.field.sole, SOLE_Z)
 const PLANT_ENTER = 0.022
 const PLANT_EXIT = 0.048
 const MAX_REACH_MARGIN = 0.001
+/** Never sink the whole body more than this in one frame; an unreachable lock accepts a little slide instead of a pop. */
+const MAX_PELVIS_DROP = 0.04
 
 type FootSide = 'left' | 'right'
 
@@ -34,6 +36,7 @@ export class FootPlantIK {
   private readonly l1 = BODY.field.knee
   private readonly l2 = SOLE_LOCAL.length()
   private clip = ''
+  private pelvisDropBudget = 0
 
   // Scratch objects reused every frame (no per-frame allocations).
   private readonly sole = new THREE.Vector3()
@@ -78,9 +81,9 @@ export class FootPlantIK {
   lockTarget(side: FootSide): THREE.Vector3 | null { return this.locks[side] }
 
   /** Call after AnimationMixer.update and before scene rendering. */
-  update(clip: string, dt: number, active = true, clipTime = 0) {
+  update(clip: string, dt: number, active = true, clipTime = 0, lockAllowed = true) {
     if (!active || !(dt > 0)) return
-    if (!IK_CLIPS.has(clip)) {
+    if (!IK_CLIPS.has(clip) || !lockAllowed) {
       this.reset()
       return
     }
@@ -97,6 +100,8 @@ export class FootPlantIK {
     const groundY = this.root.getWorldPosition(this.a).y
     const gait = GAITS[clip as CycleLocomotionClip]
     const phase = gait ? ((clipTime % gait.duration) + gait.duration) % gait.duration / gait.duration : 0
+    // Shared by both legs for this frame so double support cannot double the 4 cm pelvis cap.
+    this.pelvisDropBudget = MAX_PELVIS_DROP
     for (const side of ['left', 'right'] as const) {
       if (gait) {
         // Exact FootPlant..FootLift windows from the authored marker schedule.
@@ -157,7 +162,9 @@ export class FootPlantIK {
     // If the authored pelvis is a few centimetres too high for the locked foot, let the pelvis
     // sink instead of stretching or dragging the planted shoe. Mixer.update resets it next frame.
     if (rawDistance > maxReach) {
-      this.hips.position.y -= rawDistance - maxReach
+      const drop = Math.min(rawDistance - maxReach, this.pelvisDropBudget)
+      this.pelvisDropBudget -= drop
+      this.hips.position.y -= drop
       this.hips.updateMatrixWorld(true)
       thigh.getWorldPosition(this.hip)
       this.dir.subVectors(this.target, this.hip)

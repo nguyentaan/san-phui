@@ -77,9 +77,9 @@ Consequences for animation:
   `strafeRight`, `backpedal`) are authored as two-step cycles with a planted stance phase and a
   lifted swing phase. `GAITS` stores duration, duty factor, stride, hip drop, lift, arm/elbow
   amplitudes, lean, hip/shoulder counter-rotation, pelvis/spine roll, flight height and direction.
-- `cycleReferenceSpeed(name) = 2 * stride / (duty * duration)` is the clip's authored ground
-  speed. `cycleTimeScale(name, speed)` = clamped/damped `speed / reference` drives
-  `AnimationAction.timeScale`, so stance-foot travel matches ground travel at every speed.
+- `LOCOMOTION_REFERENCE` stores the natural playback speed of each cyclic clip (explicit table,
+  not a stride formula); `cycleTimeScale(name, speed)` is the speed/reference ratio clamped to
+  0.75–1.15 (damping happens in `PlayerModel` with `AnimationAction.timeScale`).
 - `accelerate` is a low, forward-leaning drive cycle; `decelerate` is a braking cycle with a
   slight backward lean and wider base; `backpedal` reverses the leg cycle while the torso stays
   upright; strafes use planar lateral leg IK with a lean into the step and square chest.
@@ -94,15 +94,19 @@ Input (`LocomotionInput`): requested clip, `speed`, `localRight`, `localForward`
 
 Priority:
 
-1. One-shot stop/pivot continues until its authored duration, then returns to normal selection.
+1. A one-shot stop/pivot plays only while justified: pivots hold at least 0.14 s and cancel once
+   heading error resolves (or speed stops), stop cancels once speed rises again; otherwise it
+   finishes and returns to normal selection.
 2. Hero close-up/calm play settles to `idle`.
-3. Sharp facing change while moving (`|turnRate| ≥ 3.2 rad/s`, `≥ 8.5` for 180°, 0.42 s cooldown)
-   selects `turnRight90` / `turnLeft90` / `turn180`.
+3. A real heading error while facing is rotating at ≤ 3 m/s (`|heading error| ≥ 0.9 rad`,
+   `≥ 2.2 rad` for 180°, `|turnRate| ≥ 1.8 rad/s`, 0.45 s cooldown) selects
+   `turnRight90` / `turnLeft90` / `turn180`.
 4. Crossing below `0.8 m/s` after moving triggers one `stop` (0.18 s cooldown).
-5. Local movement direction selects `backpedal` or `strafeLeft`/`strafeRight`; otherwise forward
-   movement uses acceleration (> +10 m/s²) → `accelerate`, braking (< −14 m/s²) → `decelerate`,
-   else speed bands walk (< 2.8), jog (< 5.0), run (< 7.6), sprint, each with ±0.22 m/s
-   hysteresis so speeds near a boundary cannot flicker.
+5. Local movement direction with a stable facing (0.08 s hold) selects `backpedal` or
+   `strafeLeft`/`strafeRight`; otherwise forward movement uses smoothed acceleration
+   (`+10 → +5 m/s²`) → `accelerate` (below jog speed) or (`−14 → −6 m/s²`) → `decelerate`
+   while aligned with facing, else speed bands walk (< 2.8), jog (< 5.0), run (< 7.6), sprint,
+   each with ±0.22 m/s hysteresis so speeds near a boundary cannot flicker.
 6. Stationary in play → `athleticReady`; calm/no play → `idle`.
 
 The state machine returns the clip, whether it changed, one-shot flag, speed-synced `timeScale`,
@@ -110,20 +114,55 @@ crossfade duration and a human-readable reason. `PlayerModel` still handles acti
 (`kick`, `pass`, `tackle`, `fall`, `celebrate*`) before the machine so existing gameplay timing
 is preserved.
 
+#### Stability guards (running-glitch fix)
+
+Early Phase 1 tuning clicked every couple of frames while running because instantaneous yaw rate
+and speed derivatives were used raw. The state machine now guards transitions:
+
+- **Pivots key off facing-relative heading error, not yaw rate.** `atan2(localRight, localForward)`
+  must exceed 51° (126° for `turn180`) while facing is actually rotating, at ≤ 3 m/s. A 180 pivot
+  can no longer fire on a small steering correction or at sprint speed. Pivots cancel once the
+  heading error resolves (after a 0.14 s minimum play), so a pivot never drags on while the player
+  is already running again; a 0.45 s cooldown blocks chained pivots.
+- **Strafe/backpedal need a stable facing and a 0.08 s hold.** A one-frame facing lag during a
+  cut no longer flashes `strafeLeft/Right` or `backpedal`.
+- **Accelerate/decelerate use smoothed acceleration with hysteresis** (`+10 → +5`,
+  `−14 → −6 m/s²`), apply only while movement is aligned with facing (`≤ 0.5 rad`), and
+  `accelerate` only below jog speed. Alternating physics jitter cannot flicker them.
+- **One-shots recover early when gameplay moves on:** `stop` cancels if speed rises above
+  1.05 m/s after its minimum 0.06 s, and turn clips cancel when heading resolves.
+- **Natural 1x locomotion playback.** `LOCOMOTION_REFERENCE` maps typical gameplay speeds to
+  playback rate 1.0 (`walk 2.5`, `jog 4.6`, `run 6.4`, `sprint 9.2`, `accelerate 4.2`,
+  `decelerate 3.2`, strafes/backpedal `3.0 m/s`), clamped to 0.75–1.15× and damped. Previously
+  the formula-derived references (~0.6–4.2 m/s) spun the legs at 2.2–3.2×, which read as frantic
+  limb flailing and 8–11 cm body pops. Strides return near the original silhouette so the boot
+  does not tilt 45° on the shin-only rig, and flight hip height now interpolates stance height +
+  airborne rise instead of grounding the lowest swing foot (removing the downward body dip).
+- **Plant-lock IK is feasibility-gated in game.** `isPlantLockFeasible` locks a cyclic gait foot
+  only while turf speed stays within the authored stance sweep (`authoredStanceSpeed`): enter at
+  0.78–1.30×, hold until 0.68–1.45× so the lock cannot toggle frame-to-frame at the boundary.
+  Arcade run/sprint speeds use natural authored strides (accepting some short-leg slide) instead
+  of over-extending the leg; when the lock is active, pelvis drop is capped at 4 cm total per
+  frame (shared across both legs) so an unexpected mismatch slides slightly instead of snapping.
+
 ### Crossfades, phase continuity and IK
 
-- Transition crossfades: locomotion 0.14 s, accelerate 0.11 s, stop 0.10 s, turn 0.10 s, action
-  0.07 s, recovery 0.12 s. Crossfades use `AnimationAction.fadeIn/fadeOut`.
+- Transition crossfades: locomotion 0.14 s, accelerate 0.11 s, stop 0.10 s, turn 0.10 s,
+  kick/pass action 0.06 s, other actions 0.12 s, recovery 0.12 s. Crossfades use
+  `AnimationAction.fadeIn/fadeOut`.
 - Normalized stride phase (`time / duration`) is carried across cyclic locomotion switches; a
   per-player deterministic phase offset (number/team) keeps NPC legs from moving in lockstep.
-- `cycleTimeScale` is damped each frame (`LOCOMOTION_SYNC.damp = 14`); paused frames (`dt = 0`)
-  do not change timeScale or advance the mixer.
+- `cycleTimeScale` is damped each frame (`LOCOMOTION_SYNC.damp = 10`) and clamped to
+  0.75–1.15× so clips stay at natural 1x; paused frames (`dt = 0`) do not change timeScale or
+  advance the mixer.
 - `FootPlantIK` runs after `mixer.update` and before rendering for outfield/field bots (skipped
-  for the special close-up hero and paused frames). For cyclic clips it uses the exact marker
-  schedule (`FootPlant`→`FootLift` is planted); for one-shots it uses a sole-clearance window.
-  While planted it remembers the world-space sole point at contact and solves the two-bone
-  `Thigh`/`Shin` chain toward it. If the hip is too high for the locked foot, the pelvis sinks
-  instead of stretching the leg; the mixer rewrites the authored pelvis height next frame.
+  for the special close-up hero, paused frames, and cyclic gaits whose turf speed is outside the
+  feasibility band). For cyclic clips it uses the exact marker schedule
+  (`FootPlant`→`FootLift` is planted); for one-shots it uses a sole-clearance window. While
+  planted it remembers the world-space sole point at contact and solves the two-bone
+  `Thigh`/`Shin` chain toward it. If the hip is too high for the locked foot, the pelvis sinks by
+  at most 4 cm per frame with the mixer rewriting height next frame; larger mismatches are
+  rejected by the feasibility gate instead of dragging the body.
 - The IK uses no per-frame allocations and does not add bones or geometry. Because the rig has no
   ankle/foot bone, foot pitch still follows the authored shin; flat-foot roll would require a
   future rig extension and re-weighting.
@@ -173,12 +212,13 @@ It parses the FBX with Three.js `FBXLoader` (no new dependency), maps the Rokoko
 rotations from the source's first frame onto the target rest pose from `buildPlayer`, scales
 hips translation from centimetres to the semi-chibi hip height, strips horizontal root travel
 (gameplay owns translation), and writes a JSON track set (target joint names, sample times,
-quaternions, scaled hips height) for a future `AnimationClip` builder. The game rig's `Left`/
-`Right` bone names sit on opposite world X sides from the Rokoko naming, so the tool maps by
-world side (source Left ↔ target Right). Phase 2+ should add foot-bone/IK and per-clip contact
-markers when those mocap clips are first wired in. Idle/locomotion mocap still requires a
-separately licensed locomotion pack (for example Mixamo) if fully mocap locomotion is required
-later.
+quaternions, scaled hips height) for a future `AnimationClip` builder. The source clip duration
+is preserved at real-time **1x** (sampling at 30 fps does not change speed); do not time-scale
+retargeted clips above 1x when wiring them into Phases 2–4. The game rig's `Left`/`Right` bone
+names sit on opposite world X sides from the Rokoko naming, so the tool maps by world side
+(source Left ↔ target Right). Phase 2+ should add foot-bone/IK and per-clip contact markers when
+those mocap clips are first wired in. Idle/locomotion mocap still requires a separately licensed
+locomotion pack (for example Mixamo) if fully mocap locomotion is required later.
 
 ## 4. What is intentionally not in this PR
 
@@ -208,12 +248,14 @@ Open `/?animDebug=1` (dev server or build). The normal match route is unaffected
 
 Run in the worktree:
 
-- `node motion-checks.mjs` — stride sync/additive lean/foot-slip proxy/goal impact (existing).
+- `node motion-checks.mjs` — 1x stride reference/cadence, additive lean, foot-slip proxy/goal
+  impact (existing).
 - `node check-duel.mjs` — includes Phase 1 checks: all 15 clips exist with matching durations,
-  no horizontal root translation, cyclic clips match their reference speed formula, ground
+  no horizontal root translation, natural 1x references and plant-lock feasibility, ground
   penetration/foot lift/mirroring metrics, marker coverage and timing, state-machine
-  transitions/hysteresis/one-shots/cooldowns, and real-rig foot-plant IK lock accuracy
-  (matched cadence and simulated cadence mismatch) vs unlocked drift.
+  transitions/hysteresis/one-shots/cooldowns, no-flicker running/turn/stop guards, and real-rig
+  foot-plant IK lock accuracy (matched cadence = 0.9 mm max; capped cadence mismatch stays
+  bounded) vs unlocked drift.
 - `npm run build` — TypeScript strict build + production bundle.
 - `npm run lint -- src ...` — no new errors.
 - `node keeper-arena.mjs` / `node keeper-scenes.mjs` — keeper regressions (expected unaffected).
@@ -225,5 +267,10 @@ Known limits / follow-ups:
 - The rig's rigid single-bone skinning and missing ankle bone mean planted feet lock at the sole
   reference point but shoe pitch still follows the shin; a future rig pass can add `Foot` bones
   and foot-roll IK without changing silhouettes.
+- Because the short semi-chibi legs cannot plant at arcade run/sprint speeds without spinning
+  them faster than 1x, locomotion now prioritizes natural 1x cadence; feet can slide somewhat at
+  top speed and cyclic gait IK is skipped when the turf speed does not match the authored stance
+  sweep. A rig with foot bones plus longer stride geometry (or slower gameplay speeds) would
+  close that gap without reintroducing the jitter regression.
 - The performance is tuned on desktop browser checks; 60 fps target is maintained by reusing
   mixer actions and no per-frame allocations in IK (see browser smoke results in PR).
