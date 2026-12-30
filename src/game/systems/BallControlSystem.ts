@@ -3,7 +3,7 @@ import type { RapierRigidBody } from '@react-three/rapier'
 import { gameRuntime } from '../core/GameRuntime'
 import { BALL_CONFIG } from '../core/AssetConfig'
 import { emit } from '../core/GameEvents'
-import { LOB_FLIGHT, SPECIAL_CONFIG, TACKLE_CONFIG } from '../core/GameConfig'
+import { LOB_FLIGHT, SPECIAL_CONFIG, STRIKE_CONTACT, TACKLE_CONFIG } from '../core/GameConfig'
 import { recordStrike } from './Match'
 
 /** The goal is always the target. The three aim keys choose a point inside the posts. */
@@ -125,8 +125,9 @@ export function touchBall(body: RapierRigidBody, time: number, previousTouch: nu
   const action = gameRuntime.action
   const speed = gameRuntime.playerVelocity.length()
   const windingUp = (action === 'kick' || action === 'pass') && !gameRuntime.ballActionConsumed
+  const contact = action === 'kick' ? STRIKE_CONTACT.kick : STRIKE_CONTACT.pass
   const striking = (action === 'kick' || action === 'pass') && (held || dx * fx + dz * fz > 0) &&
-    gameRuntime.actionTime >= (action === 'kick' ? 0.25 : 0.19) && gameRuntime.actionTime < 0.36 && !gameRuntime.ballActionConsumed
+    gameRuntime.actionTime >= contact && gameRuntime.actionTime < 0.36 && !gameRuntime.ballActionConsumed
   if (striking) {
     if (action === 'kick') shootBall(body)
     else {

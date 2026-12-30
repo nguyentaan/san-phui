@@ -1,8 +1,8 @@
 # SÂN PHỦI · Version history
 
-## v0.39.2 · Frame-rate independent player movement (P1)
+## v0.41.1 · Frame-rate independent player movement (P1)
 
-First numbered 0.38.1.
+Originally numbered 0.39.2 on v0.39.1; merged after v0.41.0 as 0.41.1.
 
 - Fixed the P1-08 integration gap: `MovementSystem.updateMovement` now advances position with trapezoidal integration (`0.5 * (v_old + v_new) * dt`) after limiting the velocity change, and `updateTackle` integrates the slide speed curve `10 * max(0, 1 - (t/0.5)^2)` trapezoidally over `[t, t + dt]` along the fixed facing. Steady speeds stay 6.4 m/s walking / 9.2 m/s sprinting, acceleration/deceleration/plant-foot 2.6 m/s cap and facing rotation `1 - exp(-16 * dt)` are unchanged; tackle/follow-through/stun timings are unchanged.
 - Kept the gameplay sequence parity after the integration fix: `ChibiPlayer.tsx` and `match-sim.mjs` publish `gameRuntime.playerVelocity` from the movement state's velocity instead of the old `displacement / dt` shortcut (the old semi-implicit integrator made those identical), so ball-touch prediction behaves as before. (`ChibiPlayer.tsx` also drops the now-unneeded pre-movement position snapshot for that calculation.)
@@ -24,6 +24,18 @@ First numbered 0.38.1.
   All run-ins remain ≤40% (under the 50% G-05 ceiling) and no row moves by more than 15 pp from the v0.38.0 baseline; the 5v5 normal run-in (+15 pp) and scripted normal (−15 pp) sit exactly at the 15 pp boundary after deterministic trajectory divergence.
 - `npm run build`, `npm run lint` (full and scoped), `node check-duel.mjs`, `node keeper-arena.mjs` (normal/easy/hard seed 1729), `node keeper-scenes.mjs` and `node browser-check.mjs` (all 26 checks incl. upstream theme, F1–F4 and goal cinematics; no console errors) pass. Version synced to 0.38.1 in `package.json`, root `package-lock.json` entries and `index.html`; `@opencode-ai/sdk` preserved.
 - 5v5 on Vừa eased after this change: blue chases the ball at 6.3 m/s instead of 6.8 (Dễ 5.8). Scripted player, seeds 7001–7160: 55% wins (4.8–3.3) before, 79% (5.7–1.9) after, main 78%. Run-in, seeds 7001–7080: 16% before, 29% after. Other sizes and levels are unchanged.
+
+## v0.41.0 · Goalkeeper dive and distribution polish
+
+- Keeper dives and jump catches now carry a stronger airborne arc: shoulders, arms and legs scissor toward the ball while the commit and contact poses stay on then-established collision path.
+- Clean catches are cushioned and cradled onto the landing side while the ball is dead; recovery unwinds the chest and brings the gloves back up.
+- Keeper kick deliveries use a smoother bounded wind-up arc, and arm deliveries add a post-release follow-through sweep without changing release velocity or origin.
+- Keeper scene checks now split metre and radian channels and sample post-release follow-through.
+
+## v0.40.0 · Smoother footwork and strikes
+
+- Refined outfield strides, shot wind-up and follow-through, and the shorter inside-foot pass.
+- Ball contact timing, movement speeds, and controls are unchanged.
 
 ## v0.39.1 · A ball you can see on a phone
 

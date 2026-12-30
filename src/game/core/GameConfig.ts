@@ -14,6 +14,9 @@ export const PLAYER_CONFIG = {
 /** Seconds a high pass takes to come down on the teammate it is meant for. */
 export const LOB_FLIGHT = 1.06
 
+/** Foot contact times (seconds from the key press) shared by ball striking and the outfield kick/pass clips. */
+export const STRIKE_CONTACT = { kick: 0.25, pass: 0.19 } as const
+
 /**
  * Human-controlled goalkeeper carrying the ball during a keeper restart.
  * Local depth is measured from the keeper's own goal line; margins keep the

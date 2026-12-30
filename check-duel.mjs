@@ -3582,3 +3582,100 @@ console.log('Blue keeper checks passed')
 
   console.log('Player movement precision checks passed',JSON.stringify(movementMetrics))
 }
+
+// Outfield animation polish (P8): planted stride, weight shift, arm counterbalance, and kick/pass strike beats.
+{
+  const {buildPlayer}=await import('./src/game/entities/player/PlayerRig.ts')
+  const {createPlayerClips,ACTION_DURATION,CONTACT_TIME,STRIKE_TIMING}=await import('./src/game/entities/player/PlayerAnimations.ts')
+  const {AnimationMixer,Vector3,Euler,LoopOnce}=await import('three')
+  assert.deepEqual(CONTACT_TIME,{kick:0.25,pass:0.19},'Animation contact frames match gameplay strike timing')
+  for(const kind of ['kick','pass']) assert.equal(STRIKE_TIMING[kind].contact,CONTACT_TIME[kind],`${kind} authored contact matches gameplay`)
+  assert.deepEqual([ACTION_DURATION.kick,ACTION_DURATION.pass,ACTION_DURATION.tackle,ACTION_DURATION.fall,ACTION_DURATION.celebrate],[0.65,0.5,0.85,1.3,1.8])
+  // Changing animation code must not change simulation timing: a strike happens only at/after the contact frame.
+  for(const [kind,contact] of Object.entries(CONTACT_TIME)) for(const [time,struck] of [[contact-0.012,false],[contact,true]]){
+    const world=new R.World({x:0,y:-9.81,z:0})
+    world.createCollider(R.ColliderDesc.cuboid(16,0.1,10).setTranslation(0,-0.1,0))
+    const ball=world.createRigidBody(R.RigidBodyDesc.dynamic().setTranslation(0,b.radius,0.7).setLinearDamping(b.linearDamping).setAngularDamping(b.angularDamping))
+    world.createCollider(R.ColliderDesc.ball(b.radius).setMass(b.mass).setFriction(b.friction).setRestitution(b.restitution),ball)
+    g.playerPosition.set(0,0.66,0); g.playerVelocity.set(0,0,0)
+    Object.assign(g,{controllingBall:true,action:kind,actionTime:time,ballActionConsumed:false,playerFacing:0,strikeKind:null,lofted:false,throughPass:false,passPower:0.5,shotAngle:0,shotDistance:5,shotPower:0.5,shotStyle:'normal',specialShot:false})
+    touchBall(ball,1,-1,b.radius)
+    assert.equal(g.ballActionConsumed,struck,`${kind} contact at ${contact} s`)
+    if(struck) assert.equal(g.strikeKind,kind)
+    world.free()
+  }
+  const clips=createPlayerClips()
+  const rigFor=name=>{
+    const root=buildPlayer('home',10), mixer=new AnimationMixer(root), clip=clips[name]
+    const action=mixer.clipAction(clip)
+    // One-shot clips clamp at their last frame like PlayerModel; looping clips wrap.
+    if(name==='kick'||name==='pass'){ action.setLoop(LoopOnce,1); action.clampWhenFinished=true }
+    action.play()
+    const at=time=>{
+      mixer.setTime(time); root.updateMatrixWorld(true)
+      const point=(side,z)=>{ const v=new Vector3(0,-0.43,z).applyMatrix4(root.getObjectByName(side+'Shin').matrixWorld); return {y:v.y,z:v.z} }
+      const foot=side=>{ const sole=point(side,0.045), toe=point(side,0.17), heel=point(side,-0.085); return {sole,toe,heel,ground:Math.min(sole.y,toe.y,heel.y),z:sole.z} }
+      const rot=joint=>{ const e=new Euler().setFromQuaternion(root.getObjectByName(joint).quaternion,'YXZ'); return {x:e.x,y:e.y,z:e.z} }
+      return {left:foot('Left'),right:foot('Right'),hips:new Vector3().setFromMatrixPosition(root.getObjectByName('Hips').matrixWorld),L:rot('LeftArm'),R:rot('RightArm'),SP:rot('Spine'),HR:rot('Hips')}
+    }
+    return {clip,at}
+  }
+  const gait={walk:{lift:0.05,roll:0.03,counter:0.85},run:{lift:0.15,roll:0.05,counter:0.85},sprint:{lift:0.22,roll:0.06,counter:0.8}}
+  for(const [name,need] of Object.entries(gait)){
+    const {clip,at}=rigFor(name)
+    const n=120, samples=Array.from({length:n},(_,i)=>at(clip.duration*i/n))
+    let minPoint=Infinity, cross=0, legSq=0, armSq=0, rollMin=Infinity, rollMax=-Infinity, spineMin=Infinity, spineMax=-Infinity, hipMin=Infinity, hipMax=-Infinity
+    for(const s of samples){
+      minPoint=Math.min(minPoint,s.left.ground,s.right.ground,s.left.sole.y,s.right.sole.y)
+      const legForward=s.left.z-s.right.z, armForward=(-s.R.x)-(-s.L.x)
+      cross+=legForward*armForward; legSq+=legForward*legForward; armSq+=armForward*armForward
+      rollMin=Math.min(rollMin,s.HR.z); rollMax=Math.max(rollMax,s.HR.z)
+      spineMin=Math.min(spineMin,s.SP.z); spineMax=Math.max(spineMax,s.SP.z)
+      hipMin=Math.min(hipMin,s.hips.y); hipMax=Math.max(hipMax,s.hips.y)
+    }
+    assert.ok(minPoint>-0.02,`${name} feet stay above turf: ${minPoint}`)
+    for(const side of ['left','right']){
+      const grounds=samples.map(s=>s[side].ground)
+      const lift=Math.max(...grounds)-Math.min(...grounds)
+      assert.ok(lift>need.lift,`${name} ${side} foot lifts clear: ${lift}`)
+      // In-place gait: while the foot is on the ground it travels backward in the character's local space
+      // (treadmill-style stance), never forward, smoothly. This measures local stance motion, not world foot locking;
+      // world slip at match speed is a documented procedural residual.
+      let prev=null, worstForward=0
+      for(const s of samples){
+        if(s[side].ground>0.02){ prev=null; continue }
+        if(prev){
+          const dz=s[side].z-prev.z
+          worstForward=Math.max(worstForward,dz)
+        }
+        prev=s[side]
+      }
+      assert.ok(worstForward<0.03,`${name} ${side} planted foot does not slide forward: ${worstForward}`)
+    }
+    assert.ok(rollMax-rollMin>need.roll,`${name} hips shift weight side to side: ${rollMax-rollMin}`)
+    assert.ok(spineMax-spineMin>need.roll,`${name} torso leans over the stance leg: ${spineMax-spineMin}`)
+    assert.ok(hipMax-hipMin>0.02,`${name} has step bounce: ${hipMax-hipMin}`)
+    assert.ok(cross/Math.sqrt(legSq*armSq)>need.counter,`${name} arms counterbalance the legs: ${cross/Math.sqrt(legSq*armSq)}`)
+  }
+  for(const [name,contact] of Object.entries(CONTACT_TIME)){
+    const {clip,at}=rigFor(name), timing=STRIKE_TIMING[name]
+    const windTime=timing.wind, followTime=timing.follow
+    const start=at(0), wind=at(windTime), hit=at(contact), follow=at(followTime), end=at(clip.duration), clamped=at(clip.duration+0.4)
+    let minPoint=Infinity
+    for(let i=0;i<120;i++){ const s=at(clip.duration*i/119); minPoint=Math.min(minPoint,s.left.ground,s.right.ground,s.left.sole.y,s.right.sole.y) }
+    assert.ok(minPoint>-0.02,`${name} feet stay above turf: ${minPoint}`)
+    // Support foot stays planted while the kicking foot coils behind, strikes ahead, and follows through high.
+    assert.ok(wind.left.ground<0.03&&hit.left.ground<0.03&&follow.left.ground<0.03,`${name} support foot stays planted`)
+    assert.ok(Math.max(start.left.z,wind.left.z,hit.left.z,follow.left.z,end.left.z)-Math.min(start.left.z,wind.left.z,hit.left.z,follow.left.z,end.left.z)<0.05,`${name} support foot does not slide`)
+    assert.ok(wind.right.z<-0.25&&wind.right.ground>0.02,`${name} clear wind-up behind the body`)
+    assert.ok(hit.right.z>0.35,`${name} kicks through the ball at ${contact} s: ${hit.right.z}`)
+    assert.ok(hit.right.z-hit.left.z>0.15,`${name} strike foot leads the support foot`)
+    assert.ok(follow.right.ground>hit.right.ground+0.1,`${name} visible follow-through lift`)
+    assert.ok(hit.SP.z>0.04,`${name} leans over the planted leg`)
+    assert.ok(Math.abs(wind.SP.y)>0.2&&Math.sign(wind.SP.y)!==Math.sign(follow.SP.y),`${name} torso coils and unwinds`)
+    assert.ok(Math.sign(wind.L.x-wind.R.x)!==Math.sign(follow.L.x-follow.R.x)&&Math.abs(follow.L.x-follow.R.x)>0.4,`${name} arms counter-swing through the kick`)
+    assert.ok(Math.abs(start.left.z-end.left.z)<0.02&&Math.abs(start.right.z-end.right.z)<0.02,`${name} settles back to the ready pose`)
+    assert.ok(Math.abs(clamped.left.z-end.left.z)<1e-6&&Math.abs(clamped.right.z-end.right.z)<1e-6&&Math.abs(clamped.right.ground-end.right.ground)<1e-6,`${name} one-shot clamp holds the final ready pose`)
+  }
+  console.log('Outfield animation polish checks passed')
+}

@@ -198,7 +198,20 @@ export function createKeeper() {
       }
     }
 
+    // Reach drives every save pose; at contact reach is 1, so the collider/interception pose is unchanged.
     const w = reach
+    const arcPose = arc * w
+    const windClamped = Math.min(1, Math.max(0, wind))
+    const followClamped = Math.min(1, Math.max(0, follow))
+    // Delayed follow-through arc and a bounded-slope wind-up arc for kick deliveries (leg only, so the held-ball
+    // hand midpoint and release origin are untouched). Arm deliveries keep the exact baseline wind-up path.
+    const windArc = Math.sin(Math.PI * windClamped)
+    const kickArc = Math.min(1, Math.min(windClamped, 1 - windClamped) * 2.1)
+    const followArc = Math.sin(Math.PI * followClamped)
+    const outcome = m.outcome
+    const confirmed = outcome === 'catch' || outcome === 'spill' ? 1 : 0
+    const caught = outcome === 'catch' ? 1 : 0
+    const side = aim < 0 ? -1 : 1
     if (dive && w > 0) {
       // The whole body tilts through the pelvis and spine; the root stays upright.
       // Both arms reach overhead along the tilted torso toward the ball side.
@@ -283,36 +296,64 @@ export function createKeeper() {
       }
     }
 
-    // Pelvis/hip lead, lead-arm whip, off-arm balance and scissor legs through the dive.
-    if (dive && w > 0.001 && arc > 0.001) {
-      spine.rotation.z += -roll * 0.10 * arc
-      head.rotation.z += roll * 0.06 * arc
+    // Pelvis/hip lead, lead-arm whip, off-arm balance and scissor legs through the dive. `arcPose` is 0 at
+    // commit and contact, so the interception pose is unchanged while the flight arc reads much stronger.
+    if (dive && arcPose > 0.001) {
+      spine.rotation.z += -roll * 0.16 * arcPose
+      spine.rotation.x += -0.10 * arcPose
+      head.rotation.z += roll * 0.10 * arcPose
+      head.rotation.x += 0.06 * arcPose
       for (const s of sides) {
         const isLead = s.sign === lead
-        s.arm.rotation.x += (isLead ? -0.08 : 0.26) * arc
-        s.elbow.rotation.x += (isLead ? 0.06 : -0.34) * arc
-        s.thigh.rotation.x += (isLead ? -0.12 : 0.22) * arc
-        s.knee.rotation.x += (isLead ? 0.10 : -0.12) * arc
-        s.thigh.rotation.z += -aim * (isLead ? 0.05 : -0.08) * arc
+        s.arm.rotation.x += (isLead ? -0.14 : 0.36) * arcPose
+        s.elbow.rotation.x += (isLead ? 0.10 : -0.46) * arcPose
+        s.thigh.rotation.x += (isLead ? -0.20 : 0.30) * arcPose
+        s.knee.rotation.x += (isLead ? 0.16 : -0.18) * arcPose
+        s.thigh.rotation.z += -aim * (isLead ? 0.07 : -0.11) * arcPose
+      }
+    }
+    if (jumpCatch && arcPose > 0.001) {
+      // Jump catch: tuck the knees mid-air, arch the chest and throw the off arm for balance.
+      spine.rotation.x += -0.10 * arcPose
+      head.rotation.x += 0.07 * arcPose
+      head.rotation.z -= lead * 0.05 * arcPose
+      for (const s of sides) {
+        s.thigh.rotation.x += -0.20 * arcPose
+        s.knee.rotation.x += 0.30 * arcPose
+        s.arm.rotation.x += (s.sign === lead ? -0.10 : 0.20) * arcPose
+        s.elbow.rotation.x += (s.sign === lead ? -0.04 : -0.22) * arcPose
       }
     }
     // Cushioned landing: absorb with bent knees, arms and chest before the recovery push.
+    // Physics-bearing limb pose stays baseline; the non-collider head sells the side landing and cushioning.
     if (landBlend > 0.001) {
-      spine.rotation.x += 0.20 * landBlend
-      head.rotation.x -= 0.12 * landBlend
+      spine.rotation.x += (0.20 + 0.10 * caught) * landBlend
+      head.rotation.x -= (0.12 + (confirmed ? 0.05 : 0)) * landBlend
+      if (dive) {
+        head.rotation.z -= side * 0.08 * landBlend
+        if (caught) {
+          // Roll onto the catching side while the dead ball is cradled.
+          spine.rotation.z += side * 0.12 * landBlend
+          hips.rotation.z += side * 0.06 * landBlend
+          head.rotation.z -= side * 0.05 * landBlend
+        }
+      }
       for (const s of sides) {
-        s.knee.rotation.x += 0.28 * landBlend
-        s.thigh.rotation.x -= 0.08 * landBlend
-        s.arm.rotation.x -= 0.22 * landBlend
-        s.elbow.rotation.x -= 0.12 * landBlend
+        s.knee.rotation.x += (0.28 + 0.17 * caught) * landBlend
+        s.thigh.rotation.x -= (0.08 + 0.04 * caught) * landBlend
+        s.arm.rotation.x -= (0.22 + 0.14 * caught) * landBlend
+        s.elbow.rotation.x -= (0.12 + 0.34 * caught) * landBlend
+        // A clean catch is cradled in: gloves draw toward the chest while the ball is dead.
+        s.arm.rotation.z -= s.sign * 0.10 * caught * landBlend
       }
     }
 
-    // Loose-ball carry and distribution.
+    // Loose-ball carry and distribution (baseline collider pose; head settles onto the held ball).
     const gather = carry > 0 ? Math.min(1, carry) : 0
     if (gather > 0.001) {
       spine.rotation.x = lerp(spine.rotation.x, 0.14, gather)
       head.rotation.x = lerp(head.rotation.x, 0.02, gather)
+      if (confirmed) head.rotation.x += 0.05 * gather
       for (const s of sides) {
         const sign = s.sign
         s.arm.rotation.x = lerp(s.arm.rotation.x, -1.16, gather)
@@ -334,25 +375,49 @@ export function createKeeper() {
       }
     }
     if (recoverBlend > 0.001) {
+      const lastDive = (action ?? '').includes('dive')
       spine.rotation.x += 0.16 * recoverBlend
       head.rotation.x -= 0.10 * recoverBlend
+      if (lastDive) {
+        // Roll up from the side; a caught ball stays cradled while the chest unwinds.
+        head.rotation.z += side * 0.10 * recoverBlend
+        if (caught) {
+          spine.rotation.z += side * 0.08 * recoverBlend
+          hips.rotation.z += side * 0.04 * recoverBlend
+          head.rotation.z -= side * 0.04 * recoverBlend
+        }
+      }
       for (const s of sides) {
-        s.arm.rotation.x += 0.24 * recoverBlend
-        s.elbow.rotation.x -= 0.14 * recoverBlend
-        s.thigh.rotation.x -= 0.10 * recoverBlend
+        s.arm.rotation.x += (0.24 + 0.12 * caught) * recoverBlend
+        s.elbow.rotation.x -= (0.14 + 0.30 * caught) * recoverBlend
+        s.thigh.rotation.x -= (0.10 + 0.10 * caught) * recoverBlend
+        if (caught) s.arm.rotation.z -= s.sign * 0.08 * recoverBlend
       }
     }
     if (wind > 0 || follow > 0) {
-      const right = sides[1]
-      // Follow-through carries the wind-up pose out smoothly; no snap when windup resets at release.
+      const right = sides[1], left = sides[0]
+      // Exact baseline release/follow-through pose (same throwPhase coefficients). Kick wind-ups use a
+      // bounded-slope arc on the kicking leg only; arm wind-ups and both-hand releases stay baseline.
       const throwPhase = Math.max(wind, follow)
       spine.rotation.x += (under ? 0.48 : 0.12) * throwPhase
+      spine.rotation.y += (under ? -0.16 : 0.30) * followArc
+      head.rotation.x += 0.08 * windArc - 0.10 * followArc
       if (kick) {
-        right.thigh.rotation.x += Math.sin(wind * Math.PI) * 0.72 - throwPhase * 1.15
+        right.thigh.rotation.x += kickArc * 0.72 - throwPhase * 1.15
         right.knee.rotation.x *= 1 - throwPhase
+        right.thigh.rotation.x += 0.38 * followArc
+        right.knee.rotation.x += 0.28 * followArc
+        left.thigh.rotation.x -= 0.12 * followArc
+        left.knee.rotation.x += 0.10 * followArc
       } else {
-        right.arm.rotation.x += (under ? 0.9 : -1.85) * Math.sin(wind * Math.PI) - 1.55 * throwPhase
+        right.arm.rotation.x += (under ? 0.9 : -1.85) * windArc - 1.55 * throwPhase
         right.elbow.rotation.x += 1.28 * throwPhase
+        // Post-release only (followArc is 0 at the release frame): the throwing arm sweeps across.
+        right.arm.rotation.x += (under ? 0.55 : 0.65) * followArc
+        right.arm.rotation.z += (under ? -0.25 : 0.35) * followArc
+        right.elbow.rotation.x += 0.55 * followArc
+        left.arm.rotation.x -= (under ? 0.30 : 0.35) * followArc
+        left.arm.rotation.z -= left.sign * 0.20 * followArc
       }
     }
 

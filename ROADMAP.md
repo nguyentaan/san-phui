@@ -1,6 +1,6 @@
 # SÂN PHỦI · Lộ trình phát triển
 
-Bản v0.39.2 cho cầu thủ di chuyển như nhau ở mọi tốc độ khung hình (đóng góp của nguyentaan, lúc đầu đánh số 0.38.1).
+BảB?n v0.41.1 cho cầu thủ di chuyển như nhau ở mọi tốc độ khung hình (đóng góp của nguyentaan, lúc đầu đánh số 0.38.1).
 
 Bản v0.39.1 vẽ bóng to hơn trên màn hình nhỏ để dễ thấy (không đổi vật lý hay luật; cần thử trên điện thoại thật).
 
