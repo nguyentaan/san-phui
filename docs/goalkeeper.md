@@ -88,7 +88,7 @@ Physical contact still decides the outcome. `KeeperHandling` only runs after a r
 
 ## Unified field-skeleton body
 
-The goalkeeper uses the same current field-player body as the outfielders: `PlayerRig.build` reads the single `BODY.field` skeleton for every team and number. The old shorter `BODY.keeper` proportions and its separate hips/torso branch were removed. Keeper identity now lives only in the kit and gloves (the cap was removed with the CH1 short-hair pass):
+The goalkeeper uses the same current field-player body as the outfielders: `PlayerRig.build` reads the single `BODY.field` skeleton for every team and number. The old shorter `BODY.keeper` proportions and its separate hips/torso branch were removed. Keeper identity now lives only in the kit, gloves and cap:
 
 - `BODY.field` (metres): `hips 0.86`, `spine 0.08`, `head 0.48`, `shoulder [0.218, 0.35]`, `elbow 0.27`, `hand 0.255`, `hip 0.098`, `knee 0.4`, `sole 0.43`, plus the shared torso lathe profile. Head geometry, face atlas/expression patches, hair/cap system and bone names are the same five-head anime rig used by field players.
 - Keeper kit identity: yellow/black `kits.goalkeeper`, dark shorts, and the `cap` hair style over the same head shape. `KEEPER_GLOVE` fixes the glove palm centre in forearm space (`-(hand + 0.007)`, `z 0.015`) and the glove mesh offsets follow that centre; glove collider proxies use the same point.

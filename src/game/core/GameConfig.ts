@@ -95,8 +95,7 @@ export const SIZE_CONFIG: Partial<Record<number, Partial<Record<Difficulty, Part
   3: { hard: { doublePress: false } },
   4: { hard: { doublePress: false } },
   // normal: accurate movement made Vừa much harder to win; a slightly slower chase gives that back.
-  // hard: the slower chase makes Khó winnable again after the keepers grew.
-  5: { normal: { chase: 6.3 }, hard: { chase: 6.5, doublePress: false, carry: 7 } },
+  5: { normal: { chase: 6.3 }, hard: { doublePress: false, carry: 7 } },
 }
 
 /** The special shot. `shot` to `perSecond` fill the gauge of 100; `perSecond` counts red's time on the ball. */

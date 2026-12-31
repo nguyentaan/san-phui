@@ -258,6 +258,8 @@ User-requested presentation work takes priority over the original backlog. Exist
 
 ## CH1 - Everyday football-player models in Three.js
 
+**Not kept (owner's decision, v0.48.0):** CH1 was tried and the anime faces and hair stay as they were. The criteria below are a record only and are not gates.
+
 Latest product-owner direction supersedes the elaborate sports-anime hair reference for player models. Keep the procedural Three.js workflow and existing gameplay.
 
 | ID | Criterion | Evidence |

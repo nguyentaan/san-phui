@@ -13,17 +13,19 @@
 | OpenCode | 1.19.6 |
 | Runtime | Node v24.21.0, npm 11.19.0, Windows / PowerShell |
 | Active branch | `feature/street-football-feedback-v046` at HEAD `4cd7d48` (merge of `origin/main` v0.47.0 into v0.46.0 feedback checkpoint `c3b08b3`), **PR #58**; uncommitted cycle-1 review fixes in the working tree. |
-| Current phase | **F5 street-football feedback wave + UI1 lobby/pause + CH1 everyday art + main animation/mocap merge (v0.48.0)** — PR #58 QA returned **FAIL**. |
-| Current task | **F5-BALANCE-40x22 cycle 1** — fix PR #58 QA blockers: `check-duel.mjs` 3v3 run-in gate (40×22 AI/formation) and stale F5/CH1 docs/version/changelog. |
+| Current phase | **F5 street-football feedback wave + UI1 lobby/pause + main animation/mocap merge (v0.48.0)** — PR #58 QA returned **FAIL**. |
+| Current task | **F5-BALANCE-40x22 cycle 1** — fix PR #58 QA blockers: `check-duel.mjs` 3v3 run-in gate (40×22 AI/formation) and stale F5/CH1 docs/version/changelog. CH1 (everyday look) was tried and not kept by the owner's decision. |
 | Blockers | None currently blocking implementation; PR #58 remains unmergeable until QA re-review passes. See "PR #58 recovery cycle log" and "Environment notes and open risks". |
 
 ## Status legend
 
 ### Active user requests - UI1 / CH1 / F5 (PR #58)
 
+**CH1 was tried and not kept by the owner's decision:** the anime faces and hair stay as they were. CH1 mentions below are history.
+
 - Branch `feature/street-football-feedback-v046` carries the F5 street-football feedback wave, UI1 lobby/pause presentation and CH1 everyday player art in checkpoint `c3b08b3`, merged with `origin/main` (Animation Phase 1 fix v0.46.1 + mocap preview v0.47.0) at HEAD `4cd7d48`; release version **0.48.0**, **PR #58**.
 - `character-evaluation/` and unrelated untracked artifacts are excluded from scope; `.worktrees/power-kick-mocap` is owned by another subagent and untouched.
-- Criteria: F5-01...F5-09, UI1-01...05 and CH1-01...05 in `ACCEPTANCE_CRITERIA.md`, plus G-01...G-12. No completion claim before QA re-review and browser evidence.
+- Criteria: F5-01...F5-09 and UI1-01...05 in `ACCEPTANCE_CRITERIA.md`, plus G-01...G-12. No completion claim before QA re-review and browser evidence.
 - PR #58 QA verdict **FAIL**: (1) Blocker `node check-duel.mjs` exit 1 at "Only running at goal won 8 of 8" after the 40×22 pitch migration; (2) Major stale docs (`docs/architecture.md` 4 s restart timeout, `docs/goalkeeper.md` 4 s timeout, `PROGRESS.md` 0.46/no checkpoint, `docs/art-direction.md` missing CH1 record, `CHANGELOG.md` duplicate v0.46.0). Fixes are in cycle 1 of `F5-BALANCE-40x22`.
 
 - **Not started** — queued; no implementation-review cycle yet for this workflow.
