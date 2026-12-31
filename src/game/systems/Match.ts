@@ -45,8 +45,6 @@ export interface MatchState {
   saves: number
   /** Whole seconds left in the match. Shooting practice has no clock. */
   clock: number
-  /** Whole seconds left to take the restart. */
-  seconds: number
   challenge: { attempt: number; points: number; best: number; hit: boolean; record: boolean } | null
   /** Round of the neighbourhood cup, counted from 0. */
   cup: { round: number } | null
@@ -68,7 +66,6 @@ export interface MatchState {
 }
 
 const MATCH_LENGTH = 180
-const RESTART_LIMIT = 4
 const AWAY_RESTART_DELAY = 2.2
 /** Practice and the five-shot challenge keep the short pause; matches get the goal cinematic. */
 const CELEBRATION_PRACTICE = 1.65
@@ -89,8 +86,7 @@ export function readLevel(): Difficulty {
 
 const store = createStore<MatchState>(() => ({
   phase: { kind: 'playing' }, matchSerial: 0, size: 5, difficulty: readLevel(), paused: false, number: 10,
-  goals: 0, away: 0, saves: 0, clock: MATCH_LENGTH, seconds: RESTART_LIMIT, challenge: null, cup: null, chargingPass: false, power: 0, struck: null, aim: 0, scorer: null, energy: 0, special: null, summary: null,
-  scorers: [],
+  goals: 0, away: 0, saves: 0, clock: MATCH_LENGTH, challenge: null, cup: null, chargingPass: false, power: 0, struck: null, aim: 0, scorer: null, scorers: [], energy: 0, special: null, summary: null,
 }))
 
 /** Read-only outside this file. Change the match through the commands below. */
@@ -311,11 +307,11 @@ export function score(result: MatchResult, goalZ = 0, touchId?: number | null) {
   emit(result === 'save' ? { kind: 'save' } : { kind: 'goal', team: result === 'goal' ? 1 : -1 })
 }
 
-/** Also replaces a restart that timed out. */
+/** Dead-ball restarts have no timeout; they wait until the taker plays or commits a violation. */
 export function beginRestart(restart: Restart) {
   if (playStopped()) return
   enter({ kind: 'restart', restart }, {
-    power: 0, seconds: RESTART_LIMIT, scorer: null, ...(restart.kind === 'kickoff' && { number: 10 }),
+    power: 0, scorer: null, ...(restart.kind === 'kickoff' && { number: 10 }),
   })
   // A keeper picking the ball up is normal play, so the referee stays quiet.
   if (restart.kind !== 'keeper') emit({ kind: 'whistle' })
@@ -361,7 +357,7 @@ function finish() {
 export function tick(dt: number, lastTeam = 1) {
   if (store.getState().paused) return
   elapsed += dt
-  const { phase, seconds, size, clock, cup, goals, away } = store.getState()
+  const { phase, size, clock, cup, goals, away } = store.getState()
   if (phase.kind === 'playing' && size) {
     remaining -= dt
     if (lastTeam > 0) {
@@ -376,14 +372,6 @@ export function tick(dt: number, lastTeam = 1) {
       if (left > 0 && left <= 10) emit({ kind: 'tick', left })
     }
   }
-  if (phase.kind !== 'restart' || phase.restart.kind === 'kickoff') return
-  const left = Math.max(0, Math.ceil(RESTART_LIMIT - elapsed))
-  if (left !== seconds) store.setState({ seconds: left })
-}
-
-export function restartTimedOut() {
-  const { phase } = store.getState()
-  return phase.kind === 'restart' && phase.restart.kind !== 'kickoff' && elapsed >= RESTART_LIMIT
 }
 
 export function awayRestartReady() {

@@ -21,8 +21,14 @@ export function FarBoards({ z }: { z: number }) {
  */
 export function WildGrass({ halfLength, halfWidth }: { halfLength: number; halfWidth: number }) {
   const next = random(11)
+  // Keep the same tuft density as the pitch grows along its length.
+  const stretch = (2 * halfLength + 4) / 31.2
   // count, z from the touchline, depth of the band, height, share with flowers
-  const bands = [[90, 0.45, 0.6, 0.26, 0.45], [70, 1.4, 1.6, 0.46, 0.6], [30, -2 * halfWidth - 0.55, 0.3, 0.2, 0.3]]
+  const bands = [
+    [Math.round(90 * stretch), 0.45, 0.6, 0.26, 0.45],
+    [Math.round(70 * stretch), 1.4, 1.6, 0.46, 0.6],
+    [Math.round(30 * stretch), -2 * halfWidth - 0.55, 0.3, 0.2, 0.3],
+  ]
   return (
     <group name="wild-grass">
       {bands.flatMap(([count, from, depth, tall, share], band) => Array.from({ length: count }, (_, i) => {

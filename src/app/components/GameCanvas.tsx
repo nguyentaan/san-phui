@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { addAfterEffect, Canvas } from '@react-three/fiber'
 import type { MapConfig } from '../../shared/types/game'
+import { setDevScene } from '../../game/core/DevInspector'
 import { GameScene } from '../../game/scene/GameScene'
 
 /** Mounts with the scene, once physics has loaded, and drops the loading text from index.html after a drawn frame. */
@@ -28,8 +29,9 @@ export function GameCanvas({ mapConfig, onFirstFrame }: { mapConfig: MapConfig; 
         flat
         dpr={[1, 1.75]}
         gl={{ antialias: true, powerPreference: 'high-performance' }}
-        onCreated={({ gl }) => {
+        onCreated={({ gl, scene, camera }) => {
           gl.setClearColor(mapConfig.lighting.background)
+          setDevScene({ gl, scene, camera })
           // Unmounting also loses the context, but by then the canvas has left the page.
           gl.domElement.addEventListener('webglcontextlost', () => setLost(gl.domElement.isConnected))
           gl.domElement.addEventListener('webglcontextrestored', () => setLost(false))

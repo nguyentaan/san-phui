@@ -1,5 +1,18 @@
 # SÂN PHỦI · Version history
 
+## v0.48.0 - Merge feedback v0.46.0 (lobby/F5/map/art) with animation, mocap and latest main
+
+- Brings the parallel `feature/street-football-feedback-v046` checkpoint (commit `c3b08b3`, merged at `4cd7d48`) together with main's Animation Phase 1 fix (v0.46.1), mocap preview (v0.47.0) and latest main through **v0.47.2** (winnable 5v5 on Khó, five-shot keeper start 0.94, scorer names on the full-time card, last-ten-seconds tick, remembered level, cached libraries chunk, `check-levels.mjs` CI). Both parallel lines had independently labelled a release **v0.46.0**; this merge resolves the collision as **0.48.0** in `package.json`, both root `package-lock.json` entries and `index.html`.
+- **F5-01 — no restart timeout:** holding a corner, throw-in, goalkeeper/clearance or other dead-ball restart never counts down, times out or turns the ball over; the HUD shows no restart countdown. Blue AI still takes its restart after the short 2.2 s delay; only intended violations (double touch, throw touched inside the area) change possession.
+- **F5-02 — 1v1/2v2 centre drop:** kickoffs in 1v1 and 2v2 (initial kickoff and after goals) drop the ball from 4 m over the centre spot with both outfield players 2.5 m into their own halves and no taker, possession or second-touch rule. The first touch starts normal play; 3v3–5v5 kickoffs keep their taker/support flow.
+- **F5-03 — Q called runner:** Q while the human has the ball in open play calls the best red teammate to sprint into open space ahead toward goal (`CALL_RUN_CONFIG`: 2.3 s, 7.4 m/s, pitch-margin clamped), ringed in-world; passes prefer and lead that runner. Off-ball Q still switches players, off-ball S switches once, and restart/swap/reset clear the call.
+- **F5-04 — 40×22 m pitch and adapted AI/environment:** `DEFAULT_PITCH` grows from 28×18 m to 40×22 m; bounds, goals, markings, radar, camera follow limits, keeper lines/penalty arc, restarts, challenge spawn, physics fence and Saigon environment (turf, fences, floodlights, signage, stalls, crowd, poles, wires, trees, side courts) follow the new footprint. Team AI formation depths/shifts/lanes scale from the original 28×18 m reference bounds (`PITCH_AI_CONFIG`), with configurable pitch-growth shares for opponent chase/support/carry and shot range so the larger pitch remains balanced; `match-sim`/`check-balance` gates re-verified.
+- **F5-05 / F5-09 — lobby and pause flow:** a Vietnamese street-football waiting lobby (`StreetLobby`) precedes gameplay and gates mounting the simulation/clock until **VÀO SÂN**; the pause dialog offers **Tiếp tục**, **Chơi lại** and **Về màn hình chính** plus Dev mode, unmounting the running match cleanly and returning to a fresh match on re-entry while `MatchIntro` keeps working. Desktop/phone layouts, focus containment and reduced motion are covered.
+- **F5-06 — Dev inspection overlay:** `?dev=1` (or pause-menu toggle) shows a read-only overlay of live phase/mode/clock, controlled player, ball/player positions and velocity, restart/possession/keeper state, FPS/frame time and renderer draw calls/triangles from `DevInspector`/`GameCanvas`, with no per-frame React state and no simulation writes.
+- **Look unchanged:** the anime faces and hair stay as they were (the CH1 everyday look was tried and not kept by the owner's decision).
+- **5v5 Khó at its recorded difficulty:** blue no longer chases slower at this size (the 6.5 override is removed, back to the level's 7.4). On the 40×22 m pitch the scripted player won 35 of 80 with 6.5 and 23 of 80 with 7.4 (seeds 1–80); the recorded rate is 23%.
+- Review follow-up on the merged branch: scaled team-AI formation/decision ranges to the 40×22 m pitch (F5-04 AI contract, `PITCH_AI_CONFIG`: formation share 1, AI shot range share 0.7, opponent chase share 0.4 and support share 0.25; opponent carry share 0 so deterministic tackle-step geometry stays at the tuned baseline), restoring `check-duel.mjs`'s "only running at goal won ≤ 4 of 8" 3v3 gate without loosening it; adapted the moving-special-shot fixture to F5-02 (1v1/2v2 centre drop starts in `playing`, 3v3+ starts in a kickoff `restart`); docs (`docs/architecture.md`, `docs/goalkeeper.md`, `docs/art-direction.md`, `PROGRESS.md`) updated for the F5 contracts and no-timeout restarts. All automated Node gates and balance checks recorded in the PR review evidence; browser smoke was attempted but is NOT VERIFIED/BLOCKED (captured lobby/intro/keeper/pause/reduced screenshots then stalled in CDP wait without summary output; QA to rerun in a quiet workspace). Targeted balance on the 40×22 m pitch (normal, 20 seeds from seed 1): 3v3/4v4/5v5 run-in 20/20/40% (pre-fix 95% on 3v3, 70% on 5v5; all ≤50%), scripted 5v5 normal 75% (pre-fix 85%); check-duel's 3v3 run-in gate passes (4 of 8 wins allowed, 4 observed).
+
 ## v0.47.3 - Human-like player hands, keeper glove fingers and forearm taper
 
 - Reworked player hands in `PlayerRig.ts` from simple mitten blobs into readable relaxed hands: palm, four separate slightly curled two-segment fingers (index/middle/ring/pinky with individual proportions), a two-segment thumb angled forward and a tapered wrist/forearm profile. Keeps existing skin tones, outlines, wristband and kit identity; all vertices still single-bone skinned to the existing 19-bone rig with no new bones.
@@ -42,6 +55,14 @@
 - Added Animation Debug Mode at `/?animDebug=1`: clip selector, speed slider, play/pause, frame step, timeline, front/side/three-quarter cameras, skeleton overlay, foot-contact rings, ball-contact marker, root-motion arrow and live marker readout.
 - Added `docs/animation-system.md` (audit, architecture, marker contract, mocap pack audit, limitations) and `mocap-retarget.mjs`, an offline Three.js `FBXLoader` tool that rebases the licensed Rokoko/Anderson Rohr mocap pack onto the game skeleton for future phases. The supplied pack has no locomotion cycles, so Phase 1 locomotion stays procedural planted-foot gait behind the clip/event seam; raw FBX is not committed.
 - Tests: `check-duel.mjs` verifies all 15 clips (duration, no XZ root motion, ground penetration/lift, strafe mirroring), marker coverage/wrap timing, state-machine transitions/hysteresis/one-shots, and real-rig IK lock. `motion-checks.mjs` updated run duty/stride tuning for the mixer-rate check. Version synced to **0.46.0** in `package.json`, `package-lock.json` and `index.html`.
+
+## v0.46.0 · Street-football feedback, lobby and pause presentation (parallel branch; version collision merged in v0.48.0)
+
+- Parallel-branch entry for the street-football feedback work first checkpointed at `c3b08b3`; main separately released the Animation Phase 1 v0.46.0 above. Both histories are combined under the single release **v0.48.0**; see that entry for the full F5-01…F5-09 and CH1 description.
+- Refined the waiting lobby into a Vietnamese street-football poster with a warm Saigon backdrop, oversized lettering, clear match choices and a prominent **VÀO SÂN** entry action; gameplay and the match clock stay unmounted until entry.
+- Redesigned the pause dialog with a matching cream, red and deep-green palette, current-match context, a primary resume action, replay/home/Dev-mode actions and organized controls, rules and settings.
+- Added responsive lobby/pause screenshots and real keyboard focus-containment checks to the browser smoke suite. Both menus support narrow screens and reduced motion without adding assets, dependencies or music.
+- This branch entry also carried F5-01/02/03/04/06/09 and CH1 changes (CH1 was later not kept); their detailed bullet list lives in the v0.48.0 merge entry above. UI1 presentation work was reviewed separately and adds no simulation rules, dependencies or audio.
 
 ## v0.45.0 · Visible net ripples, clear “VÀO!!!” title, S switch and match intro
 
@@ -177,7 +198,6 @@ Built on upstream **v0.37.1** (notebook/comic panels, Grandstander lettering, sp
   | Scripted 5v5 normal | 70% (65% in F2/F3) | 75% (4.8–2.4) `e3e349f3` | +5 pp vs 70% / +10 pp vs F2–F3 |
 
   All run-in rows stay at or below the 50% G-05 ceiling and within 15 percentage points of the F3 baseline; the scripted 5v5 normal player remains inside 0–100% and within 15 pp of both recorded baselines.
-
 
 ## v0.37.1 · New share picture and clear end cards
 

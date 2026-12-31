@@ -228,6 +228,48 @@ Reference frames from the product owner: (1) a close-up of the ball hitting the 
 | R2-04 | When the human does not have the ball in open play, a fresh S press switches to the nearest red teammate once per press; holding S does not repeat, releasing S does not pass/tackle, S while holding the ball/restart keeps its existing charge/pass behavior, and Q continues to work. Touch and gamepad B map through the same InputManager without regressions; help copy mentions S. | A + R + M |
 | R2-05 | A comic Vietnamese match-intro transition shows when entering/starting a new match (initial load after the first drawn frame, mode change 1v1-5v5/challenge/cup, rematch) but not on ordinary kickoffs/restarts; it auto-dismisses (~1.4-1.8 s), can be skipped, does not block focus/rules or pause the clock, stays below PauseMenu and above GoalMoment, fits desktop and phone landscape, and respects `prefers-reduced-motion: reduce` with a calm fade. | A + R + M |
 
+## F5 - Street-football feedback wave (v0.46.0)
+
+Product-owner playtest requests: no restart countdown turnover for corners/throw-ins/keeper distribution, a centre ball drop for kickoffs in 1v1/2v2, Q to call a teammate into space, a larger pitch/map, a Vietnamese street-football waiting lobby, inspectable dev mode, and log cleanup.
+
+| ID | Criterion | Evidence |
+|---|---|---|
+| F5-01 | Restart timers removed: holding a corner, throw-in, goalkeeper/clearance restart or other dead-ball restart never auto-times-out or flips possession to the opponent; the HUD shows no restart countdown; blue AI still takes its restart after the normal short delay; only intended violations (double touch, area) cause turnover; `Match.ts` owns the rule and headless tests cover long stalls. | A + R + M |
+| F5-02 | 1v1 and 2v2 kickoffs (initial start and after goals) drop the ball from above the centre spot with both outfield players in their own halves and no designated taker, possession, or second-touch restriction; the first touch starts normal play, keepers (2v2) stay in goal, and headless tests cover both modes and sizes 3v3/4v4/5v5 unchanged. | A + M |
+| F5-03 | Q while the human has the ball in open play calls the best red teammate to make a run into space ahead (ringed highlight, faster run target, bounded/expires); the pass logic prefers/leads the called runner. Q/S off the ball still switches to the nearest red teammate, and S/gamepad mappings keep working. Headless tests cover call/expiry/targeting and switch regressions. | A + R + M |
+| F5-04 | Map/pitch enlarged from 28x18 m to 40x22 m in the data-driven map config, with all bounds, goals, markings, radar, camera, AI, keeper, restart, challenge spawn and physics fence following it. The Saigon environment, fence, floodlights, signage, stalls, crowd, poles, wires, trees and side courts are repositioned to the new footprint without overlapping the pitch or floating; desktop/phone visual checks pass. | A + R + M |
+| F5-05 | Pre-game waiting lobby with Vietnamese street-football theme: shown before gameplay starts, displays title/mode/difficulty/controls or tips, has a clear "VÀO SÂN" entry action (pointer/keyboard/touch), does not mount the simulation or let the match clock run before entry, is accessible and responsive on desktop and phone, and respects reduced motion. | R + M |
+| F5-06 | Dev mode: `?dev=1` or a documented toggle opens an in-game inspection overlay showing live phase, mode/size, clock, controlled player, ball/player coordinates, velocity, restart/possession info, keeper state if available, FPS/frame time and renderer draw calls/triangles; read-only, toggleable, does not disturb input/sim, hidden by default, and no per-frame React state. | A + R + M |
+| F5-07 | Repository log cleanup: all stray root `.log` files are deleted and `*.log` is ignored so future test logs are not committed; no generated log output is left in the working tree at handoff. | R |
+| F5-08 | Quality gates and release hygiene: `npm run build`, `npm run lint -- src`, `node check-duel.mjs`, `node keeper-arena.mjs` (normal/easy/hard seed 1729), `node keeper-scenes.mjs`, `node motion-checks.mjs`, updated `node browser-check.mjs` and targeted before/after `node check-balance.mjs` recorded; version bumped to 0.46.0 in `package.json`, both `package-lock.json` root entries and `index.html`; `CHANGELOG.md` and `docs/architecture.md` updated; pre-existing `@opencode-ai/sdk` entries preserved. | A + R + M |
+| F5-09 | Pause menu navigation with a main lobby: `Tiếp tục`, `Chơi lại` and `Về màn hình chính` work safely on desktop and touch, Dev Mode can be toggled from the pause UI, returning to the lobby unmounts/stops the running match cleanly (clock, held input/charges, pause state, RAF/listeners), and re-entering starts a fresh match in the selected mode with `MatchIntro` still working. | A + R + M |
+
+## UI1 - Waiting lobby and pause-menu presentation
+
+User-requested presentation work takes priority over the original backlog. Existing F5 work in the working tree is preserved; this review does not approve unrelated F5 gameplay changes.
+
+| ID | Criterion | Evidence |
+|---|---|---|
+| UI1-01 | The waiting screen presents a cohesive Vietnamese street-football poster identity with a clear title, mode/difficulty choices, useful hints and a dominant VÀO SÂN action. Existing mode selection and entry behavior remain intact. | R + M |
+| UI1-02 | The pause dialog uses the same visual identity, makes resume the primary action, presents current match context and keeps settings, keyboard/gamepad help and rules reachable. Existing pause/resume and mode commands are preserved. | R + M |
+| UI1-03 | Lobby and pause work at 1280x800, 390x844 and 844x390, with no horizontal overflow or inaccessible controls; long pause content scrolls. | A + M |
+| UI1-04 | Keyboard entry, visible focus, pause focus containment, semantic dialog labels and reduced-motion behavior remain functional. | A + R + M |
+| UI1-05 | Build, scoped lint, check-duel and real Chrome browser smoke pass; version/changelog/art direction/progress are updated. No simulation rules, dependencies or audio are added by this presentation change. | A + R |
+
+## CH1 - Everyday football-player models in Three.js
+
+**Not kept (owner's decision, v0.48.0):** CH1 was tried and the anime faces and hair stay as they were. The criteria below are a record only and are not gates.
+
+Latest product-owner direction supersedes the elaborate sports-anime hair reference for player models. Keep the procedural Three.js workflow and existing gameplay.
+
+| ID | Criterion | Evidence |
+|---|---|---|
+| CH1-01 | All player and goalkeeper appearances use compact, simple short hairstyles (buzz cut, short crop or simple side part); no tall spikes, elaborate layered locks or brightly dyed silhouettes remain. | R + M |
+| CH1-02 | Players read as ordinary athletic footballers: balanced head/body silhouette, restrained facial features and recognizable shirt, shorts, socks and boots. Team colours, shirt numbers, names and facial expressions remain readable. | R + M |
+| CH1-03 | Visual changes retain existing skeleton joints, physical dimensions, keeper colliders and animation contracts; running, kicking and keeper poses remain connected without floating hair or obvious gaps. | A + R + M |
+| CH1-04 | Models remain procedural Three.js with no new dependencies/assets; per-player body plus outline remains within 8,000 triangles and three draws. | A + R |
+| CH1-05 | Build, scoped lint, check-duel, motion-checks and real-browser smoke pass. Review includes close-up player views and on-pitch desktop/mobile screenshots; physical keeper tests are required if physical contracts change. Version, changelog and art direction record the change. | A + R + M |
+
 ## Completion rule
 
 A requirement in `GOAL.md` / `ROADMAP.md` is marked **Done** in `PROGRESS.md` only when:

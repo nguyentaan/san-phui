@@ -1,6 +1,6 @@
 import { MathUtils, Vector3 } from 'three'
 import { BALL_CONFIG as ball } from '../core/AssetConfig'
-import { keeperConfig as config, saveConfig, type Ratings, type Technique } from './KeeperConfig'
+import { catchSpeedLimit, keeperConfig as config, saveConfig, type Ratings, type Technique } from './KeeperConfig'
 import type { KeeperVision } from './KeeperVision'
 
 const sample = () => ({ x: 0, y: 0, z: 0, time: 0, bounce: false })
@@ -175,8 +175,7 @@ export class SaveChoice {
     const speed = view.velocity.length()
     const side = Math.abs(offset)
     const dir = offset < 0 ? -1 : 1
-    const handling = MathUtils.clamp(ratings.handling / 100, 0, 1)
-    const catchLimit = cfg.catchMaxSpeed * (0.78 + handling * 0.44) * MathUtils.clamp(balance, 0.55, 1)
+    const catchLimit = catchSpeedLimit(ratings, balance)
     const parryNeeded = speed > catchLimit || balance < 0.64
     const standingSide = side <= cfg.standingReach + cfg.reachSafety
     const standingHeight = height <= cfg.standingHeight + cfg.reachSafety
@@ -245,7 +244,7 @@ export class SaveChoice {
     const canSpread = close && y < 1.15 && side <= cfg.spreadReach
     const canDive = path.divingReachable && side > cfg.standingReach - cfg.reachSafety
     const handling = MathUtils.clamp(ratings.handling / 100, 0, 1)
-    const catchLimit = cfg.catchMaxSpeed * (0.78 + handling * 0.44) * MathUtils.clamp(balance, 0.55, 1)
+    const catchLimit = catchSpeedLimit(ratings, balance)
     const parryNeeded = speed > catchLimit || balance < 0.64
     const fail = (why: string) => { this.rejected.push(why) }
     const reject = (why: string) => this.rejected.push(why)

@@ -95,8 +95,7 @@ export const SIZE_CONFIG: Partial<Record<number, Partial<Record<Difficulty, Part
   3: { hard: { doublePress: false } },
   4: { hard: { doublePress: false } },
   // normal: accurate movement made Vừa much harder to win; a slightly slower chase gives that back.
-  // hard: the slower chase makes Khó winnable again after the keepers grew.
-  5: { normal: { chase: 6.3 }, hard: { chase: 6.5, doublePress: false, carry: 7 } },
+  5: { normal: { chase: 6.3 }, hard: { doublePress: false, carry: 7 } },
 }
 
 /** The special shot. `shot` to `perSecond` fill the gauge of 100; `perSecond` counts red's time on the ball. */
@@ -124,11 +123,11 @@ export const CAMERA_CONFIG = {
   near: 0.1,
   far: 200,
   /** Furthest the camera follows towards the near touchline: a ball there stays above the radar and key help. */
-  nearFollowLimit: 3.5,
+  nearFollowLimit: 5.5,
   /** The same towards the far side, as a negative z: any further and near players stand against the lens. */
-  farFollowLimit: -1,
+  farFollowLimit: -3,
   /** Furthest it follows towards either goal line in matches, so the yard behind does not fill half the picture. */
-  sideFollowLimit: 10.5,
+  sideFollowLimit: 16.5,
   followLerp: 14,
   heightFollow: 0.22,
   // Optical zoom ratios and time constants for the broadcast camera.
@@ -148,12 +147,33 @@ export const CAMERA_CONFIG = {
 } as const
 
 export const DEFAULT_PITCH: PitchConfig = {
-  length: 28,
-  width: 18,
+  length: 40,
+  width: 22,
   goalWidth: 4.4,
   goalHeight: 2.1,
   goalDepth: 1.5,
   lineWidth: 0.1,
+}
+
+/**
+ * Team AI formation depths, lanes and decision ranges were tuned on the original 28x18 m pitch.
+ * `referenceHalfLength` and `referenceHalfWidth` are that pitch's field bounds. Formation shape
+ * scales with the active pitch; the shares below say how much of the extra pitch length is also
+ * applied to opponent movement/decision ranges so the larger 40x22 pitch keeps the same balance.
+ */
+export const PITCH_AI_CONFIG = {
+  referenceHalfLength: 13.6,
+  referenceHalfWidth: 8.6,
+  /** Share of pitch-length growth applied to opponent chase speed (blue only; red teammates keep base skill). */
+  chaseShare: 0.4,
+  /** Share applied to opponent off-ball support speed. */
+  supportShare: 0.25,
+  /** Share applied to opponent carrying/dribbling speed; kept 0 so deterministic dribble/tackle timings stay unchanged. */
+  carryShare: 0,
+  /** Share applied to AI shot range (both AI sides); the shooting-lane width scales with pitch width. */
+  shotRangeShare: 0.7,
+  /** Share applied to formation depth/attacking shift (both AI sides); lanes always scale with width. */
+  formationShare: 1,
 }
 
 /** 1v1 has no goalkeepers, so it uses small goals. Blue's error shrinks with them. */

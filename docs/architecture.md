@@ -2,7 +2,7 @@
 title: "Sân Phủi match architecture"
 status: approved
 created: "2026-12-28"
-updated: "2026-12-28"
+updated: "2026-12-31"
 sources:
   - AGENTS.md
   - CHANGELOG.md
@@ -56,7 +56,7 @@ Problems this document fixes:
 
 **Pattern:** a plain TypeScript game core with a thin React shell. The core decides, and components only connect it to physics, models and the screen.
 
-Since v0.27.3 the ball rules are in [BallStep.ts](../src/game/systems/BallStep.ts): the goal check, restarts, the 4 s limit, the release, ball touch, the keepers’ holds and the missed-shot timer. `Football.tsx` only connects it to Rapier and draws the ball. `ChibiPlayer.tsx` still owns the pause and reset after a goal.
+Since v0.27.3 the ball rules are in [BallStep.ts](../src/game/systems/BallStep.ts): the goal check, restarts (no timeout since v0.46/v0.48 F5-01, with the 1v1/2v2 centre drop F5-02), the release, ball touch, the keepers’ holds and the missed-shot timer. `Football.tsx` only connects it to Rapier and draws the ball. `ChibiPlayer.tsx` still owns the pause and reset after a goal.
 
 ```mermaid
 flowchart TD
@@ -76,8 +76,8 @@ Arrows point from the importer to what it imports. Nothing points back up.
 stateDiagram-v2
   [*] --> restart: match modes (kickoff)
   [*] --> playing: shooting practice
-  restart --> playing: ball struck
-  restart --> restart: 4 s timeout, not at kickoff
+  restart --> playing: ball struck or centre drop touched
+  restart --> restart: intended violation (double touch or throw in area)
   playing --> restart: ball out, foul or keeper holds
   playing --> result: goal, or save in shooting practice
   result --> restart: after 2.8 s match / 1.65 s practice (kickoff)
@@ -96,7 +96,7 @@ stateDiagram-v2
 
 - **Binds:** all
 - **Prevents:** the clock, the tackle and the HUD each keeping their own idea of the match state.
-- **Rule:** `src/game/systems/Match.ts` owns mode, phase, score, clock and restart timer. It replaces `Duel.ts`. It imports no React, React Three Fiber or Rapier code.
+- **Rule:** `src/game/systems/Match.ts` owns mode, phase, score and clock (dead-ball restarts have no timer or timeout since F5-01). It replaces `Duel.ts`. It imports no React, React Three Fiber or Rapier code.
 - **Why:** match rules become testable in `check-duel.mjs`.
 
 ### AD-2: Others ask the match to change
@@ -200,7 +200,19 @@ type Phase =
 - **Prevents:** frame-rate-dependent travel distance from semi-implicit Euler or an off-pitch restart handoff.
 - **Rule:** `updateMovement` advances position with `0.5 * (v_old + v_new) * dt` after limiting the velocity change, preserving the 6.4/9.2 m/s caps, acceleration/deceleration, plant-foot 2.6 m/s turn cap and `1 - exp(-16 * dt)` facing rotation. `ChibiPlayer.tsx` and `match-sim.mjs` publish `gameRuntime.playerVelocity` from the new movement state velocity instead of the old `displacement / dt` shortcut, so ball-touch prediction keeps its pre-trapezoid behaviour. `updateTackle` integrates the slide speed curve `10 * max(0, 1 - (t/0.5)^2)` trapezoidally over `[t, t + dt]` along the fixed facing (won speed capped at 6 m/s), without carrying pre-slide velocity into the first slide step. `SquadRestarts.startRestart(r, bounds)` stores the active pitch bounds and `takeHandoff()` clamps the human handoff inside the pitch minus the player radius (`BallStep.ts` passes its bounds), so corner/line takers are legal before the restart resolves. `check-duel.mjs` `Player movement precision checks passed` covers P1-01…P1-09 and reports steady-speed spreads and 30↔120 FPS position drift.
 
-### AD-16: Match intro is a display-only transition keyed by `matchSerial`
+### AD-16: Street-football feedback rules, larger pitch AI, Q runner and dev inspector (F5)
+
+- **Binds:** `Match.ts`, `Restarts.ts`, `BallStep.ts`, `Squad.ts`, `SquadRestarts.ts`, `GameConfig.ts`, `ChibiPlayer.tsx`, `DevOverlay.tsx`, `DevInspector.ts`, `MapRegistry`/`saigonNight.ts`
+- **Prevents:** restart timers returning, 1v1/2v2 kickoffs having a taker, unscaled AI on the larger pitch, Q switching away the human while on the ball, or dev inspection changing the match.
+- **No-timeout restarts (F5-01):** dead-ball restarts (`line`, `corner`, `clearance`, `keeper`, `indirect`) wait indefinitely for the taker or an intended violation (`twice`, `area`). `Match.ts` has no restart timeout helper; `Restarts.ts` has no `timeoutRestart`; the HUD shows no restart countdown. Blue AI still takes its restart after `AWAY_RESTART_DELAY` (2.2 s). `judgeBall`/`beginRestart` are unchanged as commands.
+- **1v1/2v2 centre drop (F5-02):** `centreDropFor(r, squad.alone)` is true only for an alone side's `kickoff`. `BallStep` then calls `SquadRestarts.startCentreDrop(bounds)` (both outfield players 2.5 m into their own halves, facing the centre, no taker/possession/second-touch restriction), bumps `gameRuntime.kickoffSerial`, enables the ball and drops it from `CENTRE_DROP.height` (4 m) over the centre spot; 3v3–5v5 kickoffs keep their taker/support flow and `Restart` kickoff rules.
+- **Q called runner (F5-03):** on the ball in open play, Q calls `SquadRestarts.callRunner(ball, bounds)` instead of switching. `runTarget` picks open space ahead toward +X bounded by the active pitch (`CALL_RUN_CONFIG`: duration 2.3 s, speed 7.4 m/s, goal/touchline margins); the called teammate sprints to `calledTarget` in `Squad.update`, `findPass` prefers it and `passTarget` leads it toward goal. Off the ball Q still switches; S off the ball switches once; `swap`/restart/reset clear the call, and `TeammateMarker` rings the called runner. Call state lives on `SquadRestarts` (plain TS) and never in React.
+- **40×22 m pitch and AI scaling (F5-04):** `DEFAULT_PITCH` is 40×22 m (field bounds 19.6×10.6 m). Bounds, goals, markings, radar, camera follow limits, keeper lines/penalty arc, restarts, challenge spawn and physics/visual fences use `DEFAULT_PITCH`/`getFieldBounds`; Saigon environment components are positioned from the map/pitch footprint. Team AI was tuned on the old 28×18 m bounds (`PITCH_AI_CONFIG.referenceHalfLength 13.6`, `referenceHalfWidth 8.6`): formation depths, attacking/defending shifts and lanes scale with the active bounds, and `chaseShare`/`supportShare`/`carryShare`/`shotRangeShare`/`formationShare` control how much pitch growth carries into opponent movement, decision ranges and shape. `match-sim.mjs` and `check-balance.mjs` stay the balance evidence; `check-duel.mjs` covers the 40×22 bounds and the 3v3 run-in gate.
+- **Dev inspection (F5-06):** `?dev=1` opens the read-only `DevOverlay` by default (`?skipLobby=1` skips the lobby for direct testing); the pause menu can enable/open it through the UI-only `matchSession`. It reads `match.getState()`, `gameRuntime` and the renderer bridge published by `GameCanvas` (`DevInspector.getDevScene()` — draw calls/triangles from `renderer.info`) on its own DOM RAF cadence, never writes simulation state and uses no per-frame React state. Hidden unless enabled; pause state/input are untouched.
+- **Lobby/pause (F5-05/F5-09):** `StreetLobby` gates mounting the simulation/match clock until `VÀO SÂN`; returning to the lobby unmounts/stops the canvas, clears input/pause, and re-entry starts a fresh match while `MatchIntro` still keys off `matchSerial` (AD-17).
+- **Higher-level UI:** these are UI/sim boundary rules; the lobby/pause visuals remain in `src/app/` and read/command through `Match.ts` + `matchSession.ts` per AD-1/AD-2.
+
+### AD-17: Match intro is a display-only transition keyed by `matchSerial`
 
 - **Binds:** `Match.ts`, `MatchIntro.tsx`, `MatchPage.tsx`, `GameCanvas.tsx`
 - **Prevents:** intro overlays pausing or changing gameplay, re-running on ordinary kickoffs/restarts/goals, or being blocked by the loading splash.
@@ -251,7 +263,7 @@ Each step ships alone and leaves the game playable. Step 1 is implemented in v0.
 - No file except `Match.ts` calls `setState` on the store.
 - `check-duel.mjs` covers every phase transition in the diagram except those for full time.
 - `npm run build`, `npm run lint` and `node check-duel.mjs` pass.
-- Someone has played shooting practice, 1v1 and 5v5 and seen a goal, a kick-in, a corner and a restart timeout.
+- Someone has played shooting practice, 1v1 and 5v5 and seen a goal, a kick-in, a corner and a restart (since F5-01 restarts wait for the taker instead of timing out).
 
 **Main risk:** `Football.tsx` and `ChibiPlayer.tsx` have no automated tests, so step 1 can change timing without a check failing. The manual play-through covers that gap.
 
