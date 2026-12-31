@@ -143,6 +143,13 @@ export function createRig({ size = 5, arena = false, difficulty = 'normal' } = {
     initial = false
     // Clear the previous frame's scripted keeper direction before recording this frame's input.
     g.keeperMove = null
+    // Mirror ChibiPlayer's near-ball switching assist before the handoff block, so the handoff
+    // the assist sets is consumed in this same playerStep (ChibiPlayer consumes it the same frame).
+    const canSwitch = phase.kind === 'playing' && !reset && !action && !g.charging && !squad?.holdingStep
+    if (squad) squad.updateSwitchAssist(g.ballPosition, g.playerPosition, DT, canSwitch && !g.controllingBall)
+    g.switchAssistTarget = squad?.switchAssistTargetNumber ?? 0
+    g.switchAssistCooldown = squad?.switchCooldown ?? 0
+    g.switchAssistCount = squad?.assistSwitchCount ?? 0
     if (squad?.handoff && !reset) {
       const next = squad.takeHandoff()
       Object.assign(state, { position: { x: next.x, z: next.z }, facing: next.facing, velocity: { x: 0, z: 0 } })
