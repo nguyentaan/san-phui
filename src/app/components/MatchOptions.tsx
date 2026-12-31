@@ -2,7 +2,7 @@ import type { MouseEvent } from 'react'
 import { useStore } from 'zustand'
 import { match, matchUnderway, setDifficulty, setMode, startChallenge, startCup } from '../../game/systems/Match'
 import { LEVELS, MODES } from './modes'
-import { FOCUS } from './touch'
+import { FOCUS, isTouch } from './touch'
 
 export function MatchOptions() {
   const { size, difficulty, challenge, cup, phase, paused } = useStore(match)
@@ -13,7 +13,8 @@ export function MatchOptions() {
   return (
     <div className="flex flex-wrap gap-2">
       <nav aria-label="Chế độ chơi" className="flex flex-wrap gap-1 panel p-0.5">
-        {MODES.map((label, index) => (
+        {/* A touch device has no controls for practice, so it is not offered. `index` is the team size. */}
+        {MODES.map((label, index) => isTouch && !index ? null : (
           <button key={label} type="button" aria-pressed={size === index && !challenge && !cup}
             className={`chip ${FOCUS} px-2 py-1 text-xs ${size === index && !challenge && !cup ? 'on' : 'hover:bg-ink/10'}`}
             onClick={event => {

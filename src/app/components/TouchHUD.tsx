@@ -5,7 +5,7 @@ import { match, setDifficulty, setMode, startChallenge } from '../../game/system
 import { ChallengeEnd } from './ChallengeEnd'
 import { readRival } from './challengeLink'
 import { rivalLabel, shotLabel } from './challengeText'
-import { LEVELS } from './modes'
+import { LEVELS, RULES } from './modes'
 import { FOCUS } from './touch'
 import { TouchControls } from './TouchControls'
 import { TouchMatch } from './TouchMatch'
@@ -13,23 +13,6 @@ import { useMatchSession } from './matchSession'
 
 const ICON_BUTTON = `btn pointer-events-auto grid size-12 place-items-center ${FOCUS}`
 const MAIN_BUTTON = `btn btn-main h-14 w-full text-xl ${FOCUS}`
-const RULES = {
-  challenge: [
-    'Chọn góc có vòng vàng.',
-    'Giữ SÚT, lực tới vạch xanh thì thả.',
-    'Vào lưới 1 điểm, trúng góc 2 điểm.',
-    'Đủ 10 điểm thì sút tiếp tới khi trượt góc.',
-  ],
-  match: [
-    'Kéo cần bên trái để chạy. Đẩy nhẹ để rê bóng sát chân, đẩy hết cỡ để chạy nhanh.',
-    'Đẩy cần lên hoặc xuống cũng là ngắm góc sút.',
-    'Giữ Chuyền hoặc SÚT để lấy lực, thả để đá.',
-    'Xoạc / Bổng: mất bóng thì xoạc, có bóng thì chuyền bổng.',
-    'Nút Đổi người (Q): khi không cầm bóng thì đổi sang đồng đội gần bóng nhất; khi có bóng thì gọi đồng đội chạy chỗ.',
-    'Thanh NỘ đầy và có bóng bên sân đối thủ: bấm nút NỘ để tung chiêu.',
-  ],
-}
-
 function TouchPauseMenu() {
   const { difficulty, challenge } = useStore(match)
   const session = useMatchSession()

@@ -3,8 +3,8 @@ import { useStore } from 'zustand'
 import { match } from '../../game/systems/Match'
 import { MatchOptions } from './MatchOptions'
 import { useMatchSession } from './matchSession'
-import { LEVELS, MODES } from './modes'
-import { FOCUS } from './touch'
+import { LEVELS, MODES, RULES } from './modes'
+import { FOCUS, isTouch } from './touch'
 import './streetLobby.css'
 
 /** Clean inline football icon: white ball, dark pentagon panels and seams (no bitmap assets). */
@@ -147,18 +147,18 @@ export function StreetLobby({ onEnter }: { onEnter: () => void }) {
           <p className="lobby-kicker">Sân phủi Sài Gòn · Bóng đá đường phố · Chiều cuối tuần</p>
           <h1 id="lobby-title" className="lobby-title"><span>SÂN</span>{' '}<span>PHỦI</span></h1>
           <p className="lobby-tagline">Hết giờ làm. Tới giờ ra sân.</p>
-          <p className="lobby-lede">Cỏ nhân tạo còn ấm nắng, trà đá đã rót sẵn, kèo 5v5 đang chờ bạn xỏ giày.</p>
+          <p className="lobby-lede">Cỏ nhân tạo còn ấm nắng, trà đá đã rót sẵn, kèo chiều nay đang chờ bạn xỏ giày.</p>
           <div className="lobby-tags" aria-hidden="true">
             <span className="lobby-tag">Đá phủi</span>
             <span className="lobby-tag lobby-tag-blue">Sài Gòn</span>
             <span className="lobby-tag lobby-tag-paper">Trà đá 0đ</span>
           </div>
-          <div className="lobby-scoreboard" aria-hidden="true">
+          {size > 0 && !challenge && <div className="lobby-scoreboard" aria-hidden="true">
             <span className="lobby-score-label">KÈO CHIỀU NAY</span>
             <span className="lobby-score-team lobby-score-red">ĐỎ</span>
-            <strong>5</strong><i>VS</i><strong>5</strong>
+            <strong>{size}</strong><i>VS</i><strong>{size}</strong>
             <span className="lobby-score-team lobby-score-blue">XANH</span>
-          </div>
+          </div>}
         </header>
 
         <div className="lobby-panel">
@@ -176,25 +176,32 @@ export function StreetLobby({ onEnter }: { onEnter: () => void }) {
           </section>
 
           <section className="lobby-section lobby-help" aria-label="Hướng dẫn nhanh">
-            <div className="lobby-help-col">
-              <h3>Phím nhanh</h3>
-              <ul className="lobby-keys">
-                <li><kbd>← ↑ ↓ →</kbd> di chuyển</li>
-                <li><kbd>E</kbd> chạy nhanh</li>
-                <li><kbd>S</kbd> chuyền · <kbd>D</kbd> sút (giữ để lấy lực)</li>
-                <li><kbd>A</kbd> xoạc / chuyền bổng · <kbd>Q</kbd> đổi người</li>
-                <li><kbd>1 2 3</kbd> ngắm góc · <kbd>P</kbd> tạm dừng</li>
+            {isTouch ? <div className="lobby-help-col">
+              <h3>Cách chơi</h3>
+              <ul>
+                {(challenge ? RULES.challenge : RULES.match.slice(0, 4)).map(rule => <li key={rule}>{rule}</li>)}
               </ul>
-            </div>
-            <div className="lobby-help-col">
-              <h3>Mẹo sân phủi</h3>
-              <ul className="lobby-tips">
-                <li>Giữ D rồi thả đúng lúc, đừng sút như trời giáng.</li>
-                <li>Chọc khe W cho đồng đội bứt tốc vào khoảng trống.</li>
-                <li>Z + D xoáy bóng, nhấn D hai lần để sút chìm.</li>
-                <li>Thua thì bao trà đá, thắng thì… cũng bao.</li>
-              </ul>
-            </div>
+            </div> : <>
+              <div className="lobby-help-col">
+                <h3>Phím nhanh</h3>
+                <ul className="lobby-keys">
+                  <li><kbd>← ↑ ↓ →</kbd> di chuyển</li>
+                  <li><kbd>E</kbd> chạy nhanh</li>
+                  <li><kbd>S</kbd> chuyền · <kbd>D</kbd> sút (giữ để lấy lực)</li>
+                  <li><kbd>A</kbd> xoạc / chuyền bổng · <kbd>Q</kbd> đổi người</li>
+                  <li><kbd>1 2 3</kbd> ngắm góc · <kbd>P</kbd> tạm dừng</li>
+                </ul>
+              </div>
+              <div className="lobby-help-col">
+                <h3>Mẹo sân phủi</h3>
+                <ul className="lobby-tips">
+                  <li>Giữ D rồi thả đúng lúc, đừng sút như trời giáng.</li>
+                  <li>Chọc khe W cho đồng đội bứt tốc vào khoảng trống.</li>
+                  <li>Z + D xoáy bóng, nhấn D hai lần để sút chìm.</li>
+                  <li>Thua thì bao trà đá, thắng thì… cũng bao.</li>
+                </ul>
+              </div>
+            </>}
           </section>
 
           <div className="lobby-cta-row">
@@ -203,7 +210,7 @@ export function StreetLobby({ onEnter }: { onEnter: () => void }) {
               <span className="lobby-cta-sub" aria-hidden="true">Vào trận ngay</span>
               <span className="lobby-cta-arrow" aria-hidden="true">↗</span>
             </button>
-            <p className="lobby-cta-hint">Nhấn <kbd>Enter</kbd> hoặc chạm để vào sân · Trận đấu bắt đầu sau khi bạn vào</p>
+            <p className="lobby-cta-hint">{!isTouch && <>Nhấn <kbd>Enter</kbd> hoặc chạm để vào sân · </>}Trận đấu bắt đầu sau khi bạn vào</p>
           </div>
 
           <div className="lobby-panel-foot">
