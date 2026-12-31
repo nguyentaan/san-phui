@@ -351,6 +351,9 @@ async function main() {
     const url = performance.getEntriesByType('resource').map(entry => entry.name).find(name => name.includes('/systems/Match.ts'))
     if (!url) return null
     window.__sanPhuiCheckMatch = await import(url)
+    // Goal staging follows the active pitch (v0.48 F5 pitch is 40 x 22 m, not the old 28 x 18 m).
+    const configUrl = performance.getEntriesByType('resource').map(entry => entry.name).find(name => name.includes('/core/GameConfig.ts'))
+    window.__sanPhuiCheckPitch = configUrl ? (await import(configUrl)).DEFAULT_PITCH : null
     return url
   })()`)
 
@@ -587,8 +590,9 @@ async function main() {
         if (M.match.getState().phase.kind === 'restart') M.resumePlay()
         if (M.match.getState().phase.kind !== 'playing') return { ok: false, reason: M.match.getState().phase.kind }
         const side = ${side}
+        const half = ((window.__sanPhuiCheckPitch ?? { length: 28 }).length / 2) - 0.4
         body.setEnabled(true)
-        body.setTranslation({ x: side * 13.25, y: 0.9, z: side * 1.45 }, true)
+        body.setTranslation({ x: side * (half - 0.35), y: 0.9, z: side * 1.45 }, true)
         body.setLinvel({ x: side * 5, y: 0.45, z: side * 0.4 }, true)
         body.setAngvel({ x: 0, y: 0, z: 0 }, true)
         g.netImpact.speed = 0; g.netImpact.y = 0; g.netImpact.z = 0; g.netImpact.delay = 0
@@ -643,9 +647,10 @@ async function main() {
       impactLater.state?.phase === impact.state?.phase && impactLater.state?.impactOpacity === impact.state?.impactOpacity &&
       impact.state?.linesPlayState === 'paused'
     // The rendered ball must physically be inside the goal, with real net-impact data (catches missing-ball staging).
+    const goalHalf = await evaluate(`(() => { const p = window.__sanPhuiCheckPitch ?? { length: 28 }; return p.length / 2 - 0.4 })()`)
     const ball = impactCapture.ball ?? null
     const ballOk = !!(impactCapture.seen && impactCapture.staged?.ok && impactCapture.hasOwnProperty('ball') &&
-      ball && ball[0] > 13.7 && ball[0] < 17 && Math.abs(ball[2]) < 2.8 && ball[1] < 2.5 &&
+      ball && ball[0] > goalHalf + 0.1 && ball[0] < goalHalf + 3.4 && Math.abs(ball[2]) < 2.8 && ball[1] < 2.5 &&
       Math.hypot(impactCapture.runtimeBall[0] - ball[0], impactCapture.runtimeBall[2] - ball[2]) < 0.7 &&
       impactCapture.netImpact.speed > 3 && Math.abs(impactCapture.netImpact.z) < 2.6 && impactCapture.netImpact.y < 2.4 &&
       impactCapture.nameTagsHidden === true)
