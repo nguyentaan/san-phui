@@ -95,7 +95,8 @@ export const SIZE_CONFIG: Partial<Record<number, Partial<Record<Difficulty, Part
   3: { hard: { doublePress: false } },
   4: { hard: { doublePress: false } },
   // normal: accurate movement made Vừa much harder to win; a slightly slower chase gives that back.
-  5: { normal: { chase: 6.3 }, hard: { doublePress: false, carry: 7 } },
+  // hard: the slower chase makes Khó winnable again after the keepers grew.
+  5: { normal: { chase: 6.3 }, hard: { chase: 6.5, doublePress: false, carry: 7 } },
 }
 
 /** The special shot. `shot` to `perSecond` fill the gauge of 100; `perSecond` counts red's time on the ball. */
@@ -110,8 +111,9 @@ export const SPECIAL_CONFIG = {
   facing: { speed: 1.45, height: 0.6 },
 } as const
 
-/** The keeper starts at `normal` and gains `keeperStep` with each bonus shot. At `keeperMax`, shots at 76 to 82% power still score. */
-export const CHALLENGE_CONFIG = { keeperStep: 0.1, keeperMax: 1.8 } as const
+/** The keeper starts at `keeperStart`, below `normal` so the taller body lets as many shots in as before,
+ * and gains `keeperStep` with each bonus shot. At `keeperMax`, shots at 76 to 82% power still score. */
+export const CHALLENGE_CONFIG = { keeperStart: 0.94, keeperStep: 0.1, keeperMax: 1.8 } as const
 
 export const CAMERA_CONFIG = {
   // Translate parallel to the pitch to preserve screen-relative arrow keys.

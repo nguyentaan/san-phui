@@ -147,7 +147,7 @@ type Phase =
 
 - **Binds:** sound
 - **Prevents:** sound or effects code changing the match.
-- **Rule:** the core emits `kick`, `post`, `goal`, `save`, `tackle`, `special`, `whistle` and `fullTime` from `src/game/core/GameEvents.ts`. Listeners play sound or effects and never call match commands. This needs a list of callbacks, not a library.
+- **Rule:** the core emits `kick`, `post`, `goal`, `save`, `tackle`, `special`, `whistle`, `fullTime` and `tick` from `src/game/core/GameEvents.ts`. Listeners play sound or effects and never call match commands. This needs a list of callbacks, not a library.
 
 ### AD-8: Every input source goes through InputManager
 

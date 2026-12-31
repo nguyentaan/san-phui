@@ -8,7 +8,7 @@ const CELLS = [
   { size: 3, level: 'normal', wins: 45 },
   { size: 5, level: 'easy', wins: 69 },
   { size: 5, level: 'normal', wins: 59 },
-  { size: 5, level: 'hard', wins: 2 },
+  { size: 5, level: 'hard', wins: 23 },
 ]
 const TOLERANCE = 25 // points, about three standard deviations of 40 matches
 
