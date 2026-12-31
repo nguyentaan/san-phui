@@ -15,12 +15,11 @@ import { PLAYER_CONFIG, SET_PIECE_CONFIG, TACKLE_CONFIG } from '../core/GameConf
 import { PLAYER_ASSET_CONFIG } from '../core/AssetConfig'
 import { getFieldBounds } from '../core/FieldBounds'
 import { defendRestart, separatePlayers, updateMovement, updateTackle, type MovementState } from '../systems/MovementSystem'
-import type { PlayerAnimation, PlayerAnimationState } from '../../shared/types/animation'
-import { PlayerModel } from './player/PlayerModel'
+import type { PlayerAnimation, PlayerAnimationState, PlayerMotionSample } from '../../shared/types/animation'
+import { PlayerModel, type PlayerHandoffSeed } from './player/PlayerModel'
 import { NameTag } from './NameTag'
 import { ACTION_DURATION } from './player/PlayerAnimations'
 import { selectPowerKick, selectRestartPowerKick } from './player/mocap/PowerKickClip'
-import type { PlayerMotionSample } from './player/LocomotionStateMachine'
 
 const BODY_CENTER_Y = PLAYER_CONFIG.height / 2
 const HALF_HEIGHT = Math.max(0.01, (PLAYER_CONFIG.height - PLAYER_CONFIG.radius * 2) / 2)
@@ -37,6 +36,8 @@ export function ChibiPlayer({ spawn, pitch, squad }: { squad?: Squad; spawn: Vec
   /** True while the current charged `kick` action used a power shot (>= POWER_SHOT_THRESHOLD). */
   const powerKick = useRef(false)
   const action = useRef<{ name: keyof typeof ACTION_DURATION; time: number; special?: boolean; powerKick?: boolean } | null>(null)
+  /** Incoming receiver playback for the model rebuild on handoff (read once by PlayerModel). */
+  const handoffSeed = useRef<PlayerHandoffSeed | null>(null)
   const afterCloseUp = useRef(false)
   const closeUp = useStore(match, state=>!!state.special)
   const movement = useRef<MovementState>({ position: { ...spawn }, velocity: { x: 0, z: 0 }, facing: Math.PI / 2 })
@@ -144,12 +145,19 @@ export function ChibiPlayer({ spawn, pitch, squad }: { squad?: Squad; spawn: Vec
       state.velocity = {x:0,z:0}
       action.current = null
       powerKick.current = false
+      handoffSeed.current = next.playback?.clip ? {
+        clip: next.playback.clip,
+        time: next.playback.time,
+        timeScale: next.playback.timeScale,
+        speed: next.motion?.speed ?? 0,
+      } : null
       gameRuntime.charging = false
       gameRuntime.ballActionConsumed = false
       gameRuntime.playerPosition.set(next.x,BODY_CENTER_Y,next.z)
       gameRuntime.playerVelocity.set(0,0,0)
       groundSpeed.current = 0
       body.current?.setTranslation({x:next.x,y:BODY_CENTER_Y,z:next.z},true)
+      body.current?.setNextKinematicTranslation({x:next.x,y:BODY_CENTER_Y,z:next.z})
       setShot({power:0})
     }
     const redRestart = restart?.team === 1
@@ -228,6 +236,9 @@ export function ChibiPlayer({ spawn, pitch, squad }: { squad?: Squad; spawn: Vec
       gameRuntime.playerFacing = state.facing
       gameRuntime.isSprinting = sprinting
       body.current?.setNextKinematicTranslation({...state.position,y:BODY_CENTER_Y})
+      // The physics stepper runs before the game steps and interpolates across ticks; place the
+      // rendered rig from the authoritative movement state so a handoff/teleport has no one-frame lag.
+      visual.current?.parent?.position.set(state.position.x, BODY_CENTER_Y, state.position.z)
       return
     }
     restartShot.current = 0
@@ -249,6 +260,7 @@ export function ChibiPlayer({ spawn, pitch, squad }: { squad?: Squad; spawn: Vec
       inputManager.clearQueue()
       action.current = null
       powerKick.current = false
+      handoffSeed.current = null
       gameRuntime.powerKick = false
       groundSpeed.current = 0
       gameRuntime.kickoffTeam = resetPlay().team
@@ -308,6 +320,7 @@ export function ChibiPlayer({ spawn, pitch, squad }: { squad?: Squad; spawn: Vec
       arrow.current.visible = gameRuntime.controllingBall && !result
     }
     body.current?.setNextKinematicTranslation({ x: state.position.x, y: BODY_CENTER_Y, z: state.position.z })
+    visual.current?.parent?.position.set(state.position.x, BODY_CENTER_Y, state.position.z)
     if (visual.current) visual.current.rotation.y = state.facing
     for (const [key, name] of Object.entries(bindings)) {
       if (inputManager.consume(key) && !challenge && !action.current && !gameRuntime.charging) {
@@ -350,7 +363,7 @@ export function ChibiPlayer({ spawn, pitch, squad }: { squad?: Squad; spawn: Vec
     </mesh>
     <group ref={visual}>
       <group position={[0, -BODY_CENTER_Y, 0]}>
-        <PlayerModel team="home" number={number} scale={PLAYER_ASSET_CONFIG.scale} animation={animation} speed={groundSpeed} motion={motion} powerKick={powerKick} debugKey="human" />
+        <PlayerModel team="home" number={number} scale={PLAYER_ASSET_CONFIG.scale} animation={animation} speed={groundSpeed} motion={motion} powerKick={powerKick} handoffRef={handoffSeed} debugKey="human" />
       </group>
       <mesh visible={!closeUp} rotation={[-Math.PI / 2, 0, 0]} position={[0, -BODY_CENTER_Y + 0.02, 0]}>
         <ringGeometry args={[0.48, 0.56, 40]} />

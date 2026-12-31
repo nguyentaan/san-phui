@@ -2,18 +2,7 @@ import {
   CYCLE_LOCOMOTION, LOCOMOTION_DURATION, LOCOMOTION_SYNC, LOCOMOTION_THRESHOLDS,
   cycleTimeScale, type CycleLocomotionClip, type LocomotionClip,
 } from './LocomotionConfig'
-
-/** Per-frame motion values shared through refs (never React state) from player/entity controllers. */
-export interface PlayerMotionSample {
-  speed: number
-  /** Local movement direction relative to facing: +right (character's +X) / +forward (+Z). */
-  localRight: number
-  localForward: number
-  /** Ground-speed acceleration in m/s². */
-  acceleration: number
-  /** Facing angular velocity in rad/s (+ = turning toward character's right). */
-  turnRate: number
-}
+import type { PlayerMotionSample } from '../../../shared/types/animation'
 
 export const EMPTY_MOTION_SAMPLE: PlayerMotionSample = {
   speed: 0, localRight: 0, localForward: 1, acceleration: 0, turnRate: 0,
@@ -90,6 +79,20 @@ export class LocomotionStateMachine {
   }
 
   get isOneShot() { return ONE_SHOTS.has(this.clip) }
+
+  /**
+   * Resume the outgoing avatar's locomotion state after a control handoff: keep its momentum for
+   * braking and continue an in-flight brake/pivot one-shot instead of cutting it to the ready stance.
+   */
+  seedHandoff(clip: string | null, time: number, speed: number) {
+    this.previousSpeed = Math.max(0, finite(speed))
+    if (clip && ONE_SHOTS.has(clip as LocomotionClip)) {
+      const oneShot = clip as LocomotionClip
+      this.clip = this.previous = oneShot
+      this.elapsed = Math.max(0, Math.min(LOCOMOTION_DURATION[oneShot], finite(time)))
+      this.reason = 'handoff'
+    }
+  }
 
   private apply(next: LocomotionClip, reason: string, fade: number, out: LocomotionOutput): LocomotionOutput {
     const changed = next !== this.clip

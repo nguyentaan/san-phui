@@ -1,3 +1,4 @@
+import type { PlayerMotionSample } from '../../shared/types/animation'
 import { useStore } from 'zustand'
 import { match } from '../systems/Match'
 import { useRef } from 'react'
@@ -7,7 +8,6 @@ import type { Group } from 'three'
 import type { Outfielder } from '../systems/Outfielder'
 import { PlayerModel } from './player/PlayerModel'
 import { stepSpeed } from './player/PlayerAnimations'
-import type { PlayerMotionSample } from './player/LocomotionStateMachine'
 import { NameTag } from './NameTag'
 import { PLAYER_ASSET_CONFIG } from '../core/AssetConfig'
 
@@ -41,20 +41,37 @@ export function FieldBot({ player }: { player: Outfielder }) {
     m.acceleration = Number.isFinite(acceleration) ? Math.max(-120, Math.min(120, acceleration)) : 0
     m.turnRate = Math.abs(facingDelta) > 1.5 ? 0 : Number.isFinite(facingDelta) ? Math.max(-24, Math.min(24, facingDelta / step)) : 0
     previousFacing.current = player.facing
+    // Publish the measured motion for a control handoff (Squad.swap captures it for the human's seed).
+    player.storeMotion(m)
     const target = { x: player.x, y: 0, z: player.z }
+    // The swapped-out body holds its rendered spot until the human's handoff step runs in the same
+    // paired frame; its physics body still snaps immediately (kept outside the visual gate).
+    const holdVisual = player.snapPending
     const rb = body.current
     if (rb) {
       const pos = rb.translation()
-      if (Math.hypot(pos.x-player.x, pos.z-player.z) > 2) rb.setTranslation(target, true)
+      // A handoff moves the old human body in one step: snap the rigid body so the avatar does not
+      // slide between spots while the newly controlled human takes over the receiver's position.
+      if (player.snap || Math.hypot(pos.x-player.x, pos.z-player.z) > 2) {
+        rb.setTranslation(target, true)
+        if (!holdVisual) player.consumeSnap()
+      }
       rb.setNextKinematicTranslation(target)
     }
-    if (visual.current) visual.current.rotation.y = player.facing
+    if (!holdVisual) {
+      // The physics stepper runs first in the frame; render the bot at its authoritative squad position
+      // so a handoff teleport swaps both avatars in the same frame with no gap or interpolation trail.
+      const anchor = visual.current?.parent
+      if (anchor) anchor.position.set(player.x, 0, player.z)
+      if (visual.current) visual.current.rotation.y = player.facing
+    }
   })
   return <RigidBody ref={body} name={String(player.side * player.number)} type="kinematicPosition" colliders={false} position={[player.x, 0, player.z]}>
     <CapsuleCollider args={[0.35, 0.32]} position={[0, 0.67, 0]} />
     <group ref={visual}>
       <PlayerModel team={player.side === 1 ? 'home' : 'away'} number={player.number}
-        scale={PLAYER_ASSET_CONFIG.scale} animation={player.animation} speed={speed} motion={motion} />
+        scale={PLAYER_ASSET_CONFIG.scale} animation={player.animation} speed={speed} motion={motion}
+        playbackRef={player.playbackRef} />
     </group>
     <NameTag team={player.side} number={player.number} headTop={1.90} />
   </RigidBody>

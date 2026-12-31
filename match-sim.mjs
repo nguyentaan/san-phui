@@ -284,7 +284,10 @@ export function createRig({ size = 5, arena = false, difficulty = 'normal' } = {
     // FieldBot moves its body after the game steps.
     squad?.players.forEach((p, i) => {
       const body = bots[i], at = body.translation(), target = { x: p.x, y: 0, z: p.z }
-      if (Math.hypot(at.x - p.x, at.z - p.z) > 2) body.setTranslation(target, true)
+      if (p.snap || Math.hypot(at.x - p.x, at.z - p.z) > 2) {
+        body.setTranslation(target, true)
+        p.snap = false
+      }
       body.setNextKinematicTranslation(target)
     })
   }

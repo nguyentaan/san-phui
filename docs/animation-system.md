@@ -163,6 +163,36 @@ and speed derivatives were used raw. The state machine now guards transitions:
   `Thigh`/`Shin` chain toward it. If the hip is too high for the locked foot, the pelvis sinks by
   at most 4 cm per frame with the mixer rewriting height next frame; larger mismatches are
   rejected by the feasibility gate instead of dragging the body.
+- **Teleport-safe plant locks (handoff/receive/restart fix).** Plant locks are world-space, so a
+  handoff that moves the rig in one step (pass reception swap, Q switch, restart placement) must
+  not keep or seed a lock at the old spot. `FootPlantIK` reads the root from the current frame's
+  transforms, skips lock creation on a freshly built controller's first update (its parent
+  transform can still be stale), drops all locks when the root moves farther than a physical
+  frame step (`11 m/s × dt + 0.08 m`), and re-anchors any lock found more than 0.85 m from the
+  root. Without this, the leg IK dragged both legs up toward the previous position when the team
+  received the ball. `check-duel.mjs` covers the teleport, fresh-controller and stale-lock cases.
+- **Seamless control handoff (receive / Q switch).** A handoff swaps which shirt number is
+  human-controlled, which rebuilds the human `PlayerModel` and the receiver's `FieldBot` model.
+  To keep the reception from blinking or stuttering:
+  - The rendered rig follows the authoritative gameplay position every frame (the Rapier physics
+    stepper runs before the game steps and interpolates across ticks), removing physics-sync lag.
+    A `swap` also sets the outgoing body's `snap` flag so its rigid body teleports instead of
+    sliding, and holds its **rendered** spot/rotation (`snapPending`) while the human handoff waits
+    for the player step. `takeHandoff()` (the human's player step) releases that hold in the same
+    frame the human moves to the receiver's spot, so the human appears at the receiver spot and the
+    swapped-out body appears at the old human spot in the **same rendered frame** — no empty
+    receiver frame, no overlap frame (pass reception, Q/S switch and restart taker swaps all use
+    `swap`).
+  - `Outfielder` publishes its live `playback` snapshot (clip, time, duration, timeScale, loop) and
+    measured `motion` on its `playbackRef`/motion fields; `Squad.swap` copies both into the handoff.
+  - On a controller rebuild `PlayerModel` resets its action state synchronously, starts the new
+    action at full weight in that frame (no one-frame bind pose and no fade from bind pose), and
+    consumes the handoff seed: the new human avatar continues the receiver's clip at its live time
+    and phase, and `LocomotionStateMachine.seedHandoff` resumes an in-flight brake/pivot one-shot or
+    seeds the incoming speed so a runner brakes instead of snapping to the ready stance. A
+    same-controller transition that arrives without a machine fade (for example a held one-shot
+    after a cyclic seed frame) uses `transitionFade(clip)` so it still crossfades instead of cutting.
+    Same-clip rebuilds (e.g. the swapped-out AI body) also carry their normalized phase.
 - The IK uses no per-frame allocations and does not add bones or geometry. Because the rig has no
   ankle/foot bone, foot pitch still follows the authored shin; flat-foot roll would require a
   future rig extension and re-weighting.
