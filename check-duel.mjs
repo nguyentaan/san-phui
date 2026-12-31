@@ -1603,9 +1603,9 @@ console.log('Neighbourhood cup checks passed')
 
 // One build per key. Each player gets a clone that shares the parts and moves alone.
 {
-  const {buildPlayer}=await import('./src/game/entities/player/PlayerRig.ts')
+  const {buildPlayer,KEEPER_GLOVE,BODY}=await import('./src/game/entities/player/PlayerRig.ts')
   const {createPlayerClips}=await import('./src/game/entities/player/PlayerAnimations.ts')
-  const {AnimationMixer}=await import('three')
+  const {AnimationMixer,Vector3}=await import('three')
   const create=document.createElement
   let canvases=0
   document.createElement=(...args)=>{ canvases++; return create(...args) }
@@ -1628,7 +1628,7 @@ console.log('Neighbourhood cup checks passed')
   assert.equal(twins[0].skeleton,twins[1].skeleton)
   assert.ok(twins[0].skeleton.bones.every(bone=>second.getObjectByName(bone.name)===bone))
   assert.ok(twins.every(mesh=>mesh.boundingSphere.radius>1.5))
-  // Every look (all eight anime hair styles plus the keeper cap) must stay within the 8,000-triangle player budget.
+  // Every look (all five simple haircuts plus the keeper's short fringe) must stay within the 8,000-triangle player budget.
   const budgetPlayers = [
     ['home',8,first],['home',10,buildPlayer('home',10)],['home',4,buildPlayer('home',4)],
     ['home',7,buildPlayer('home',7)],['home',9,buildPlayer('home',9)],['away',10,buildPlayer('away',10)],
@@ -1638,6 +1638,30 @@ console.log('Neighbourhood cup checks passed')
   for (const [team,number,root] of budgetPlayers) {
     const triangles=parts(root).reduce((n,{geometry:g})=>n+(g.index??g.attributes.position).count/3,0)
     assert.ok(triangles<=8000,`${team} #${number} stays within the 8,000-triangle budget (${triangles})`)
+  }
+  // Palms face +Z in bind pose: each thumb must extend outside the body, not toward the other hand.
+  const gloves=buildPlayer('goalkeeper',1)
+  gloves.updateMatrixWorld(true)
+  const gloveMesh=parts(gloves)[0], local=new Vector3()
+  // The glove now hangs on the wrist joint; its local space is shifted up from the forearm by the wrist offset.
+  const wristOffset=BODY.field.hand-0.04
+  for (const [side,sign] of [['Left',-1],['Right',1]]) {
+    const bone=gloves.getObjectByName(`${side}Wrist`)
+    assert.ok(bone,`${side} wrist joint exists for keeper glove flex`)
+    const index=gloveMesh.skeleton.bones.indexOf(bone), inverse=bone.matrixWorld.clone().invert()
+    const {position,skinIndex}=gloveMesh.geometry.attributes
+    let outward=0,inward=0,verts=0
+    for(let i=0;i<position.count;i++){
+      if(skinIndex.getX(i)!==index) continue
+      verts++
+      local.fromBufferAttribute(position,i).applyMatrix4(inverse)
+      assert.ok([local.x,local.y,local.z].every(Number.isFinite))
+      if(local.y>KEEPER_GLOVE.y+wristOffset+0.035) continue
+      outward=Math.max(outward,sign*local.x)
+      inward=Math.max(inward,-sign*local.x)
+    }
+    assert.ok(verts>100,`${side} glove must be weighted to its wrist joint`)
+    assert.ok(outward>inward+0.02,`${side} glove thumb must point outward: ${outward} vs ${inward}`)
   }
   const thigh=root=>root.getObjectByName('LeftThigh').quaternion
   const shin=root=>root.getObjectByName('LeftShin').quaternion

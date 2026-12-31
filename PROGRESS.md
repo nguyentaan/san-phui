@@ -4,18 +4,25 @@
 
 ## Snapshot
 
+### Character model v2 - `feature/human-hands` art integrated into main (v0.50.0)
+
+- The user-approved character model from local `feature/human-hands` (commits `344cd16`, `4c1691b`, `0142e3e`, `115aa90`, `5304d62`, `3313e1b`; local branch versions v0.48.1-v0.48.3) is integrated onto latest `main` on branch `feature/character-model-v050` (release **0.50.0**).
+- Hair: five simple sculpted cuts `buzz`, `quiff`, `fringe`, `sidepart`, `curtain` (no spikes/cap/dyed tips); faces use adult-proportioned `footballFace`; continuous elbow/knee/neck skin, shoulder blends; relaxed human outfield hands; keeper gloves with coral (home) / mint-navy (away) colourways, continuous fingers and outward thumbs; `LeftWrist`/`RightWrist` joints with phase-based keeper wrist flex/twist and 180-degree raised-glove roll (render-only; glove colliders, palm anchor and save physics unchanged).
+- Previews: `docs/previews/hair-styles.html`, `keeper-hands.html`, `keeper-motion.html`, `soft-joints.html` (+ PNGs). `joint-checks.mjs` checks ten roster/colourway models (outfield ~7,173-7,245; keeper 7,963; limit 8,000).
+- Integration notes: the branch's local v0.48.1-v0.48.3 versions collided with main's v0.48.0-v0.49.1 history, so the release is **v0.50.0**; main's newer `browser-check.mjs` (v0.49.1) is kept rather than the branch's older goal-staging port; all main gameplay/mocap/F5 fixes are preserved.
+
 | Field | Value |
 |---|---|
 | Last updated | 2026-12-31 |
-| Baseline release | v0.34.0 (`package.json`); main is **v0.49.1** at `5ef3e63` (PR #62 merged; includes main `bb986ce` with PR #61/#36 and v0.49.0 `68c1f3e`). |
+| Baseline release | v0.34.0 (`package.json`); main is **v0.49.1** at `bc82497` (PR #62 merged at `5ef3e63`; includes `bb986ce` with PR #61/#36 and v0.49.0 `68c1f3e`); `feature/character-model-v050` bumps to **v0.50.0**. |
 | Baseline commit | `32d992ba0974ae5800270bd41e675f8a00ecda56` on `fix/goalkeeper-reflexes-v0.34` |
 | Repository state at initialization | Pre-existing uncommitted `package.json` / `package-lock.json` change adding `@opencode-ai/sdk@^1.19.6`; preserved untouched and excluded from initialization checkpoint. |
 | OpenCode | 1.19.6 |
 | Runtime | Node v24.21.0, npm 11.19.0, Windows / PowerShell |
-| Active branch | `main` at `5ef3e63` (PR #62 merged, **v0.49.1**); no active feature branch. |
-| Current phase | **Post-merge follow-ups complete (v0.49.1)** — PR #62 merged to `main` at `5ef3e63`; CI (`check`, `levels`) green and QA PASS. |
-| Current task | None queued here; all post-merge follow-ups from the previous QA review are complete. Next work comes from the requirement dashboard or new user requests. |
-| Blockers | None. |
+| Active branch | `feature/character-model-v050`, created from `main` `bc82497` (v0.49.1); merges the local `feature/human-hands` art commits (`3313e1b`) onto latest main. |
+| Current phase | **Character model v2 integration (v0.50.0)** — the user's approved model from `feature/human-hands` is merged onto latest main (haircuts, footballFace, soft joints, human hands, wrist joints, keeper gloves). |
+| Current task | **MODEL-V050 cycle 1** — resolve art merge conflicts (PlayerRig/PlayerArt/KeeperRig/Goalkeeper, check-duel tests, docs/version/changelog), keep main gameplay/mocap/F5/browser-check fixes, verify `joint-checks`/build/lint/check-duel/keeper gates/browser smoke, then QA review and merge. |
+| Blockers | None. QA review pending. |
 
 ## Status legend
 
@@ -27,13 +34,14 @@
 - **Blocked** — cannot proceed due to unresolved failure, dependency, environment or product question.
 - **Done** — every acceptance criterion and quality gate PASS with linked QA evidence recorded below.
 
-## Active user requests — post-merge follow-ups (`fix/post-merge-followups`, PR #62 merged)
+## Active user requests — character model v2 (`feature/character-model-v050`, v0.50.0)
 
-- Main merged PR #53 (human hands, v0.47.3), PR #58 (street-football feedback / UI1 / F5, v0.48.0) and PR #59 (mocap `Power_Kick_Shot`, v0.49.0) at **`68c1f3e`**; CI (`lint`, `build`, `check-duel`, `check-levels`, `keeper-arena` easy/normal/hard) and QA gates are green per the merge records. Earlier PR #58 recovery details are kept below as history.
-- **CH1 was tried and not kept:** the anime faces and hair stay as they were, and commit `57afb17` restored the anime hair and keeper cap (keeper cap/gloves geometry in `PlayerRig.ts`). The `docs/goalkeeper.md` "kit, gloves and cap" wording is current; the older QA Minor about cap docs is obsolete.
-- PR #62 (`fix/post-merge-followups`, **v0.49.0 → v0.49.1**) merged to `main` at `5ef3e63` after merging latest `origin/main` `bb986ce` cleanly. It carries: pitch-relative pass-lead cap for the 40×22 pitch, keeper-held restarts never selecting power-kick mocap, `PROGRESS.md`/docs/changelog refresh, `browser-check.mjs` 40×22 goal staging/deadlines/CDP timeouts/state-based waits and curly-hair budget ≤8,000. Verification on the merged tree: `browser-check.mjs` exit 0, 52/52 checks, 31 screenshots, errors []; PR CI `check` and `levels` green; `qa-reviewer` PASS. See the follow-up cycle log.
+- **Why the user still saw the old model:** their latest model (v0.48.2/v0.48.3 art commits on local `feature/human-hands` at `3313e1b`, served from `.worktrees/human-hands` on port 5186) was never pushed or merged to `main`; the remote branch `origin/feature/human-hands` stayed at the older PR #53 merge `b3fabec` and the local worktree was mid-merge with main 0.47.2. Main (port 5173 / production) still had the anime hair/cap from `57afb17`, which is why it showed the old model.
+- Branch `feature/character-model-v050` merges the approved `feature/human-hands` art onto latest main `bc82497` (v0.49.1), resolves conflicts in `PlayerRig.ts`, `PlayerArt.ts`, `check-duel.mjs`, docs/changelog/version, and keeps main's newer browser-check harness.
+- Previous post-merge follow-ups (PR #62 at `5ef3e63`: pitch-relative pass lead, keeper-held restart mocap gate, browser-check 40x22 harness fix, v0.49.1) remain complete and are kept in this merge.
 - `character-evaluation/`, `animation-previews/`, untracked `.agents/skills/` and `.worktrees/*` are excluded from scope and untouched.
-- Criteria: F5-01...F5-09 and UI1-01...05 in `ACCEPTANCE_CRITERIA.md`, plus G-01...G-12. No completion claim before QA re-review and browser evidence.
+- PR #62 (`fix/post-merge-followups`, **v0.49.0 → v0.49.1**) merged to `main` at `5ef3e63` after merging latest `origin/main` `bb986ce` cleanly. It carries: pitch-relative pass-lead cap for the 40×22 pitch, keeper-held restarts never selecting power-kick mocap, `PROGRESS.md`/docs/changelog refresh, `browser-check.mjs` 40×22 goal staging/deadlines/CDP timeouts/state-based waits and curly-hair budget ≤8,000. Verification on the merged tree: `browser-check.mjs` exit 0, 52/52 checks, 31 screenshots, errors []; PR CI `check` and `levels` green; `qa-reviewer` PASS. See the follow-up cycle log.
+- Criteria: HH2–HH5 in `ACCEPTANCE_CRITERIA.md` (glove/hand anatomy, continuous joints, four haircuts v0.48.2 and curtain/neck/wrists v0.48.3) plus G-01…G-12. No completion claim before QA review and browser evidence.
 
 ## Requirement dashboard
 
@@ -256,3 +264,4 @@ No remote push performed or authorized.
 - 2026-12-30 - R2 post-v0.44 polish (v0.45.0) goal net ribbon/ripple + keeper-clear camera + VÀO diacritic fix, off-ball S switch, match intro transition; QA cycle 1 BLOCKED on verification gaps, cycle 2 PASS; PR #47 merged and GitHub Release v0.45.0 published.
 - 2026-12-31 - PR #58 (`feature/street-football-feedback-v046`, v0.48.0 merge at `4cd7d48`) QA FAIL: 40×22 run-in balance blocker + stale F5/CH1 docs. Cycle PR58-1 implemented pitch-scaled AI/formation and doc updates; build/lint/check-duel/motion/keeper-arena/keeper-scenes/balance pass, browser smoke NOT VERIFIED/BLOCKED (CDP wait stall).
 - 2026-12-31 - Main merged PR #53/#58/#59 at `68c1f3e` (v0.49.0), CI/QA green. Started `fix/post-merge-followups`: PROGRESS refreshed, pitch-relative pass lead, keeper-hold restart mocap fix, browser-check 40x22/goal-staging fix + CDP timeouts/state waits, curly-hair budget fix, docs/version 0.49.1. Merged latest main `bb986ce` (PR #61/#36) cleanly at `15c4f13`; QA PASS; CI (`check`, `levels`) green; browser-check 52/52 checks exit 0; PR #62 merged to main at `5ef3e63`.
+- 2026-12-31 - User reported seeing the old model: their approved model (v0.48.2/v0.48.3 art commits) lived only on local `feature/human-hands` (`3313e1b`, worktree port 5186) and was never merged to main. Started `feature/character-model-v050` from main `bc82497`, merged `feature/human-hands` (v0.50.0): simple haircuts/curtain, footballFace, soft joints, human hands, wrist gloves; resolved conflicts keeping main gameplay/browser-check; `joint-checks`, build, lint, motion-checks, check-duel, keeper-arena (3 difficulties) and keeper-scenes pass.

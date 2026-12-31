@@ -12,6 +12,31 @@ This file is the verification contract for every requirement in `GOAL.md`. QA mu
 
 ## Global quality gates (apply to every task)
 
+### HH2 — Soft anime keeper hands
+
+- HH2-01 (R + M): both gloves show four connected, individually proportioned fingers and an opposing thumb; rounded palm/wrist and soft anime silhouette are visible in full-body and close-up previews.
+- HH2-02 (A + R): keep existing rig joints, glove centre and physics unchanged; keeper body plus outline stays under 8,000 triangles; build, lint, check-duel, keeper arena and keeper scenes pass.
+- HH2-03 (M): show the user preview images and wait for their visual approval before pushing the local commit to the PR branch.
+
+### HH3 — Continuous joints and a second keeper glove
+
+- HH3-01 (A + M): shoulder sleeves, elbows and knees deform continuously in neutral, running and bent-limb poses on field players and keepers, without detached parts or exposed joint caps; provide full-body and close-up pose previews.
+- HH3-02 (A + R): two unbranded glove colourways appear on opposing keepers, have separate cached materials/geometry as needed, and retain identical skeletons/collider anchors. Coral remains the default; mint/navy is the alternate.
+- HH3-03 (A): skin weights remain finite, normalized and use existing bones only; each affected joint has a blended transition; body plus outline remains within 8,000 triangles per tested player; build, scoped lint, check-duel, keeper arena/scenes and browser smoke pass.
+- HH3-04 (M): commit the approved HH2 checkpoint, then show HH3 previews and wait for approval before pushing.
+
+### HH4 — Four simple haircuts (v0.48.2)
+- HH4-01 (R + M): four distinct simple cuts follow the product-owner references — buzz, short textured crop brushed up, short forward fringe and side part. All have short faded sides and a short nape; no spikes, long locks, cap or dyed tips.
+- HH4-02 (M): hair reads as a full, smooth mass with no exposed scalp gaps, no blocky separate lumps and no exposed white/background holes from the front, side and match camera; hairline, fringe, fringe sweep and part groove are visible in front and side previews.
+- HH4-03 (A): roster lookup spreads the four cuts across both squads and the keeper deterministically (`lookOf`); skin weights stay single-bone on the existing `Look` bone; every player stays within the 8,000-triangle body + outline budget; build, scoped lint, `joint-checks.mjs` and `check-duel.mjs` pass.
+- HH4-04 (M): preview images (`/docs/previews/hair-styles.html`, saved PNG) are shown to the user and approved before committing.
+
+### HH5 — Curtain hair, seamless neck, flexing keeper wrists (v0.48.3)
+- HH5-01 (R + M): a fifth cut `curtain` follows the curtained-hair reference — parted bangs framing the forehead, longer sides and nape, centre parting — and is distinct from the four earlier cuts in front and side views, with no gaps or exposed scalp.
+- HH5-02 (R + M): neck joins the head without a seam; upper neck vertices blend onto `Head` so turn/tilt/nod keeps the neck attached under the jaw in close-up previews (`/docs/previews/keeper-motion.html`).
+- HH5-03 (A + R + M): `LeftWrist`/`RightWrist` joints carry the hands and gloves (cuffs stay on the forearms); keeper wrists animate per phase (ready sway, coil, dive reach, catch, parry, landing, recovery, gather, throw follow-through) without moving the physical glove proxy; wrist close-ups show no gap at the cuff.
+- HH5-04 (A): wardrobe/roster deterministic; all models stay within 8,000 triangles (body + outline); build, scoped lint, `joint-checks.mjs`, `check-duel.mjs`, `keeper-arena.mjs` (normal) and browser smoke pass.
+
 | ID | Criterion | Evidence |
 |---|---|---|
 | G-01 | `npm run build` exits 0 with no TypeScript errors (`tsc -b` strict unused checks included). Large-chunk Vite warning is allowed. | A |
