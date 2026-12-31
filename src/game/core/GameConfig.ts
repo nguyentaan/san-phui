@@ -11,8 +11,49 @@ export const PLAYER_CONFIG = {
   rotationLerp: 16,
 } as const
 
-/** Seconds a high pass takes to come down on the teammate it is meant for. */
+/** Seconds a high pass takes to come down on the teammate it is meant for at the reference distance. */
 export const LOB_FLIGHT = 1.06
+
+/**
+ * Open-play passing and receiving tuning.
+ * Ground passes speed up with the charge hold; lofted passes scale their flight time with distance
+ * so short chips are snappy and long lobs drop on the runner instead of floating or landing short.
+ */
+export const PASS_CONFIG = {
+  /** Hold time (seconds) for a full-power open-play pass; shots keep the 0.95 s charge. */
+  chargeTime: 0.6,
+  /** Ground pass speed (m/s) at zero and full charge (was 9.36..15.36). */
+  minSpeed: 10.4,
+  maxSpeed: 16.4,
+  /** Teammates closer than `minDistance` or further than `maxDistance` (m) are not selected (was 15). */
+  minDistance: 1.4,
+  maxDistance: 19,
+  /** Seconds a receiver keeps running for the pass after the strike (normal / through ball; was 1.45 / 2.15). */
+  receiveTime: 1.8,
+  throughReceiveTime: 2.5,
+  /** Lead a moving teammate by this many seconds of their current velocity (normal ground pass). */
+  leadTime: 0.26,
+  maxLead: 2.0,
+  /** Lofted pass arc: flight time at `referenceDistance` grows by `flightPerMetre` per metre. */
+  loft: {
+    referenceDistance: 8,
+    flightPerMetre: 0.015,
+    minFlight: 0.9,
+    maxFlight: 1.3,
+    /** Share of the flight time used to lead a moving receiver, capped in metres. */
+    leadShare: 0.6,
+    maxLead: 3.2,
+  },
+  /** Human first-touch control of a struck red pass (`strikeKind === 'pass'`, `strikeTeam === 1`). */
+  trapReach: 1.18,
+  trapSpeed: 17,
+  trapLift: 5.5,
+  /** Speed cap (m/s) of the cushioning first touch so a fast pass does not overrun the player. */
+  softTouchSpeed: 9.5,
+  /** Red AI receiver: collection radius (m) and trap speed cap (m/s) for the faster passes. */
+  receiveRadius: 0.91,
+  receiveSpeed: 18,
+} as const
 
 /** Foot contact times (seconds from the key press) shared by ball striking and the outfield kick/pass clips. */
 export const STRIKE_CONTACT = { kick: 0.25, pass: 0.19 } as const

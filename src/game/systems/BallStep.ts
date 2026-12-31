@@ -88,6 +88,8 @@ export class BallStep {
     const team = name?.startsWith('home-') ? 1 : name === 'goalkeeper' || name?.startsWith('away-') ? -1 : 0
     const id = team || (name === 'human-player' ? match.getState().number : Number(name))
     if (id) this.squad?.recordTouch(id,body.translation(),this.bounds)
+    // A deflected pass belongs to the team that touched it last, so an opponent's block is not a clean pass.
+    if (team && gameRuntime.strikeKind === 'pass' && team !== gameRuntime.strikeTeam) gameRuntime.strikeTeam = team
     if (!team || this.pending || this.squad?.violation) return
     const motion = team === 1 ? gameRuntime.homeMotion : gameRuntime.awayMotion
     const outcome = resolveContact(body,name?.slice(5) ?? '',team,this.bounds,this.incoming,motion)

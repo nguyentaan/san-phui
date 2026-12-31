@@ -3,7 +3,7 @@ import type { RapierRigidBody } from '@react-three/rapier'
 import { gameRuntime } from '../core/GameRuntime'
 import { BALL_CONFIG } from '../core/AssetConfig'
 import { emit } from '../core/GameEvents'
-import { LOB_FLIGHT, POWER_SHOT_THRESHOLD, SPECIAL_CONFIG, STRIKE_CONTACT, TACKLE_CONFIG } from '../core/GameConfig'
+import { LOB_FLIGHT, PASS_CONFIG, POWER_SHOT_THRESHOLD, SPECIAL_CONFIG, STRIKE_CONTACT, TACKLE_CONFIG } from '../core/GameConfig'
 import { recordStrike } from './Match'
 
 /** The goal is always the target. The three aim keys choose a point inside the posts. */
@@ -28,7 +28,62 @@ export function aimAtGoal(ball: {x:number;z:number}, line: number, width: number
 }
 
 export function passSpeed(power: number) {
-  return BALL_CONFIG.passSpeed * (0.78 + 0.5 * power)
+  const charged = Math.min(1, Math.max(0, power))
+  return PASS_CONFIG.minSpeed + (PASS_CONFIG.maxSpeed - PASS_CONFIG.minSpeed) * charged
+}
+
+/** Physics step and gravity used to plan a lofted pass (matches Rapier's 60 Hz step). */
+const PASS_STEP = 1 / 60
+const PASS_GRAVITY = 9.81
+
+/** Seconds a lofted pass travels `distance` metres. Short chips are quick; long lobs hang longer. */
+export function loftFlight(distance: number) {
+  const { referenceDistance, flightPerMetre, minFlight, maxFlight } = PASS_CONFIG.loft
+  return Math.min(maxFlight, Math.max(minFlight, LOB_FLIGHT * (1 + flightPerMetre * (distance - referenceDistance))))
+}
+
+/** Time for a vertical launch `lift` to drop back to its starting height under the ball's linear damping. */
+function loftAirTime(lift: number) {
+  const r = 1 / (1 + BALL_CONFIG.linearDamping * PASS_STEP)
+  let y = 0, vy = lift, t = 0
+  for (let i = 0; i < 240; i++) {
+    vy = (vy - PASS_GRAVITY * PASS_STEP) * r
+    y += vy * PASS_STEP
+    t += PASS_STEP
+    if (i > 0 && y <= 0) return t
+  }
+  return t
+}
+
+/** Launch speed, lift and flight time for a lofted pass that comes down `distance` metres away. */
+export function loftedPass(distance: number) {
+  const flight = loftFlight(distance)
+  let low = 1, high = 12
+  for (let i = 0; i < 14; i++) {
+    const lift = (low + high) / 2
+    if (loftAirTime(lift) < flight) low = lift
+    else high = lift
+  }
+  const lift = (low + high) / 2
+  // Weight the horizontal launch speed to the arc's actual air time so drag drops the ball on target.
+  const air = loftAirTime(lift)
+  const r = 1 / (1 + BALL_CONFIG.linearDamping * PASS_STEP)
+  const steps = air / PASS_STEP
+  const travel = (PASS_STEP * r * (1 - r ** steps)) / (1 - r)
+  const speed = distance / Math.max(0.001, travel)
+  return { speed, lift, flight: air }
+}
+
+/** Where a ball in flight first drops back to `radius` height, following the same damping and 60 Hz steps. */
+export function predictBallLanding(ball: {x:number;y:number;z:number}, velocity: {x:number;y:number;z:number}, radius: number) {
+  const r = 1 / (1 + BALL_CONFIG.linearDamping * PASS_STEP)
+  let x = ball.x, y = ball.y, z = ball.z, vx = velocity.x, vy = velocity.y, vz = velocity.z
+  for (let i = 0; i < 240; i++) {
+    vx *= r; vz *= r; vy = (vy - PASS_GRAVITY * PASS_STEP) * r
+    x += vx * PASS_STEP; y += vy * PASS_STEP; z += vz * PASS_STEP
+    if (vy < 0 && y <= radius) return { x, z, time: (i + 1) * PASS_STEP }
+  }
+  return { x, z, time: 4 }
 }
 
 /** Estimate flight time with drag, then choose the height at the goal line. */
@@ -120,7 +175,13 @@ export function touchBall(body: RapierRigidBody, time: number, previousTouch: nu
   const action = gameRuntime.action
   // While a special shot winds up, allow a little extra reach and hold the ball at the planted feet.
   const specialWindup = action === 'kick' && gameRuntime.specialShot && !gameRuntime.ballActionConsumed
-  if (distance > BALL_CONFIG.touchReach + (held ? 0.24 : 0) + (specialWindup ? 0.35 : 0) || ball.y > radius * 3.5) {
+  // A red pass (the player's own or a teammate's) gets a wider, cushioned first touch so it does not
+  // skip past or bounce off the player. Opponent clearances and shots keep the old tighter control limit.
+  const receivePass = !held && !action && gameRuntime.strikeKind === 'pass' && gameRuntime.strikeTeam === 1
+  const reach = held ? BALL_CONFIG.touchReach + 0.24 + (specialWindup ? 0.35 : 0)
+    : specialWindup ? BALL_CONFIG.touchReach + 0.35
+    : receivePass ? PASS_CONFIG.trapReach : BALL_CONFIG.touchReach
+  if (distance > reach || ball.y > radius * 3.5) {
     gameRuntime.controllingBall = false
     return previousTouch
   }
@@ -133,11 +194,16 @@ export function touchBall(body: RapierRigidBody, time: number, previousTouch: nu
   if (striking) {
     if (action === 'kick') shootBall(body)
     else {
-      // A high pass with a receiver is weighted to come down on them.
-      const mate = gameRuntime.lofted ? squad?.findPass(ball, gameRuntime.playerFacing) : undefined
-      const speed = mate ? Math.hypot(mate.x - ball.x, mate.z - ball.z) / LOB_FLIGHT : passSpeed(gameRuntime.passPower)
-      const angle = squad?.passTarget(ball, gameRuntime.playerFacing, gameRuntime.throughPass) ?? gameRuntime.playerFacing
-      const lift = gameRuntime.lofted ? 5.6 : 0.25
+      // A high pass is weighted to come down on the receiver it is aimed at, with drag baked in.
+      const lofted = gameRuntime.lofted
+      const angle = squad?.passTarget(ball, gameRuntime.playerFacing, gameRuntime.throughPass, undefined, lofted) ?? gameRuntime.playerFacing
+      let speed = passSpeed(gameRuntime.passPower)
+      let lift = 0.25
+      if (lofted) {
+        const aim = squad?.passAim
+        if (aim) ({ speed, lift } = loftedPass(Math.hypot(aim.x - ball.x, aim.z - ball.z)))
+        else lift = 5.6
+      }
       strikeBall(body, action, { x: Math.sin(angle) * speed, y: lift, z: Math.cos(angle) * speed })
     }
     gameRuntime.ballActionConsumed = true
@@ -157,8 +223,10 @@ export function touchBall(body: RapierRigidBody, time: number, previousTouch: nu
     }
     return previousTouch
   }
-  if ((action && !windingUp) || ball.y > radius * 2 || Math.abs(velocity.y) > 2 ||
-      (!held && (rollingSpeed > 11 || dx * fx + dz * fz < -0.16))) {
+  const maxRoll = receivePass ? PASS_CONFIG.trapSpeed : 11
+  const maxLift = receivePass ? PASS_CONFIG.trapLift : 2
+  if ((action && !windingUp) || ball.y > radius * 2 || Math.abs(velocity.y) > maxLift ||
+      (!held && (rollingSpeed > maxRoll || dx * fx + dz * fz < -0.16))) {
     gameRuntime.controllingBall = false
     return previousTouch
   }
@@ -184,8 +252,14 @@ export function touchBall(body: RapierRigidBody, time: number, previousTouch: nu
   const settle = stopping && distance < 0.94
   const vx = settle ? 0 : movement.x + (Math.sin(next) * lead - dx) / horizon
   const vz = settle ? 0 : movement.z + (Math.cos(next) * lead - dz) / horizon
-  const limit = Math.min(1, 12 / Math.max(0.01, Math.hypot(vx, vz)))
-  body.applyImpulse({ x: (vx * limit - velocity.x) * BALL_CONFIG.mass, y: 0, z: (vz * limit - velocity.z) * BALL_CONFIG.mass }, true)
+  // Cushion the first touch of a pass, and kill any bounce, so the ball settles at the player's feet.
+  const firstTouch = !held && receivePass
+  const limit = Math.min(1, (firstTouch ? PASS_CONFIG.softTouchSpeed : 12) / Math.max(0.01, Math.hypot(vx, vz)))
+  body.applyImpulse({
+    x: (vx * limit - velocity.x) * BALL_CONFIG.mass,
+    y: firstTouch ? -velocity.y * BALL_CONFIG.mass : 0,
+    z: (vz * limit - velocity.z) * BALL_CONFIG.mass,
+  }, true)
   body.setAngvel({ x: vz * limit / radius, y: 0, z: -vx * limit / radius }, true)
   return time
 }

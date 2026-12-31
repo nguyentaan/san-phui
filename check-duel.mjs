@@ -1993,6 +1993,156 @@ assert.ok(ringed>200)
 }
 console.log('Passes reach the ringed teammate')
 
+// Smoother passing and receiving: faster charged ground passes, lofted passes that drop on the
+// runner, red receivers who meet the ball, and a cushioned human first touch on a red pass.
+{
+  const {PASS_CONFIG}=await import('./src/game/core/GameConfig.ts')
+  const {loftedPass,loftFlight}=await import('./src/game/systems/BallControlSystem.ts')
+  const passWorld=()=>{
+    const world=new R.World({x:0,y:-9.81,z:0})
+    world.timestep=1/60
+    world.createCollider(R.ColliderDesc.cuboid(40,0.1,30).setTranslation(0,-0.1,0))
+    const ball=world.createRigidBody(R.RigidBodyDesc.dynamic().setTranslation(0,b.radius,0)
+      .setLinearDamping(b.linearDamping).setAngularDamping(b.angularDamping).setCcdEnabled(true))
+    world.createCollider(R.ColliderDesc.ball(b.radius).setMass(b.mass).setFriction(b.friction).setRestitution(b.restitution),ball)
+    return {world,ball}
+  }
+  const cleanPass=()=>{
+    Object.assign(g,{controllingBall:false,action:null,actionTime:0,ballActionConsumed:false,
+      playerFacing:Math.PI/2,lofted:false,throughPass:false,strikeKind:null,strikeTeam:1,passPower:0.5})
+    g.playerVelocity.set(0,0,0)
+  }
+
+  // Ground pass speeds: stronger than the old 9.36-15.36 m/s band at every charge level.
+  assert.ok(passSpeed(0)>=10.2&&passSpeed(1)>=16.2,`Expected stronger pass speeds, got ${passSpeed(0)}..${passSpeed(1)}`)
+  assert.ok(Math.abs(passSpeed(0.5)-(PASS_CONFIG.minSpeed+PASS_CONFIG.maxSpeed)/2)<0.001,'Pass speed grows linearly with charge')
+  assert.ok(PASS_CONFIG.chargeTime<=0.65,'Open-play pass charge is quicker than the 0.95 s shot hold')
+  // The open-play pass charge reaches full power in PASS_CONFIG.chargeTime frames.
+  Object.assign(g,{charging:false,shotPower:0,passPower:0})
+  const chargeFrames=Math.ceil(PASS_CONFIG.chargeTime*60)
+  for(let i=0;i<chargeFrames;i++) chargeKick({key:'KeyS',released:false,style:'normal'},true,false,1/60)
+  assert.ok(g.passPower>=0.999,'A full pass charge fills in PASS_CONFIG.chargeTime')
+  assert.equal(chargeKick({key:'KeyS',released:true,style:'normal'},true,false,1/60),'pass')
+  assert.ok(passSpeed(g.passPower)>16,'Full charge pass leaves at the top speed')
+  Object.assign(g,{charging:false,shotPower:0,passPower:0.5})
+
+  // Lofted passes: the actual ball lands on the aimed teammate (not short), with a visible arc.
+  for(const d of [4,8,12,16]){
+    setMode(0); setMode(5)
+    const squad=new Squad(5),{world,ball}=passWorld()
+    const mate=squad.players.find(q=>q.side>0&&q.number===7)
+    for(const q of squad.players) Object.assign(q,q===mate?{x:d,z:0,cooldown:0,vx:0,vz:0}:{x:q.side*13,z:q.side*8,cooldown:q.side<0?99:0})
+    squad.active=true
+    Object.assign(g,{controllingBall:true,action:'pass',actionTime:0.2,ballActionConsumed:false,lofted:true,throughPass:false,passPower:0.5,playerFacing:Math.PI/2,strikeKind:null,strikeTeam:1})
+    g.playerPosition.set(-0.7,0.66,0); g.playerVelocity.set(0,0,0)
+    ball.setTranslation({x:0,y:b.radius,z:0},true)
+    ball.setLinvel({x:0,y:0,z:0},true)
+    touchBall(ball,0,-1,b.radius,0,squad)
+    assert.equal(g.strikeKind,'pass')
+    const aim={...squad.passAim}
+    const v0=ball.linvel(),flight=loftFlight(d)
+    assert.ok(v0.y>4.5&&aim&&Math.hypot(aim.x-mate.x,aim.z-mate.z)<0.001,'Lofted pass aims at the teammate')
+    let peak=0,landed=null,landT=0
+    for(let i=0;i<150;i++){
+      world.step()
+      const q=ball.translation()
+      peak=Math.max(peak,q.y)
+      if(landed===null&&i>2&&q.y<=b.radius+0.03){ landed=q; landT=(i+1)/60 }
+      if(landed&&i>Math.ceil(landT*60)+4) break
+    }
+    assert.ok(peak>1.2,`Lofted pass ${d} m rises clearly (peak ${peak})`)
+    assert.ok(Math.hypot(landed.x-mate.x,landed.z-mate.z)<0.4,`Lofted pass ${d} m lands on the runner (${landed.x.toFixed(2)},${landed.z.toFixed(2)})`)
+    assert.ok(Math.abs(landT-flight)<0.15,`Lofted pass ${d} m flies its planned time (${landT.toFixed(2)} vs ${flight.toFixed(2)})`)
+    world.free()
+  }
+
+  // A moving receiver is led into stride, and lofted passes use a longer lead than ground passes.
+  {
+    const squad=new Squad(5)
+    const [deep,free,nine]=squad.players.filter(q=>q.side>0)
+    Object.assign(deep,{x:3,z:4,cooldown:9}); Object.assign(free,{x:3,z:-4,cooldown:9}); Object.assign(nine,{x:6,z:0,cooldown:9,vx:5,vz:0})
+    squad.passTarget({x:0,z:0},Math.PI/2)
+    const groundLead=squad.passAim.x-6
+    assert.ok(Math.abs(groundLead-5*PASS_CONFIG.leadTime)<0.01,`Ground pass leads a moving receiver (${groundLead})`)
+    squad.passTarget({x:0,z:0},Math.PI/2,false,undefined,true)
+    const loftLead=squad.passAim.x-6
+    assert.ok(loftLead>groundLead&&loftLead<=PASS_CONFIG.loft.maxLead+0.001,'Lofted pass leads the runner further')
+    assert.ok(squad.receiveTime>=PASS_CONFIG.receiveTime,'Receiver keeps chasing long enough for the pass')
+  }
+
+  // Red AI receiver meets and collects a ground pass quickly, then hands control to the human.
+  for(const [d,power,limit] of [[8,0.5,0.5],[14,1,0.85]]){
+    setMode(0); setMode(5)
+    const squad=new Squad(5),{world,ball}=passWorld()
+    cleanPass()
+    g.playerPosition.set(-0.7,0.66,0)
+    const mate=squad.players.find(q=>q.side>0&&q.number===7)
+    for(const q of squad.players) Object.assign(q,q===mate?{x:d,z:0,cooldown:0,vx:0,vz:0}:{x:q.side*13,z:q.side*8,cooldown:q.side<0?99:0})
+    squad.active=true
+    const angle=squad.passTarget({x:0,z:0},Math.PI/2)
+    ball.setLinvel({x:Math.sin(angle)*passSpeed(power),y:0.25,z:Math.cos(angle)*passSpeed(power)},true)
+    let caught=null
+    for(let i=0;i<Math.round(limit*60);i++){
+      squad.update(ball,bounds,1/60)
+      if(match.getState().number===7&&g.controllingBall){caught=i/60;break}
+      world.step()
+    }
+    assert.ok(caught!==null,`Red receiver collects a ${d} m ground pass within ${limit} s`)
+    assert.ok(squad.handoff,'Control passes to the human receiver')
+    world.free()
+  }
+
+  // Human first touch: a fast red pass is cushioned under control instead of skipping past;
+  // an opponent clearance at the same speed and a shot are still not vacuumed up.
+  const receiveCase=(speed,strikeKind,strikeTeam)=>{
+    cleanPass()
+    Object.assign(g,{strikeKind,strikeTeam})
+    g.playerPosition.set(0,0.66,0); g.playerVelocity.set(0,0,0); g.playerFacing=Math.PI/2
+    const {world,ball}=passWorld()
+    ball.setTranslation({x:5,y:b.radius+0.02,z:0},true)
+    ball.setLinvel({x:-speed,y:0.25,z:0},true)
+    let caught=null,touchSpeed=null
+    for(let i=0;i<120;i++){
+      world.step()
+      const q=ball.translation()
+      g.ballPosition.set(q.x,q.y,q.z)
+      touchBall(ball,i/60,-1,b.radius,1/60)
+      if(g.controllingBall&&caught===null){caught=i/60;touchSpeed=Math.hypot(ball.linvel().x,ball.linvel().z)}
+      if(q.x<-3)break
+    }
+    world.free()
+    return {caught,touchSpeed}
+  }
+  const fastPass=receiveCase(passSpeed(1),'pass',1)
+  assert.ok(fastPass.caught!==null&&fastPass.caught<0.5,'A full-power red pass is received within 0.5 s')
+  assert.ok(fastPass.touchSpeed!==null&&fastPass.touchSpeed<=PASS_CONFIG.softTouchSpeed+0.5,`First touch cushions the pass (${fastPass.touchSpeed})`)
+  assert.equal(receiveCase(passSpeed(1),'pass',-1).caught,null,'A fast blue clearance is not trapped on the first touch')
+  assert.equal(receiveCase(passSpeed(1),'kick',1).caught,null,'A fast shot is not trapped on the first touch')
+
+  // Lofted pass into a standing human: it is collected as it comes down, without bouncing away.
+  {
+    cleanPass()
+    Object.assign(g,{strikeKind:'pass',strikeTeam:1})
+    g.playerPosition.set(0,0.66,0); g.playerVelocity.set(0,0,0); g.playerFacing=Math.PI/2
+    const {world,ball}=passWorld(),{speed,lift}=loftedPass(10)
+    ball.setTranslation({x:10,y:b.radius,z:0},true)
+    ball.setLinvel({x:-speed,y:lift,z:0},true)
+    let caught=null
+    for(let i=0;i<150;i++){
+      world.step()
+      const q=ball.translation()
+      g.ballPosition.set(q.x,q.y,q.z)
+      touchBall(ball,i/60,-1,b.radius,1/60)
+      if(g.controllingBall){caught=i/60;break}
+    }
+    assert.ok(caught!==null&&caught>0.85&&caught<1.4,`A lofted pass is controlled as it lands (${caught})`)
+    assert.ok(Math.hypot(ball.translation().x,ball.translation().z)<1.25,'The lofted pass comes down in reach of the receiver')
+    world.free()
+  }
+  setMode(0); setMode(5)
+}
+console.log('Pass power, loft arc and receiving checks passed')
+
 // Whole matches through BallStep, with a scripted red player and fixed seeds.
 const {readFileSync}=await import('node:fs')
 assert.ok(!/(Match|Restarts)'/.test(readFileSync('src/game/entities/Football.tsx','utf8')),'Match rules stay out of Football.tsx')

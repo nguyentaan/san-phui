@@ -1,10 +1,10 @@
-import { strikeBall } from './BallControlSystem'
+import { loftFlight, predictBallLanding, strikeBall } from './BallControlSystem'
 import type { Outfielder } from './Outfielder'
 import { inArea, keeperRestart, restartAngle, type Restart } from './Restarts'
 import { CALL_RUN_CONFIG, SquadRestarts } from './SquadRestarts'
 import type { RapierRigidBody } from '@react-three/rapier'
 import { blueSkill } from './Match'
-import { DIFFICULTY_CONFIG, PITCH_AI_CONFIG, SMALL_GOAL_AIM } from '../core/GameConfig'
+import { DIFFICULTY_CONFIG, PASS_CONFIG, PITCH_AI_CONFIG, SMALL_GOAL_AIM } from '../core/GameConfig'
 import { gameRuntime as game } from '../core/GameRuntime'
 import { BALL_CONFIG } from '../core/AssetConfig'
 import type { FieldBounds } from '../core/FieldBounds'
@@ -24,6 +24,8 @@ export function clearance(from: Vec2, to: Vec2, rivals: Vec2[]) {
 /** Bot decisions while the ball is in play: position, chase, pass and shoot. */
 export class Squad extends SquadRestarts {
   private wedge = { x: 0, z: 0, time: 0 }
+  /** Aim point chosen by the last `passTarget` call, or null when no teammate is available. */
+  passAim: Vec2 | null = null
 
   /** The red teammate who best matches the direction the human faces, or the one called by Q. */
   findPass(ball: Vec2, facing: number, distribution = false) {
@@ -32,7 +34,7 @@ export class Squad extends SquadRestarts {
     let called: Outfielder | undefined
     for (const p of this.players) {
       const d = distance(p, ball)
-      if (p.side < 0 || d < 1.4 || d > 15) continue
+      if (p.side < 0 || d < PASS_CONFIG.minDistance || d > PASS_CONFIG.maxDistance) continue
       if (distribution && p.x < ball.x + 4.2) continue
       if (p === this.calledRunner && this.callTime > 0) called = p
       const alignment = ((p.x-ball.x)*Math.sin(facing) + (p.z-ball.z)*Math.cos(facing)) / d
@@ -42,17 +44,38 @@ export class Squad extends SquadRestarts {
     return called ?? target
   }
 
-  passTarget(ball: Vec2, facing: number, through = false, bounds: FieldBounds = this.field) {
+  passTarget(ball: Vec2, facing: number, through = false, bounds: FieldBounds = this.field, lofted = false) {
     const target = this.receiver = this.findPass(ball, facing)
-    this.receiveTime = through ? 2.15 : 1.45
+    this.receiveTime = through ? PASS_CONFIG.throughReceiveTime : PASS_CONFIG.receiveTime
+    this.passAim = null
     if (!target) return facing
     // Lead the runner towards the far goal and leave room to collect the ball.
     // The lead stops at the goal margin line of the active pitch (12.4 m on 28x18, 18.4 m on 40x22).
     const called = target === this.calledRunner && this.callTime > 0
     const goalLine = bounds.halfLength - CALL_RUN_CONFIG.goalMargin
-    const lead = through ? Math.max(0, Math.min(3.4, goalLine - target.x))
-      : called ? Math.min(CALL_RUN_CONFIG.passLead, Math.max(0, goalLine - target.x)) : 0
-    return Math.atan2(target.x + lead - ball.x, target.z - ball.z)
+    let x = target.x, z = target.z
+    if (through) {
+      x += Math.max(0, Math.min(3.4, goalLine - target.x))
+    } else if (called) {
+      x += Math.min(CALL_RUN_CONFIG.passLead, Math.max(0, goalLine - target.x))
+    } else {
+      // Lead a moving teammate into stride so the ball meets their run instead of their back.
+      const pace = Math.hypot(target.vx, target.vz)
+      if (pace > 0.2) {
+        const flight = lofted
+          ? loftFlight(Math.hypot(target.x - ball.x, target.z - ball.z)) * PASS_CONFIG.loft.leadShare
+          : PASS_CONFIG.leadTime
+        const cap = lofted ? PASS_CONFIG.loft.maxLead : PASS_CONFIG.maxLead
+        const share = Math.min(cap, pace * flight) / pace
+        x += target.vx * share
+        z += target.vz * share
+        const margin = bounds.halfWidth - 0.5
+        x = Math.min(goalLine, Math.max(-bounds.halfLength + 0.5, x))
+        z = Math.min(margin, Math.max(-margin, z))
+      }
+    }
+    this.passAim = { x, z }
+    return Math.atan2(x - ball.x, z - ball.z)
   }
 
   /**
@@ -108,7 +131,7 @@ export class Squad extends SquadRestarts {
       if (p.side > 0 && (!red || distance(p,ball) < distance(red,ball))) red = p
       if (p.side < 0 && (!blue || distance(p,ball) < distance(blue,ball))) blue = p
     }
-    if (this.receiver?.side === 1 && (!red || distance(red,ball)>0.91)) red = this.receiver
+    if (this.receiver?.side === 1 && (!red || distance(red,ball)>PASS_CONFIG.receiveRadius)) red = this.receiver
     if (this.receiver?.side === -1) blue = this.receiver
     const { halfLength: length, halfWidth: width } = bounds
     const depthGrowth = length / PITCH_AI_CONFIG.referenceHalfLength - 1
@@ -153,9 +176,9 @@ export class Squad extends SquadRestarts {
       }
       // Under a high pass, a red receiver runs to where it comes down, not to where it is.
       if (p === this.receiver && p.side === 1 && ball.y > 0.55) {
-        const fall = (v.y + Math.sqrt(Math.max(0, v.y**2 + 19.62*(ball.y-BALL_CONFIG.radius)))) / 9.81
-        x = ball.x + v.x*fall
-        z = ball.z + v.z*fall
+        const landing = predictBallLanding(ball, v, BALL_CONFIG.radius)
+        x = landing.x
+        z = landing.z
       }
       if (attacking && !chase && p.side === 1 && game.controllingBall && p.lane !== 0) {
         // Overlap the ball carrier and offer a clear passing option on either wing.
@@ -189,16 +212,23 @@ export class Squad extends SquadRestarts {
         dx += (p.x-other.x)*push
         dz += (p.z-other.z)*push
       }
+      const previousX = p.x, previousZ = p.z
       p.x = clamp(p.x+dx*dt,-length+0.36,length-0.36)
       p.z = clamp(p.z+dz*dt,-width+0.36,width-0.36)
+      if (dt > 0) {
+        p.vx = Math.max(-9.5, Math.min(9.5, (p.x - previousX) / dt))
+        p.vz = Math.max(-9.5, Math.min(9.5, (p.z - previousZ) / dt))
+      }
       const moving = Math.hypot(dx,dz) > 0.35
       const heading = moving ? Math.atan2(dx,dz) : Math.atan2(ball.x-p.x,ball.z-p.z)
       const turn = heading-p.facing
       p.facing += Math.atan2(Math.sin(turn),Math.cos(turn))*Math.min(1,dt*11)
       if (p.cooldown < 0.2) p.animation.current = moving ? (pace > 6 ? 'sprint' : pace > 3 ? 'run' : 'walk') : 'idle'
       if (this.throwing && this.untouched) continue
-      if (!chase || this.locked > 0 || ball.y > 0.55 || distance(p,ball) > 0.91 ||
-          Math.hypot(v.x,v.z) > (p === this.receiver && p.side === 1 ? 16 : 13) || (game.controllingBall && distance(p,ball) > skill.steal)) continue
+      if (!chase || this.locked > 0 || ball.y > 0.55 ||
+          distance(p,ball) > (p === this.receiver && p.side === 1 ? PASS_CONFIG.receiveRadius : 0.91) ||
+          Math.hypot(v.x,v.z) > (p === this.receiver && p.side === 1 ? PASS_CONFIG.receiveSpeed : 13) ||
+          (game.controllingBall && distance(p,ball) > skill.steal)) continue
 
       this.recordTouch(p.side*p.number,ball,bounds)
       if (this.violation) return
@@ -254,8 +284,11 @@ export class Squad extends SquadRestarts {
       }
       const speed = shoot ? skill.shotSpeed : carry ? skill.carry : clear ? 14 : 10
       const velocity = { x: Math.sin(angle)*speed, y: shoot ? 3.1 : clear ? 3.5 : 0.15, z: Math.cos(angle)*speed }
-      if (carry) body.setLinvel(velocity,true)
-      else strikeBall(body, shoot ? 'kick' : 'pass', velocity, p.side)
+      if (carry) {
+        // A carried ball is the carrier's, not a clean pass from the other team.
+        game.strikeTeam = p.side
+        body.setLinvel(velocity,true)
+      } else strikeBall(body, shoot ? 'kick' : 'pass', velocity, p.side)
       game.controllingBall = false
       this.lastTeam = p.side
       this.receiveTime = 1.4
