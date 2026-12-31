@@ -1,5 +1,12 @@
 # SÂN PHỦI · Version history
 
+## v0.51.2 - Fix red throw-in and corner passes turning over on release
+
+- Fixed the user-reported bug where pressing pass on a red throw-in (`line`) or corner (`corner`) immediately gave the opponent a restart: the human taker had been placed along the ball's launch line and clamped inside the line, so the ball touched the taker on release and `recordTouch` flagged a false `twice` violation (or deflected the ball out).
+- Added `SET_PIECE_CONFIG` in `GameConfig.ts` (`shieldRadius 3 m`, `lineAlong 0.95`, `lineInset 0.45`, `lineFallback 1.55`, `cornerAlong 1.55`, `cornerInset 0.45`): `SquadRestarts.humanSetPieceSpot` now places the human throw-in/corner taker legally inside the pitch beside the ball and clear of it; `ChibiPlayer` temporarily shields the taker collider during red line/corner setup and launch until another touch or the ball leaves the shield radius (restored on reset/result/unmount/open play); `BallStep`'s human-touch launch guard uses the same 3 m shield; `match-sim.mjs` mirrors the shield and restart lofted/through input. Genuine double-touch (`twice`) and throw-inside-area rules still apply.
+- While a restart pass is still untouched (in flight to the taker/receiver), `SquadRestarts.updateSwitchAssist` is gated off so the new near-ball assist does not override the ringed set-piece target before first touch; after first touch normal assist/cooldown rules apply.
+- Tests: `check-duel.mjs` adds 123 red set-piece pass release cases (throw-in/corner × S/A/W × 3v3/4v4/5v5 × arrows + both touchlines + D arrows) and genuine double-touch checks; the existing set-piece receiver assertion stays exact when the assist did not intervene and checks red control when it did. Verification: build/lint/motion-checks/check-duel exit 0; keeper-arena easy/normal/hard seed 1729 and keeper-scenes exit 0; balance cells within ±25 (3v3 normal 43%, 5v5 easy 83%, normal 75%, hard 25%; run-in 3v3–5v5 normal/hard ≤50%). Version synced to **0.51.1** in `package.json`, both `package-lock.json` root entries and `index.html`.
+
 ## v0.51.1 - Start screen for phones and a goalkeeper who closes down loose dribbles
 
 Notes for two changes that were merged after v0.49.0 without a changelog entry (PR #36 and PR #61). They are already in v0.50.0; this release only adds the notes and the version.
@@ -9,6 +16,7 @@ Notes for two changes that were merged after v0.49.0 without a changelog entry (
 - Phones: the last key letters are gone from the goalkeeper's restart hint and the pause menu.
 - All devices: the start screen's poster shows the real team size instead of always 5 VS 5, and is left out for practice and the five-shot challenge.
 - Goalkeeper: a dribble that rolls loose is not a shot until somebody strikes it, so he keeps closing it down. He starts when the ball is within 3 units instead of 4.2 and comes up to 2.5 units off his line instead of 2.05. In 40 simulated 2v2 matches on Vừa, a player who only runs at goal won 19 instead of 33 (measured on v0.49.0); in 3v3 and 5v5 the difference was too small to be sure of.
+
 
 ## v0.51.0 - Near-ball player switching assist
 

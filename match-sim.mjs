@@ -23,7 +23,7 @@ const { trySpecial } = await load('systems/KickControl.ts')
 const { updateMovement, separatePlayers, defendRestart } = await load('systems/MovementSystem.ts')
 const { keeperRestart } = await load('systems/Restarts.ts')
 const { gameRuntime: g } = await load('core/GameRuntime.ts')
-const { DEFAULT_PITCH, PLAYER_CONFIG, pitchFor } = await load('core/GameConfig.ts')
+const { DEFAULT_PITCH, PLAYER_CONFIG, SET_PIECE_CONFIG, pitchFor } = await load('core/GameConfig.ts')
 const { BALL_CONFIG: b } = await load('core/AssetConfig.ts')
 const { getFieldBounds } = await load('core/FieldBounds.ts')
 const { getMapConfig } = await load('maps/MapRegistry.ts')
@@ -96,7 +96,7 @@ export function createRig({ size = 5, arena = false, difficulty = 'normal' } = {
   const ballCollider = world.createCollider(R.ColliderDesc.ball(b.radius).setMass(b.mass).setFriction(b.friction)
     .setRestitution(b.restitution).setActiveEvents(R.ActiveEvents.COLLISION_EVENTS), ball)
   const human = kinematic(spawn.x, BODY_Y, spawn.z)
-  add(human, R.ColliderDesc.capsule(Math.max(0.01, (PLAYER_CONFIG.height - PLAYER_CONFIG.radius * 2) / 2), PLAYER_CONFIG.radius), 'human-player')
+  const humanCollider = add(human, R.ColliderDesc.capsule(Math.max(0.01, (PLAYER_CONFIG.height - PLAYER_CONFIG.radius * 2) / 2), PLAYER_CONFIG.radius), 'human-player')
   const bots = (squad?.players ?? []).map(p => {
     const body = kinematic(p.x, 0, p.z)
     // Shirt numbers move with control, so the name is read at contact time.
@@ -141,6 +141,12 @@ export function createRig({ size = 5, arena = false, difficulty = 'normal' } = {
     const result = phase.kind === 'result'
     const reset = initial
     initial = false
+    // Mirror ChibiPlayer: the red throw-in/corner taker's body cannot deflect the ball during setup and launch.
+    const deadBall = restart ?? squad?.untouched
+    const shieldTaker = !reset && !!squad && !!deadBall && deadBall.team === 1 &&
+      (deadBall.kind === 'line' || deadBall.kind === 'corner') &&
+      (!!restart || Math.hypot(g.ballPosition.x - deadBall.x, g.ballPosition.z - deadBall.z) < SET_PIECE_CONFIG.shieldRadius)
+    humanCollider.setCollisionGroups(shieldTaker ? 0 : 0xffffffff)
     // Clear the previous frame's scripted keeper direction before recording this frame's input.
     g.keeperMove = null
     // Mirror ChibiPlayer's near-ball switching assist before the handoff block, so the handoff
@@ -175,7 +181,14 @@ export function createRig({ size = 5, arena = false, difficulty = 'normal' } = {
         const keeperHold = squad.hasKeepers && keeperRestart(restart)
         if (keeperHold && (input.move?.x || input.move?.z)) g.keeperMove = { x: input.move.x, z: input.move.z }
         const origin = keeperHold ? { x: g.ballPosition.x, z: g.ballPosition.z } : restart
-        const angle = squad.aimRestart(restart, input.move, false, input.strike === 'kick', origin)
+        const lofted = !keeperHold && input.strike === 'pass' && input.lofted === true
+        const through = !keeperHold && input.strike === 'pass' && input.through === true
+        if (lofted || through) {
+          g.lofted = lofted
+          g.throughPass = through
+          g.passPower = lofted ? 0.5 : 0.72
+        }
+        const angle = squad.aimRestart(restart, input.move, through, input.strike === 'kick', origin)
         state.velocity = { x: 0, z: 0 }
         if (!squad.hasKeepers || (restart.kind !== 'keeper' && restart.kind !== 'clearance')) state.facing = angle
         g.shotAngle = angle

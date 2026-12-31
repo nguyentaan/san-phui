@@ -11,7 +11,7 @@ import type { PitchConfig, Vec2 } from '../../shared/types/game'
 import { inputManager } from '../controls/InputManager'
 import { useGameStep } from '../core/GameLoop'
 import { gameRuntime } from '../core/GameRuntime'
-import { PLAYER_CONFIG, TACKLE_CONFIG } from '../core/GameConfig'
+import { PLAYER_CONFIG, SET_PIECE_CONFIG, TACKLE_CONFIG } from '../core/GameConfig'
 import { PLAYER_ASSET_CONFIG } from '../core/AssetConfig'
 import { getFieldBounds } from '../core/FieldBounds'
 import { defendRestart, separatePlayers, updateMovement, updateTackle, type MovementState } from '../systems/MovementSystem'
@@ -76,6 +76,20 @@ export function ChibiPlayer({ spawn, pitch, squad }: { squad?: Squad; spawn: Vec
   }
   const restartShot = useRef(0)
   const initial = useRef(true)
+  const takerShielded = useRef(false)
+  const savedCollisionGroups = useRef<number | null>(null)
+  /** The red set-piece taker must not block or deflect the ball as it leaves the dead-ball spot. */
+  const setTakerShield = (on: boolean) => {
+    const collider = body.current?.collider(0)
+    if (!collider || on === takerShielded.current) return
+    if (on) {
+      savedCollisionGroups.current = collider.collisionGroups()
+      collider.setCollisionGroups(0)
+    } else {
+      collider.setCollisionGroups(savedCollisionGroups.current ?? 0xffffffff)
+    }
+    takerShielded.current = on
+  }
   const bounds = getFieldBounds(pitch)
   useGameStep('player', rawDelta => {
     const dt = Math.min(rawDelta, 0.05), state = movement.current
@@ -88,6 +102,12 @@ export function ChibiPlayer({ spawn, pitch, squad }: { squad?: Squad; spawn: Vec
     const fullTime = phase.kind === 'fullTime'
     const reset = (inputManager.consume('KeyR') && (!challenge || fullTime)) || initial.current
     initial.current = false
+    // Red throw-ins and corners: keep the taker's body off the ball during setup and launch.
+    const deadBall = restart ?? squad?.untouched
+    const shieldTaker = !reset && !!squad && !!deadBall && deadBall.team === 1 &&
+      (deadBall.kind === 'line' || deadBall.kind === 'corner') &&
+      (!!restart || Math.hypot(gameRuntime.ballPosition.x - deadBall.x, gameRuntime.ballPosition.z - deadBall.z) < SET_PIECE_CONFIG.shieldRadius)
+    setTakerShield(shieldTaker)
     // Q and a fresh S press switch to the nearest red teammate off the ball; Q on the ball calls a runner.
     // S is also a charge key, so its edge is read before readCharge and its charge dropped on a switch.
     const qPress = inputManager.consume('KeyQ')

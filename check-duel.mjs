@@ -2405,6 +2405,175 @@ assert.ok(!/(Match|Restarts)'/.test(readFileSync('src/game/entities/Football.tsx
 }
 console.log('Headless switch-assist integration passed')
 
+// SETPIECE-PASS: red throw-ins and corners must release into red play instead of letting the
+// taker's own body deflect the ball into a false double touch or an opponent restart.
+{
+  const {PLAYER_CONFIG}=await import('./src/game/core/GameConfig.ts')
+  const stay={move:{x:0,z:0},strike:null}
+  const segDist=(p,a,to)=>{
+    const dx=to.x-a.x,dz=to.z-a.z,l2=Math.max(0.0001,dx*dx+dz*dz)
+    const t=Math.max(0,Math.min(1,((p.x-a.x)*dx+(p.z-a.z)*dz)/l2))
+    return Math.hypot(a.x+dx*t-p.x,a.z+dz*t-p.z)
+  }
+  /** Stage a real red line/corner restart through BallStep and fast-forward its setup. */
+  const prepareRestart=(rig,size,kind,side,arrow)=>{
+    const {frame,ball,squad,bounds:field}=rig
+    const tag=`${size}v${size} ${kind} side ${side}`
+    frame(()=>stay)
+    let guard=0
+    while(match.getState().phase.kind!=='playing'&&guard++<120){
+      const ph=match.getState().phase
+      frame(()=>ph.kind==='restart'&&ph.restart.team===1?{move:{x:0,z:0},strike:'pass'}:stay)
+    }
+    assert.equal(match.getState().phase.kind,'playing',`${tag}: reaches open play`)
+    for(let i=0;i<20;i++) frame(()=>stay)
+    if(kind==='corner'){
+      ball.setTranslation({x:field.halfLength-0.05,y:b.radius,z:side*3},true)
+      ball.setLinvel({x:5,y:0,z:0},true)
+    }else{
+      ball.setTranslation({x:-3,y:b.radius,z:side*(field.halfWidth-0.05)},true)
+      ball.setLinvel({x:0,y:0,z:side*5},true)
+    }
+    for(let i=0;i<40;i++){
+      squad.lastTeam=-1
+      frame(()=>stay)
+      if(match.getState().phase.kind==='restart') break
+    }
+    const staged=match.getState().phase
+    assert.equal(staged.kind,'restart',`${tag}: ball out creates a restart`)
+    assert.equal(staged.restart.kind,kind,`${tag}: restart kind`)
+    assert.equal(staged.restart.team,1,`${tag}: restart belongs to red`)
+    const r=staged.restart
+    // Fast-forward the restart movement so the ring is chosen from real set-piece positions.
+    squad.moveForRestart(r,field,10)
+    const setup={move:arrow,strike:null}
+    for(let i=0;i<6;i++) frame(()=>setup)
+    squad.moveForRestart(r,field,10)
+    frame(()=>setup)
+    const human={x:g.playerPosition.x,z:g.playerPosition.z}
+    assert.ok(Math.abs(human.x)<=field.halfLength-PLAYER_CONFIG.radius+1e-6&&
+      Math.abs(human.z)<=field.halfWidth-PLAYER_CONFIG.radius+1e-6,`${tag}: taker handoff stays inside the pitch`)
+    const gap=Math.hypot(human.x-r.x,human.z-r.z)
+    const minGap=PLAYER_CONFIG.radius+b.radius
+    assert.ok(gap>minGap,`${tag}: taker stands clear of the ball (${gap.toFixed(2)} m > ${minGap.toFixed(2)} m)`)
+    return {frame,ball,squad,field,r,human,mate:squad.restartMate,tag,minGap}
+  }
+  const runSetPiecePass=(size,kind,mode,arrow,side=1,power=null)=>{
+    return withSeed(1,()=>{
+      const rig=createRig({size,difficulty:'normal'})
+      const {frame,ball,squad}=rig
+      try{
+        const {r,human,mate,tag,minGap}=prepareRestart(rig,size,kind,side,arrow)
+        const press={move:arrow,strike:mode==='kick'?'kick':'pass',lofted:mode==='loft',through:mode==='through'}
+        assert.equal(squad.violation,null,`${tag} ${mode}: no violation before the kick`)
+        if(mode!=='kick'&&size>=3) assert.ok(mate,`${tag} ${mode}: ringed teammate selected`)
+        if(mode!=='kick'&&mate&&!arrow.x&&!arrow.z){
+          const target={x:mate.x+(mode==='through'?2.6:0),z:mate.z}
+          assert.ok(segDist(human,{x:r.x,z:r.z},target)>minGap,`${tag} ${mode}: clear lane to the ringed mate`)
+        }
+        const mateNumber=mate?.number??0
+        frame(()=>{
+          if(power!==null) g.passPower=power
+          return press
+        })
+        assert.equal(match.getState().phase.kind,'playing',`${tag} ${mode}: release resumes play`)
+        assert.equal(squad.violation,null,`${tag} ${mode}: no violation on release`)
+        const v=ball.linvel(),horizontal=Math.hypot(v.x,v.z)
+        if(mode==='kick'){
+          assert.ok(horizontal>10,`${tag} D: kick launches (${horizontal.toFixed(2)} m/s)`)
+          if(arrow.x||arrow.z){
+            const angle=Math.atan2(arrow.x,arrow.z)
+            assert.ok(Math.abs(Math.sin(angle)*v.z-Math.cos(angle)*v.x)/horizontal<0.02,`${tag} D: kick follows the arrow`)
+          }
+          for(let i=0;i<20;i++){
+            frame(()=>stay)
+            assert.equal(match.getState().phase.kind,'playing',`${tag} D: stays in play`)
+            assert.equal(squad.violation,null,`${tag} D: no violation after release`)
+          }
+          return true
+        }
+        assert.ok(squad.untouched,`${tag} ${mode}: untouched set after release`)
+        assert.equal(squad.kicker,match.getState().number,`${tag} ${mode}: human taker is the kicker`)
+        if(mate){
+          const angle=Math.atan2(mate.x-r.x+(mode==='through'?2.6:0),mate.z-r.z)
+          assert.ok(Math.abs(Math.sin(angle)*v.z-Math.cos(angle)*v.x)/horizontal<0.02,
+            `${tag} ${mode}: pass aims at the ringed teammate`)
+        }
+        // Corner through passes with 3/4 outfielders can be cut out by blue; still require a clean release.
+        const strict=size>=3&&!(kind==='corner'&&mode==='through'&&size<5)
+        let received=false
+        const frames=size>=3?180:100
+        for(let i=0;i<(strict?frames:60);i++){
+          frame(()=>stay)
+          assert.equal(squad.violation,null,`${tag} ${mode}: no false double touch`)
+          const ph=match.getState().phase
+          if(ph.kind==='restart') assert.fail(`${tag} ${mode}: unexpected restart ${JSON.stringify(ph.restart)}`)
+          if(strict&&g.controllingBall){ received=true; break }
+        }
+        if(strict){
+          assert.ok(received,`${tag} ${mode}: ringed red teammate receives the pass`)
+          if(squad.assistSwitchCount===0) assert.equal(match.getState().number,mateNumber,`${tag} ${mode}: ringed teammate takes control`)
+          else assert.ok(g.controllingBall&&squad.lastTeam===1&&match.getState().phase.kind==='playing',`${tag} ${mode}: near-ball assist keeps red control`)
+          assert.equal(squad.lastTeam,1,`${tag} ${mode}: possession stays red`)
+          assert.equal(squad.untouched,null,`${tag} ${mode}: untouched clears on reception`)
+        }else if(size<3){
+          assert.equal(match.getState().phase.kind,'playing',`${tag} ${mode}: lone taker tap stays in play`)
+        }
+        return true
+      }finally{
+        inputManager.clearHeld(); rig.dispose()
+      }
+    })
+  }
+  const runDoubleTouch=(kind)=>{
+    return withSeed(1,()=>{
+      const rig=createRig({size:5,difficulty:'normal'})
+      const {frame,ball,squad,bounds:field}=rig
+      const tag=`5v5 ${kind} double touch`
+      try{
+        prepareRestart(rig,5,kind,1,{x:0,z:0})
+        frame(()=>({move:{x:0,z:0},strike:'pass'}))
+        assert.equal(match.getState().phase.kind,'playing',`${tag}: pass releases`)
+        assert.equal(squad.violation,null,`${tag}: clean pass has no violation`)
+        assert.equal(Math.abs(squad.kicker),match.getState().number,`${tag}: human is the kicker`)
+        // The taker genuinely plays the ball again before any teammate touches it.
+        squad.recordTouch(match.getState().number,ball.translation(),field)
+        assert.equal(squad.violation?.reason,'twice',`${tag}: second taker touch is a twice violation`)
+        frame(()=>stay)
+        const ph=match.getState().phase
+        assert.equal(ph.kind,'restart',`${tag}: the violation stops play`)
+        assert.equal(ph.restart.reason,'twice',`${tag}: restart reason stays twice`)
+        assert.equal(ph.restart.kind,'indirect',`${tag}: indirect restart is awarded`)
+        assert.equal(ph.restart.team,-1,`${tag}: opponent gets the restart`)
+      }finally{
+        inputManager.clearHeld(); rig.dispose()
+      }
+    })
+  }
+  const arrows=[{x:0,z:0},{x:1,z:0},{x:-1,z:0},{x:0,z:-1},{x:0,z:1}]
+  let setPieceCases=0
+  for(const kind of ['line','corner']) for(const mode of ['pass','loft','through']){
+    for(const size of [3,4,5]) for(const arrow of arrows){
+      runSetPiecePass(size,kind,mode,arrow); setPieceCases++
+    }
+    for(const size of [1,2]){ runSetPiecePass(size,kind,mode,arrows[0]); setPieceCases++ }
+  }
+  // Both touchlines: opposite side keeps the same safe placement and release.
+  for(const kind of ['line','corner']) for(const size of [3,4,5]){
+    runSetPiecePass(size,kind,'pass',{x:0,z:0},-1); setPieceCases++
+  }
+  // D follows the arrow on a throw-in (aimed along the line or into the pitch) without self-deflection.
+  for(const [side,arrow] of [[1,{x:1,z:0}],[1,{x:-1,z:0}],[1,{x:0,z:-1}],[-1,{x:-1,z:0}],[-1,{x:0,z:1}]]){
+    runSetPiecePass(5,'line','kick',arrow,side); setPieceCases++
+  }
+  // Low-power passes fly below the open-play dribble speed cap, so the taker must stay guarded and shielded.
+  for(const kind of ['line','corner']) for(const arrow of arrows){
+    runSetPiecePass(5,kind,'pass',arrow,1,0.02); setPieceCases++
+  }
+  for(const kind of ['line','corner']) runDoubleTouch(kind)
+  console.log('Red set-piece pass release checks passed',setPieceCases,'cases')
+}
+
 // F5-01: dead-ball restarts never auto-time-out or flip possession; blue AI still takes its restart.
 {
   const {CENTRE_DROP}=await import('./src/game/systems/Restarts.ts')
