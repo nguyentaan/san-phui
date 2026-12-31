@@ -72,8 +72,21 @@ const AWAY_RESTART_DELAY = 2.2
 const CELEBRATION_PRACTICE = 1.65
 const CELEBRATION_MATCH = 2.8
 
+// Above the store, which is made while this file loads.
+const levelKey = 'san-phui-level'
+
+/** The level chosen last time, or Vừa. */
+export function readLevel(): Difficulty {
+  try {
+    const saved = localStorage.getItem(levelKey) ?? ''
+    return Object.hasOwn(DIFFICULTY_CONFIG, saved) ? saved as Difficulty : 'normal'
+  } catch {
+    return 'normal' // Storage is optional.
+  }
+}
+
 const store = createStore<MatchState>(() => ({
-  phase: { kind: 'playing' }, matchSerial: 0, size: 5, difficulty: 'normal', paused: false, number: 10,
+  phase: { kind: 'playing' }, matchSerial: 0, size: 5, difficulty: readLevel(), paused: false, number: 10,
   goals: 0, away: 0, saves: 0, clock: MATCH_LENGTH, seconds: RESTART_LIMIT, challenge: null, cup: null, chargingPass: false, power: 0, struck: null, aim: 0, scorer: null, energy: 0, special: null, summary: null,
 }))
 
@@ -197,6 +210,7 @@ function startMatch(size: number) {
 /** Takes effect at once, without restarting the match. */
 export function setDifficulty(difficulty: Difficulty) {
   store.setState({ difficulty })
+  try { localStorage.setItem(levelKey, difficulty) } catch { /* Storage is optional. */ }
 }
 
 /** Nothing is left to pause after full time. */
