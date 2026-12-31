@@ -24,7 +24,7 @@ export function createKeeper(gloveStyle: KeeperGloveStyle = 'coral') {
   const spine = joint('Spine')
   const head = joint('Head')
   const sides = ['Left', 'Right'].map((side, i) => ({
-    sign: i ? 1 : -1, arm: joint(side + 'Arm'), elbow: joint(side + 'Forearm'),
+    sign: i ? 1 : -1, arm: joint(side + 'Arm'), elbow: joint(side + 'Forearm'), wrist: joint(side + 'Wrist'),
     thigh: joint(side + 'Thigh'), knee: joint(side + 'Shin'), hand: new Vector3(),
   }))
   const center = new Vector3()
@@ -50,6 +50,7 @@ export function createKeeper(gloveStyle: KeeperGloveStyle = 'coral') {
     for (const s of sides) {
       s.arm.rotation.set(0, 0, 0)
       s.elbow.rotation.set(0, 0, 0)
+      s.wrist.rotation.set(0, 0, 0)
       s.thigh.rotation.set(0, 0, 0)
       s.knee.rotation.set(0, 0, 0)
     }
@@ -428,6 +429,43 @@ export function createKeeper(gloveStyle: KeeperGloveStyle = 'coral') {
         left.arm.rotation.x -= (under ? 0.30 : 0.35) * followArc
         left.arm.rotation.z -= left.sign * 0.20 * followArc
       }
+    }
+
+    // Wrists: soft, delayed follow-through so the gloves flex, reach, cradle and flick instead of
+    // staying welded to the forearms. Positive X is extension, which turns the latex palm forward
+    // (toward the ball) once the shoulder and elbow have raised the forearm. Render-only: the glove
+    // collider proxies keep their fixed palm anchor, so save physics is unchanged.
+    const grip = caught ? 1 : 0
+    for (const s of sides) {
+      const sign = s.sign, isLead = sign === lead
+      let rx = 0.32 + 0.26 * ready + 0.16 * prep
+      let rz = sign * 0.08
+      // Subtle breathing/waiting sway so the set stance never freezes.
+      if (breath !== 0) rx += 0.04 * breath + Math.sin(progress * Math.PI * 2 + sign) * 0.035
+      // Reaching and catching: extend the wrist so the palm faces the incoming ball, then cup it.
+      if (dive && w > 0) rx = lerp(rx, isLead ? 1.05 : 0.8, w)
+      if (catchStand && w > 0) rx = lerp(rx, 1.2 + 0.15 * grip, w)
+      if (lowCatch && w > 0) rx = lerp(rx, 1.05 + 0.15 * grip, w)
+      if (jumpCatch && w > 0) rx = lerp(rx, 1.15 + 0.15 * grip, w)
+      if (spread && w > 0) rx = lerp(rx, 0.75, w)
+      if (parry && w > 0) rx = lerp(rx, isLead ? 1.1 : 0.7, w)
+      if (dive && arcPose > 0.001) rx += (isLead ? 0.22 : 0.3) * arcPose
+      if (jumpCatch && arcPose > 0.001) rx += 0.18 * arcPose
+      if (landBlend > 0.001) rx += (0.18 + 0.22 * grip) * landBlend
+      if (recovery > 0) rx -= 0.26 * Math.sin(Math.PI * Math.min(1, recovery))
+      if (recoverBlend > 0.001) rx += 0.18 * recoverBlend
+      if (gather > 0.001) {
+        rx = lerp(rx, 0.55, gather)
+        rz = lerp(rz, -sign * 0.26, gather)
+      }
+      if (!kick && (wind > 0 || follow > 0)) {
+        // Throwing arm: cocked back in the wind-up, then snaps down through release.
+        rx += (under ? 0.3 : 0.45) * windArc * (s === sides[1] ? 1 : 0.4)
+        rx -= (s === sides[1] ? 0.95 : 0.3) * followArc
+        rz += (s === sides[1] ? (under ? 0.14 : -0.2) : 0.08) * followArc
+      }
+      s.wrist.rotation.x = Math.max(-0.8, Math.min(1.5, rx))
+      s.wrist.rotation.z = Math.max(-0.35, Math.min(0.35, rz))
     }
 
     root.updateMatrixWorld(true)

@@ -1526,7 +1526,7 @@ console.log('Neighbourhood cup checks passed')
 
 // One build per key. Each player gets a clone that shares the parts and moves alone.
 {
-  const {buildPlayer,KEEPER_GLOVE}=await import('./src/game/entities/player/PlayerRig.ts')
+  const {buildPlayer,KEEPER_GLOVE,BODY}=await import('./src/game/entities/player/PlayerRig.ts')
   const {createPlayerClips}=await import('./src/game/entities/player/PlayerAnimations.ts')
   const {AnimationMixer,Vector3}=await import('three')
   const create=document.createElement
@@ -1557,19 +1557,24 @@ console.log('Neighbourhood cup checks passed')
   const gloves=buildPlayer('goalkeeper',1)
   gloves.updateMatrixWorld(true)
   const gloveMesh=parts(gloves)[0], local=new Vector3()
+  // The glove now hangs on the wrist joint; its local space is shifted up from the forearm by the wrist offset.
+  const wristOffset=BODY.field.hand-0.04
   for (const [side,sign] of [['Left',-1],['Right',1]]) {
-    const bone=gloves.getObjectByName(`${side}Forearm`)
+    const bone=gloves.getObjectByName(`${side}Wrist`)
+    assert.ok(bone,`${side} wrist joint exists for keeper glove flex`)
     const index=gloveMesh.skeleton.bones.indexOf(bone), inverse=bone.matrixWorld.clone().invert()
     const {position,skinIndex}=gloveMesh.geometry.attributes
-    let outward=0,inward=0
+    let outward=0,inward=0,verts=0
     for(let i=0;i<position.count;i++){
       if(skinIndex.getX(i)!==index) continue
+      verts++
       local.fromBufferAttribute(position,i).applyMatrix4(inverse)
       assert.ok([local.x,local.y,local.z].every(Number.isFinite))
-      if(local.y>KEEPER_GLOVE.y+0.035) continue
+      if(local.y>KEEPER_GLOVE.y+wristOffset+0.035) continue
       outward=Math.max(outward,sign*local.x)
       inward=Math.max(inward,-sign*local.x)
     }
+    assert.ok(verts>100,`${side} glove must be weighted to its wrist joint`)
     assert.ok(outward>inward+0.02,`${side} glove thumb must point outward: ${outward} vs ${inward}`)
   }
   const thigh=root=>root.getObjectByName('LeftThigh').quaternion

@@ -2,13 +2,13 @@
 <html lang="vi">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Preview 4 kiểu tóc · Sân Phủi</title>
+<title>Preview 5 kiểu tóc · Sân Phủi</title>
 <style>
   * { box-sizing: border-box; }
   body { margin: 0; padding: 18px 20px; background: #e8ece9; color: #273746; font: 14px system-ui; }
   h1 { font-size: 22px; margin: 0; }
   p { color: #526271; margin: 6px 0 12px; }
-  main { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; }
+  main { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 10px; }
   h2 { font-size: 13px; margin: 8px 0 4px; color: #3d4d5a; font-weight: 600; }
   figure { margin: 0; }
   figcaption { text-align: center; margin-top: 5px; font-size: 12px; color: #3d4d5a; }
@@ -16,15 +16,15 @@
   canvas { width: 100%; border-radius: 12px; display: block; }
   output { display: block; margin-top: 12px; color: #526271; }
 </style>
-<h1>TÓC CẦU THỦ · 4 KIỂU ĐƠN GIẢN</h1>
-<p>Theo ảnh mẫu: buzz · crop dựng · mái ngắn · rẽ ngôi — hai bên fade ngắn, không spike, không tóc dài</p>
+<h1>TÓC CẦU THỦ · 5 KIỂU ĐƠN GIẢN</h1>
+<p>Theo ảnh mẫu: buzz · crop dựng · mái ngắn · rẽ ngôi · rèm mái rẽ giữa — hai bên fade ngắn, không spike</p>
 <main id="grid"></main>
 <output></output>
 <script type="module">
   import * as THREE from 'three'
   import { buildPlayer } from '/src/game/entities/player/PlayerRig.ts'
 
-  const cuts = [[1, 'Buzz · đầu cua'], [4, 'Crop dựng · vuốt lên'], [7, 'Mái ngắn · vuốt trán'], [9, 'Rẽ ngôi · chải ngang']]
+  const cuts = [[1, 'Buzz · đầu cua'], [4, 'Crop dựng · vuốt lên'], [7, 'Mái ngắn · vuốt trán'], [9, 'Rẽ ngôi · chải ngang'], [10, 'Rèm · mái rẽ giữa']]
   const addLights = scene => {
     scene.background = new THREE.Color('#d7e0dd')
     scene.add(new THREE.HemisphereLight('#fff8ec', '#7d8aa5', 1.6))

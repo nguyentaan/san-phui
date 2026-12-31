@@ -1,0 +1,142 @@
+<!doctype html>
+<html lang="vi">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Preview cổ–đầu và cổ tay thủ môn · Sân Phủi</title>
+<style>
+  * { box-sizing: border-box; }
+  body { margin: 0; padding: 18px 20px; background: #e8ece9; color: #273746; font: 14px system-ui; }
+  h1 { font-size: 22px; margin: 0; }
+  h2 { font-size: 14px; margin: 12px 0 6px; color: #3d4d5a; }
+  p { color: #526271; margin: 6px 0 10px; }
+  main { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 10px; }
+  main.neck { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  #wrist { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  figure { margin: 0; }
+  figcaption { text-align: center; margin-top: 5px; font-size: 12px; color: #3d4d5a; }
+  canvas { width: 100%; border-radius: 12px; display: block; }
+  output { display: block; margin-top: 10px; color: #526271; }
+</style>
+<h1>CỔ–ĐẦU LIỀN MẠCH &amp; CỔ TAY THỦ MÔN LINH HOẠT</h1>
+<p>Model thực trong game · hàng trên: cổ nối mượt khi đầu quay/nghiêng · hàng dưới: cổ tay găng uốn theo từng pha bắt bóng</p>
+<h2>Cổ – đầu</h2>
+<main class="neck" id="neck"></main>
+<h2>Thủ môn: cổ tay / găng tay theo pha</h2>
+<main id="keeper"></main>
+<h2>Cận cảnh găng tay: lòng bàn tay hướng về phía bóng</h2>
+<main id="wrist"></main>
+<output></output>
+<script type="module">
+  import * as THREE from 'three'
+  import { buildPlayer } from '/src/game/entities/player/PlayerRig.ts'
+  import { createKeeper } from '/src/game/entities/player/KeeperRig.ts'
+
+  const light = scene => {
+    scene.background = new THREE.Color('#d7e0dd')
+    scene.add(new THREE.HemisphereLight('#fff8ec', '#7d8aa5', 1.6))
+    const key = new THREE.DirectionalLight('#fff1db', 1.9)
+    key.position.set(-2.5, 4.5, 4)
+    const fill = new THREE.DirectionalLight('#dfebff', 1.2)
+    fill.position.set(3, 2.5, -3)
+    scene.add(key, fill)
+  }
+  const rendererFor = figure => {
+    const renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true })
+    renderer.setPixelRatio(Math.min(devicePixelRatio, 2))
+    figure.querySelector('canvas').replaceWith(renderer.domElement)
+    return renderer
+  }
+
+  // Neck: the same player with the Head bone turned and tilted; the blended neck follows the jaw.
+  const neckScene = new THREE.Scene()
+  light(neckScene)
+  const neckPose = [['Đứng thẳng', 0, 0, 0], ['Quay đầu 40°', 0.7, 0, 0], ['Cúi & nghiêng', 0, -0.32, 0.28]]
+  const neckPanels = neckPose.map(([label, yaw, pitch, roll]) => {
+    const actor = buildPlayer('home', 6)
+    actor.getObjectByName('Head').rotation.set(pitch, yaw, roll)
+    actor.visible = false
+    neckScene.add(actor)
+    const figure = document.createElement('figure')
+    figure.innerHTML = `<canvas></canvas><figcaption>${label}</figcaption>`
+    document.getElementById('neck').append(figure)
+    return { renderer: rendererFor(figure), figure, actor }
+  })
+
+  // Keeper phases: READY set stance, coil, dive reach, catch, overarm follow-through.
+  const phases = [
+    ['Sẵn sàng', { state: 'READY', ready: 1, breath: 0.6 }],
+    ['Lấy đà', { state: 'PREPARE_SAVE', selectedAction: 'diveHighRight', aim: 1, high: 0.6, prepBlend: 0.9, ready: 0.4 }],
+    ['Bay người', { state: 'DIVING_HIGH_RIGHT', selectedAction: 'diveHighRight', aim: 1, high: 1, reach: 1, roll: 0.45, locked: true }],
+    ['Bắt bóng', { state: 'STANDING_CATCH', selectedAction: 'standingCatch', reach: 1, outcome: 'catch', high: 0.4, locked: true }],
+    ['Ném bóng', { state: 'DISTRIBUTION', delivery: 'overarm', follow: 0.62 }],
+  ]
+  const keeperPanels = phases.map(([label, pose]) => {
+    const scene = new THREE.Scene()
+    light(scene)
+    const rig = createKeeper()
+    rig.pose(pose, 0)
+    scene.add(rig.root)
+    const figure = document.createElement('figure')
+    figure.innerHTML = `<canvas></canvas><figcaption>${label}</figcaption>`
+    document.getElementById('keeper').append(figure)
+    return { renderer: rendererFor(figure), figure, scene, rig }
+  })
+  // Close-ups of the right glove for the active phases (ready, dive reach, catch, throw follow).
+  const wristPanels = [0, 2, 3, 4].map(i => {
+    const [label, pose] = phases[i]
+    const rig = createKeeper()
+    rig.pose(pose, 0)
+    rig.root.updateMatrixWorld(true)
+    const scene = new THREE.Scene()
+    light(scene)
+    scene.add(rig.root)
+    const focus = rig.root.getObjectByName('RightWrist').localToWorld(new THREE.Vector3(0, -0.06, 0.015))
+    const figure = document.createElement('figure')
+    figure.innerHTML = `<canvas></canvas><figcaption>${label}</figcaption>`
+    document.getElementById('wrist').append(figure)
+    return { renderer: rendererFor(figure), figure, scene, focus }
+  })
+
+  function draw() {
+    for (const p of neckPanels) {
+      const width = p.figure.clientWidth || 200, h = Math.round(width * 1.0)
+      p.renderer.setSize(width, h, false)
+      p.renderer.domElement.style.width = '100%'
+      p.renderer.domElement.style.height = `${h}px`
+      for (const other of neckPanels) other.actor.visible = other === p
+      const camera = new THREE.PerspectiveCamera(30, width / h, 0.05, 40)
+      camera.position.set(0.4, 1.52, 0.78)
+      camera.lookAt(0, 1.47, 0.02)
+      p.renderer.render(neckScene, camera)
+    }
+    for (const p of keeperPanels) {
+      const width = p.figure.clientWidth || 200, h = Math.round(width * 1.02)
+      p.renderer.setSize(width, h, false)
+      p.renderer.domElement.style.width = '100%'
+      p.renderer.domElement.style.height = `${h}px`
+      const camera = new THREE.PerspectiveCamera(32, width / h, 0.05, 40)
+      camera.position.set(1.15, 1.12, 3.05)
+      camera.lookAt(0, 0.86, 0)
+      p.renderer.render(p.scene, camera)
+    }
+    // The close-up camera sits on the pitch side looking at the palm, like the shooter's view.
+    for (const p of wristPanels) {
+      const width = p.figure.clientWidth || 200, h = Math.round(width * 0.78)
+      p.renderer.setSize(width, h, false)
+      p.renderer.domElement.style.width = '100%'
+      p.renderer.domElement.style.height = `${h}px`
+      const camera = new THREE.PerspectiveCamera(34, width / h, 0.02, 20)
+      camera.position.copy(p.focus).add(new THREE.Vector3(0.22, 0.06, 0.42))
+      camera.lookAt(p.focus)
+      p.renderer.render(p.scene, camera)
+    }
+  }
+  const wrists = keeperPanels.map(p => {
+    const wrist = p.rig.root.getObjectByName('RightWrist')
+    return wrist ? +wrist.rotation.x.toFixed(2) : NaN
+  })
+  document.querySelector('output').textContent = `Góc cổ tay phải theo pha (radian): ${wrists.join(' · ')} · khớp cổ tay mới chỉ điều khiển hiển thị, collider găng giữ nguyên`
+  addEventListener('resize', draw)
+  draw()
+</script>
+</html>

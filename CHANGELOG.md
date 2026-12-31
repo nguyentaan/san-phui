@@ -1,5 +1,15 @@
 # SÂN PHỦI · Version history
 
+## v0.48.3 - Fifth cut (curtain hair), seamless neck and flexing keeper wrists
+
+- Added the fifth haircut `curtain` from the curtained-hair reference: parted bangs open at the forehead and flare to the temples, the sides and nape are longer (covering the ear tops), with a soft centre parting line and painted strand grooves. Roster: home #10 and away #9 wear it (`lookOf` now spreads five cuts, five skins, four hair colours and four eye colours across both squads; the keeper keeps the short fringe cut).
+- Neck and head are now one blended surface: the upper neck rings share weights with the `Head` bone, so turning, tilting or nodding the head drags the neck smoothly under the jaw instead of opening a seam at the collar.
+- Added `LeftWrist` / `RightWrist` skeleton joints (children of the forearms) and weighted both hands/gloves to them; the keeper's cuffs stay on the forearms and a small wrist-joint bridge keeps the glove sealed while flexing. `KeeperRig` now animates the wrists through every phase: ready sway, coil, dive reach and arc whip, catch cradle, parry snap, cushioned landing, recovery, gather and throw wind-up/follow-through. Wrist extension is positive, so once the shoulder and elbow raise the forearm the latex palm turns toward the incoming ball (ready, reach, catch) instead of curling inward toward the keeper; the throwing arm cocks back in the wind-up and snaps down through release. Render-only: glove collider proxies, palm anchor and physics are unchanged.
+- Updated the outward-thumb regression to measure the glove on its wrist joint; `joint-checks` still verifies all ten roster/colourway models (outfield 7,173–7,245; keeper 7,963 triangles, limit 8,000).
+- Review sheets: `/docs/previews/hair-styles.html` (five cuts, front/side, full body) and `/docs/previews/keeper-motion.html` (neck turn/tilt close-ups and keeper wrist phases). Pending product-owner preview approval before push.
+
+## v0.48.2 - Four simple footballer haircuts (buzz, crop, fringe, side part)
+
 ## v0.48.2 - Four simple footballer haircuts (buzz, crop, fringe, side part)
 
 - Replaced the four-cut hair set with the product-owner references: `buzz` (uniform clipper cut), `quiff` (short textured crop brushed up and forward), `fringe` (short forward fringe swept slightly to one side) and `sidepart` (rolled top combed across with a dark parting groove). Every cut keeps short faded sides and a short nape; no spikes, long locks or cap.

@@ -25,7 +25,16 @@
 - Same branch, version `0.48.2`. Lead-only implementation and checks; user asked for previews before commit.
 - Replaced the old hair set with four cuts from the product-owner references: `buzz`, `quiff` (short crop brushed up), `fringe` (short forward fringe), `sidepart` (rolled top with part groove). All have faded short sides and short nape. The hair is one smooth sculpted 30 × 12 surface per player with vertex-painted fade, sheen and strand grooves.
 - Roster: home #1/#10 buzz, #4 quiff, #7 fringe, #9 sidepart; away shifts by one cut; keeper wears the fringe cut. Triangles: outfield 7,113–7,157, keeper 7,819 (body + outline, limit 8,000) per `joint-checks.mjs`.
-- Preview: `docs/previews/hair-styles.html` (+ saved PNG once approved). Status: **AWAITING USER VISUAL APPROVAL**; uncommitted pending approval; no push.
+- Preview: `docs/previews/hair-styles.html` (+ saved PNG once approved). Status: **USER APPROVED** the four cuts; committed as `0142e3e` (v0.48.2). No push yet.
+
+### HH5 — Curtain hair, seamless neck, flexing keeper wrists (v0.48.3)
+
+- Same branch; Lead-only implementation and checks after the user's approval of v0.48.2 hair and request for a fifth cut, a joined neck and more flexible keeper hands.
+- Added the `curtain` cut (parted bangs, longer sides/nape, centre parting, painted strand grooves); home #10 / away #9 wear it.
+- Neck lathe now blends its upper rings onto the `Head` bone (normalized two-bone weights) so head turn/tilt/nod keeps the neck attached; added a wrist bridge sphere at the glove pivot.
+- Added `LeftWrist`/`RightWrist` bones (children of forearms) with hands/gloves weighted to them; `KeeperRig` animates wrist flex per phase. Collider proxies, palm anchor and simulation untouched. After user feedback the extension sign was corrected (positive = palm turns toward the ball in ready/reach/catch) and the close-up row added to `docs/previews/keeper-motion.html` (`keeper-motion.png`).
+- Tests: `joint-checks` PASS (10 models, outfield 7,173–7,245, keeper 7,963, limit 8,000); `keeper-arena --difficulty normal` PASS (falseSaves 0, invalidTransitions 0, sequenceErrors 0; maxGloveJump 0.311 / maxJointJump 0.707 changed by the merged F5 base, not by wrist art); `keeper-scenes` PASS; `npm run build` PASS; scoped `oxlint` PASS; `check-duel` and browser smoke re-running at the time of writing.
+- Previews: `docs/previews/hair-styles.png` (5 cuts), `docs/previews/keeper-motion.png` (neck close-ups + keeper wrist phases). Status: **locally committed pending preview approval**; no push.
 
 | Field | Value |
 |---|---|

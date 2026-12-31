@@ -12,13 +12,14 @@ const skins = ['#F6C08F', '#E29E6C', '#C9835A', '#FFD0A2']
 const hairs = ['#171719', '#30231D', '#231E1B', '#38271E']
 const eyes = ['#5B3018', '#3E2416', '#6B4022', '#2F2A45']
 
-type Hair = 'buzz' | 'quiff' | 'fringe' | 'sidepart'
+type Hair = 'buzz' | 'quiff' | 'fringe' | 'sidepart' | 'curtain'
 /**
- * Four simple everyday cuts from the product-owner references: a uniform buzz, a textured
- * quiff/crop brushed up, a short forward fringe, and a neat side part. All keep faded sides.
+ * Five simple everyday cuts from the product-owner references: a uniform buzz, a textured
+ * quiff/crop brushed up, a short forward fringe, a neat side part and curtained hair with
+ * parted bangs framing the forehead. All keep faded sides.
  */
-const styles: Hair[] = ['buzz', 'quiff', 'fringe', 'sidepart']
-const slot: Record<number, number> = { 1: 0, 4: 1, 7: 2, 9: 3, 10: 0 }
+const styles: Hair[] = ['buzz', 'quiff', 'fringe', 'sidepart', 'curtain']
+const slot: Record<number, number> = { 1: 0, 4: 1, 7: 2, 9: 3, 10: 4 }
 function lookOf(team: PlayerTeam, number: number) {
   // Spread every cut, skin, hair colour and eye colour across both squads, including the keeper.
   const seed = (slot[number] ?? number) + (team === 'away' ? 1 : team === 'goalkeeper' ? 2 : 0)
@@ -224,12 +225,19 @@ function build(team: PlayerTeam, number: number, jerseyColor: string | undefined
   const skin = jersey.getAttribute('skinIndex')
   for (let i = 0; i < skin.count; i++) if (i % profile.length < 3) skin.setX(i, bones.indexOf(hips))
   if (number === 10) add(hips, lathe([[profile[1][0] + 0.004, profile[1][1]], [profile[1][0], profile[1][1] + 0.028]], 14), trim, { at: [0, size.spine, 0], scale: [1.01, 1, DEPTH * 1.01], ink: false })
-  // A real neck, in the shade of the jaw.
+  // A real neck, in the shade of the jaw. Its upper rings blend onto the Head bone so tilting or
+  // turning the head drags the neck smoothly under the jaw instead of opening a seam at the collar.
   const collar = profile[profile.length - 2][1]
-  add(spine, lathe([[0.066, collar - 0.04], [0.05, collar + 0.02], [0.048, size.head + 0.05]], 10), shade, { at: [0, 0, -0.004] })
+  const head = bone(spine, 'Head', 0, size.head)
+  add(spine, lathe([
+    [0.064, collar - 0.04], [0.05, collar + 0.02], [0.049, collar + 0.07],
+    [0.056, size.head + 0.012], [0.05, size.head + 0.055],
+  ], 10), shade, {
+    at: [0, 0, -0.004], bare: v => v.y < collar + 0.012,
+    blend: { joint: head, weight: v => THREE.MathUtils.smoothstep(v.y, collar + 0.02, size.head + 0.04) },
+  })
   add(spine, lathe([[0.084, collar - 0.008], [0.064, collar + 0.022]], 12), trim, { scale: [1, 1, 0.85] })
 
-  const head = bone(spine, 'Head', 0, size.head)
   // Everything on the head hangs from `Look`, which turns towards the camera for show. See Face.ts.
   const turner = bone(head, 'Look', 0, 0)
   add(turner, headGeometry(), look.skin)
@@ -254,15 +262,24 @@ function build(team: PlayerTeam, number: number, jerseyColor: string | undefined
       quiff: { front: 0.55, side: 0.17, nape: -0.52 },
       fringe: { front: 0.44, side: 0.17, nape: -0.52 },
       sidepart: { front: 0.59, side: 0.16, nape: -0.52 },
+      curtain: { front: 0.6, side: 0.05, nape: -0.68 },
     }[style]
     add(turner, shape(new THREE.SphereGeometry(1, W, H, 0, Math.PI * 2, 0, Math.PI / 2), (v, i) => {
       const row = Math.floor(i / (W + 1)) / H
       const angle = Math.atan2(v.z, v.x), ahead = Math.sin(angle), across = Math.abs(Math.cos(angle))
+      // Angle away from the centre of the forehead (0 = middle of the brow, π = nape).
+      const fromFront = Math.abs(angle - Math.PI / 2)
       // A fringe dips lower over the middle of the forehead and rises toward the temples.
       const front = style === 'fringe' ? hairline.front + 0.17 * across * across : hairline.front
-      const line = ahead >= 0
-        ? hairline.side + (front - hairline.side) * THREE.MathUtils.smoothstep(ahead, 0, 0.85)
-        : hairline.side + (hairline.nape - hairline.side) * THREE.MathUtils.smoothstep(-ahead, 0, 0.85)
+      // Curtained hair opens at a centre/side part, dips over the brows and lengthens over the ears and nape.
+      const curtainLine = fromFront < 0.62
+        ? THREE.MathUtils.lerp(hairline.front, 0.3, THREE.MathUtils.smoothstep(fromFront, 0.1, 0.62))
+        : THREE.MathUtils.lerp(0.3, hairline.side, THREE.MathUtils.smoothstep(fromFront, 0.62, 1.5))
+      const line = style === 'curtain'
+        ? (ahead >= 0 ? curtainLine : hairline.side + (hairline.nape - hairline.side) * THREE.MathUtils.smoothstep(-ahead, 0, 0.85))
+        : ahead >= 0
+          ? hairline.side + (front - hairline.side) * THREE.MathUtils.smoothstep(ahead, 0, 0.85)
+          : hairline.side + (hairline.nape - hairline.side) * THREE.MathUtils.smoothstep(-ahead, 0, 0.85)
       const theta = row * Math.acos(line)
       v.set(Math.cos(angle) * Math.sin(theta), Math.cos(theta), Math.sin(angle) * Math.sin(theta))
       const crown = Math.max(0, 1 - row * row), up = v.y, nearEdge = THREE.MathUtils.smoothstep(row, 0.55, 1)
@@ -286,13 +303,21 @@ function build(team: PlayerTeam, number: number, jerseyColor: string | undefined
         dz += 0.02 * lip
         dy -= 0.008 * lip
         dx += 0.012 * lip * (1 - across)
-      } else {
+      } else if (style === 'sidepart') {
         // A neat side part: the top rolls up and across, the part side lies flatter.
         const roll = THREE.MathUtils.smoothstep(up, 0.25, 0.92) * THREE.MathUtils.smoothstep(row, 0.0, 0.8)
         volume += 0.045 * roll * (0.65 + 0.35 * Math.cos(angle))
         dy += 0.016 * roll
         dx -= 0.014 * roll
         dz += 0.008 * roll * Math.max(0, ahead)
+      } else {
+        // Curtained hair: parted bangs frame the brow and flare out to the temples, fuller top and back.
+        const bang = THREE.MathUtils.smoothstep(fromFront, 0.18, 0.68) * (1 - THREE.MathUtils.smoothstep(fromFront, 1.05, 1.5)) * nearEdge
+        const top = THREE.MathUtils.smoothstep(up, 0.45, 0.95) * (1 - THREE.MathUtils.smoothstep(up, 0.92, 1))
+        volume += 0.045 * crown + 0.05 * bang + 0.03 * top
+        dx += Math.sign(Math.cos(angle)) * 0.02 * bang
+        dz += 0.014 * bang * Math.max(0, ahead)
+        dy -= 0.012 * bang
       }
       headShape(v, volume)
       v.x += dx; v.y += dy; v.z += dz
@@ -304,7 +329,7 @@ function build(team: PlayerTeam, number: number, jerseyColor: string | undefined
       // Soft sheen band over the crown and a darker undertone toward the hairline.
       if (v.y > HEAD_CENTER.y + HEAD.y * 0.74) color.lerp(tint, 0.3)
       // Painted strand grooves that follow each cut's sweep (soft vertex-colour detail, no extra geometry).
-      const sweep = style === 'quiff' ? 2.2 : style === 'fringe' ? -1.4 : -2.6
+      const sweep = style === 'quiff' ? 2.2 : style === 'fringe' ? -1.4 : style === 'curtain' ? 0.9 : -2.6
       const yaw = Math.atan2(v.x, v.z) + sweep * (v.y - HEAD_CENTER.y) / HEAD.y
       const stripe = Math.round(yaw / (Math.PI * 2 / W))
       const height = (v.y - HEAD_CENTER.y) / HEAD.y
@@ -312,6 +337,8 @@ function build(team: PlayerTeam, number: number, jerseyColor: string | undefined
       // A narrow dark part groove for the side part, running from the hairline back over the crown.
       const part = Math.atan2(v.x + 0.045, v.z)
       if (style === 'sidepart' && Math.abs(part + 0.42) < 0.12 && v.y > HEAD_CENTER.y + HEAD.y * 0.55) color.multiplyScalar(0.55)
+      // Curtained hair: a soft centre parting line down the middle of the forehead fringe.
+      if (style === 'curtain' && Math.abs(v.x) < 0.022 && v.z > 0.02 && height > 0.3) color.multiplyScalar(0.62)
     } })
   }
 
@@ -335,6 +362,8 @@ function build(team: PlayerTeam, number: number, jerseyColor: string | undefined
     add(arm, lathe([[0.068, -0.176], [0.068, -0.158]], 8), trim)
     const forearm = bone(arm, `${side}Forearm`, 0, -elbow)
     const wrist = size.hand - 0.04
+    // Hands ride their own wrist joint (child of the forearm) so keeper gloves can flex and cradle.
+    const hand = bone(forearm, `${side}Wrist`, 0, -wrist)
     // A single skin surface crosses the elbow; shared rings bend instead of exposing two tube ends.
     add(arm, lathe([
       [0.028, -elbow - wrist], [0.046, -elbow - wrist * 0.4], [0.039, -elbow - 0.045],
@@ -344,9 +373,9 @@ function build(team: PlayerTeam, number: number, jerseyColor: string | undefined
       blend: { joint: forearm, weight: v => 1 - THREE.MathUtils.smoothstep(v.y, -elbow - 0.045, -elbow + 0.05) },
     })
     if (keeper) {
-      // The keeper kit's glove rides the same field forearm; all offsets are relative to the shared hand centre.
+      // The padded cuff stays on the forearm; the glove itself hangs on the wrist bone so it can flex.
       // Rounded anime glove: buried finger roots and continuous curved digits avoid detached knuckles.
-      const glove = KEEPER_GLOVE.y, gz = KEEPER_GLOVE.z
+      const gloveF = KEEPER_GLOVE.y, glove = gloveF + wrist, gz = KEEPER_GLOVE.z
       const coral = gloveStyle === 'mint' ? '#71D9C2' : '#FF896C'
       const navy = gloveStyle === 'mint' ? '#23485F' : '#354688', latex = '#FFF1CF'
       // Original unbranded colour blocking: latex palm, fabric gussets and padded coral backhand.
@@ -354,10 +383,12 @@ function build(team: PlayerTeam, number: number, jerseyColor: string | undefined
         color.set(v.z > centreZ + 0.006 ? latex : v.z < centreZ - 0.008 ? coral : navy)
       }
       add(forearm, tube(0.036, 0.041, 0.075, 8), navy, {
-        at: [0, glove + 0.0775, 0.004],
-        paint: (v, color) => { if (v.y < glove + 0.057) color.set(coral) },
+        at: [0, gloveF + 0.0775, 0.004],
+        paint: (v, color) => { if (v.y < gloveF + 0.057) color.set(coral) },
       })
-      add(forearm, shape(ball(10, 6), v => {
+      // Soft wrist joint seated on the pivot: keeps the cuff and glove sealed while the wrist flexes.
+      add(hand, ball(7, 4), navy, { at: [0, 0.014, 0.004], scale: [0.034, 0.036, 0.032], ink: false })
+      add(hand, shape(ball(10, 6), v => {
         v.x = Math.sign(v.x) * Math.abs(v.x) ** 0.7
         v.y = Math.sign(v.y) * Math.abs(v.y) ** 0.7
         v.x *= 1 - 0.45 * Math.max(0, v.y)
@@ -367,7 +398,7 @@ function build(team: PlayerTeam, number: number, jerseyColor: string | undefined
       })
       // Two simple protective ribs, following the padded backhand rather than a brand motif.
       for (const y of [glove - 0.009, glove + 0.008]) {
-        add(forearm, shape(new THREE.PlaneGeometry(0.074, 0.006, 2, 1).rotateY(Math.PI), v => {
+        add(hand, shape(new THREE.PlaneGeometry(0.074, 0.006, 2, 1).rotateY(Math.PI), v => {
           v.y += y
           const py = (v.y - glove - 0.01) / 0.058
           const px = v.x / (0.062 * (1 - 0.45 * Math.max(0, py)))
@@ -377,7 +408,7 @@ function build(team: PlayerTeam, number: number, jerseyColor: string | undefined
       // Index to pinky, mirrored on the thumb side; the middle finger is longest.
       for (const [i, length] of [0.098, 0.11, 0.102, 0.079].entries()) {
         const x = s * (0.042 - i * 0.028), rootY = glove - 0.018 + (i === 3 ? 0.008 : 0)
-        add(forearm, shape(ball(7, 5), v => {
+        add(hand, shape(ball(7, 5), v => {
           const along = 0.016 * (1 - v.y) + (v.y < 0 ? length - 0.032 : 0)
           const t = along / length
           v.set(x + v.x * (i === 3 ? 0.014 : 0.016) + s * (1.5 - i) * 0.003 * t,
@@ -389,7 +420,7 @@ function build(team: PlayerTeam, number: number, jerseyColor: string | undefined
             glovePaint(v, color, gz + 0.016 * t * t)
           },
         })
-        add(forearm, shape(new THREE.PlaneGeometry(0.023, 0.005, 2, 1).rotateY(Math.PI), v => {
+        add(hand, shape(new THREE.PlaneGeometry(0.023, 0.005, 2, 1).rotateY(Math.PI), v => {
           v.y += rootY - length * 0.5
           const t = (rootY - v.y) / length
           const radius = i === 3 ? 0.014 : 0.016
@@ -397,7 +428,7 @@ function build(team: PlayerTeam, number: number, jerseyColor: string | undefined
           v.x += x + s * (1.5 - i) * 0.003 * t
         }), navy, { ink: false })
       }
-      add(forearm, shape(ball(7, 5), v => {
+      add(hand, shape(ball(7, 5), v => {
         const t = (1 - v.y) / 2
         v.set(s * (0.037 + 0.044 * t) + v.x * 0.023,
           glove + 0.022 - 0.076 * t, gz + 0.012 + v.z * 0.023 + 0.018 * t * t)
@@ -411,17 +442,17 @@ function build(team: PlayerTeam, number: number, jerseyColor: string | undefined
     } else {
       // Strapping on two players: a wristband.
       if (s > 0 && number === (team === 'home' ? 7 : 9)) add(forearm, lathe([[0.031, -wrist], [0.038, -wrist + 0.06]]), WHITE)
-      const y = -size.hand
+      const y = -size.hand + wrist
       // Relaxed human hand hanging by the thigh: a rounded palm facing the body, four continuous gently
       // curled fingers rooted inside it (index to the front, +Z) and a soft opposed thumb angled forward.
-      add(forearm, shape(ball(8, 6), v => {
+      add(hand, shape(ball(8, 6), v => {
         v.x = Math.sign(v.x) * Math.abs(v.x) ** 0.85
         v.y = Math.sign(v.y) * Math.abs(v.y) ** 0.85
         v.z *= 1 - 0.22 * Math.max(0, v.y)
       }), look.skin, { at: [0, y + 0.014, 0.004], scale: [0.021, 0.044, 0.037], bare: v => v.y > y + 0.018 })
       for (const [i, length] of [0.063, 0.071, 0.066, 0.052].entries()) {
         const z = 0.028 - i * 0.019, rootY = y - 0.004 - (i === 3 ? -0.006 : Math.abs(i - 1.5) * 0.004)
-        add(forearm, shape(ball(6, 4), v => {
+        add(hand, shape(ball(6, 4), v => {
           const along = 0.017 * (1 - v.y) + (v.y < 0 ? length - 0.034 : 0)
           const t = along / length
           const radius = i === 3 ? 0.0078 : 0.0088
@@ -429,7 +460,7 @@ function build(team: PlayerTeam, number: number, jerseyColor: string | undefined
             z + v.z * radius * 0.94 + (0.028 - z) * 0.14 * t)
         }), look.skin, { bare: v => v.y > rootY - 0.026 })
       }
-      add(forearm, shape(ball(6, 4), v => {
+      add(hand, shape(ball(6, 4), v => {
         const t = (1 - v.y) / 2
         v.set(v.x * 0.0112 - s * (0.003 + 0.012 * t), y + 0.024 - 0.052 * t,
           0.032 + 0.018 * t + v.z * 0.0112 + 0.006 * t * t)
