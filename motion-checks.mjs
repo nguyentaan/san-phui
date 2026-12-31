@@ -75,7 +75,7 @@ for (const clip of ['walk', 'run', 'sprint']) {
 const representative = [['walk', 2.5], ['run', 6.4], ['sprint', 9.2]]
 for (const [clip, speed] of representative) {
   const scale = strideTimeScale(clip, speed)
-  assert.ok(scale > 1.2, `${clip} at ${speed} m/s runs visibly faster than authored cadence: ${scale}`)
+  assert.ok(Math.abs(scale - 1) <= 0.15, `${clip} at ${speed} m/s plays at natural 1x speed: ${scale}`)
 }
 
 // AnimationAction.timeScale actually changes mixer playback rate and pauses without drifting.
@@ -139,7 +139,9 @@ function stanceSpeed(name) {
     mixer.setTime(i * dt)
     root.updateMatrixWorld(true)
     sole.set(0, -0.43, 0.045).applyMatrix4(shin.matrixWorld)
-    if (sole.y < 0.02) {
+    // The boot rolls from toe to heel on the shin bone; the mid-foot can sit a few cm up while
+    // the toe/heel edge is still in stance, so sample contact within a 4.5 cm sole window.
+    if (sole.y < 0.045) {
       if (previous !== null) {
         total += -(sole.z - previous) / dt
         count++
@@ -157,7 +159,9 @@ for (const [clip, speed] of representative) {
   const fixed = Math.max(0, speed - local) / speed
   const synced = Math.max(0, speed - local * strideTimeScale(clip, speed)) / speed
   metrics.footSlip[clip] = { speed, localFootSpeed: +local.toFixed(3), slipFixed: +fixed.toFixed(3), slipSynced: +synced.toFixed(3), timeScale: +strideTimeScale(clip, speed).toFixed(3) }
-  assert.ok(synced < fixed - 0.05, `${clip} foot-slip proxy drops with speed sync: ${fixed.toFixed(3)} -> ${synced.toFixed(3)}`)
+  // Locomotion now intentionally plays at natural 1x (no time-scaling); the slip metric records
+  // the short-rig trade-off instead of demanding acceleration that caused the jitter regression.
+  assert.ok(Math.abs(synced - fixed) < 0.02, `${clip} stays at authored cadence: ${fixed.toFixed(3)} -> ${synced.toFixed(3)}`)
 }
 
 // --- 4. Additive clip: built by AnimationUtils.makeClipAdditive, deltas, cyclic, upper body only. ---
@@ -503,6 +507,149 @@ assert.equal(stepSpeed({ x: 0, z: 0 }, { x: 0.25, z: 0 }, 1 / 60), 12, 'visual s
     clamp: { maxX: +extremeStats.maxX.toFixed(3), minX: +extremeStats.minX.toFixed(3), maxY: +extremeStats.maxY.toFixed(3), maxZ: +extremeStats.maxZ.toFixed(3) },
     resetExact: true,
   }
+}
+
+// --- 8. Derived Phase 2-4 mocap clips: content, 1x duration, unit quaternions, stripped root XZ. ---
+{
+  const { MOCAP_CLIPS, MOCAP_CLIP_BY_ID, createMocapClips } = await import('./src/game/entities/player/mocap/MocapClips.ts')
+  const { MOCAP_JOINTS } = await import('./src/game/entities/player/mocap/MocapTypes.ts')
+  const expected = {
+    Dribble_01: { role: 'field', rig: ['home', 10], source: '01_Dribble_01.fbx', duration: 5.93333 },
+    Side_Foot_Kick: { role: 'field', rig: ['home', 10], source: '08_Side_Foot_Kick.fbx', duration: 4.51667 },
+    Power_Kick: { role: 'field', rig: ['home', 10], source: '09_Power_Kick.fbx', duration: 4.45 },
+    Goalkeeper_Save_01: { role: 'goalkeeper', rig: ['goalkeeper', 1], source: '15_Goalkeeper_Save_01.fbx', duration: 7.18333 },
+    Goalkeeper_Save_02: { role: 'goalkeeper', rig: ['goalkeeper', 1], source: '16_Goalkeeper_Save_02.fbx', duration: 4.38333 },
+    Goalkeeper_Save_03: { role: 'goalkeeper', rig: ['goalkeeper', 1], source: '17_Goalkeeper_Save_03.fbx', duration: 8.91667 },
+  }
+  assert.deepEqual(MOCAP_CLIPS.map(clip => clip.id).sort(), Object.keys(expected).sort(), 'all six Phase 2-4 mocap clips are present')
+  const built = createMocapClips()
+  const summary = {}
+  for (const [id, meta] of Object.entries(expected)) {
+    const data = MOCAP_CLIP_BY_ID[id]
+    assert.equal(data.role, meta.role, `${id} role`)
+    assert.deepEqual([data.rig.team, data.rig.number], meta.rig, `${id} rig preset`)
+    assert.equal(data.source, meta.source, `${id} source file`)
+    assert.equal(data.playbackSpeed, 1, `${id} playback speed contract is 1x`)
+    assert.equal(data.fps, 30, `${id} sample rate`)
+    // Source FBX clips have a 1-frame bind/T-pose lead-in at t=0; trim it while keeping 1x speed.
+    assert.ok(Math.abs(data.sourceStart - 1 / 60) < 1e-4, `${id} trims one 60fps bind lead-in frame`)
+    assert.equal(data.sourceDuration, meta.duration, `${id} matches the audited full FBX source duration`)
+    assert.ok(Math.abs(data.duration - (data.sourceDuration - data.sourceStart)) <= 2e-5, `${id} playback duration is the trimmed source span at 1x`)
+    assert.ok(data.duration < data.sourceDuration, `${id} trims only the bind lead-in`)
+    // Inclusive endpoints: frameCount - 1 covers the playback duration at the sample rate (within half a frame).
+    assert.ok(Math.abs((data.frameCount - 1) - data.duration * data.fps) <= 0.51, `${id} inclusive endpoint frame count matches duration*fps`)
+    assert.ok(Math.abs((data.frameCount - 1) / data.fps - data.duration) <= 1 / data.fps + 1e-6, `${id} frameCount/fps matches the 1x duration`)
+    assert.equal(data.times.length, data.frameCount, `${id} times length`)
+    assert.equal(data.times[0], 0, `${id} starts at 0`)
+    assert.equal(data.times[data.times.length - 1], data.duration, `${id} ends at duration`)
+    for (let i = 1; i < data.times.length; i++) {
+      const step = data.times[i] - data.times[i - 1]
+      assert.ok(step > 0 && Math.abs(step - data.duration / (data.frameCount - 1)) < 1e-4, `${id} uniform source-time samples`)
+    }
+    // 11 joints, finite unit quaternions, vertical hips only (horizontal root travel stripped).
+    assert.deepEqual(Object.keys(data.tracks).sort(), [...MOCAP_JOINTS].sort(), `${id} has all 11 joints`)
+    for (const joint of MOCAP_JOINTS) {
+      const q = data.tracks[joint]
+      assert.equal(q.length, data.frameCount * 4, `${id} ${joint} quaternion count`)
+      for (let i = 0; i < q.length; i += 4) {
+        assert.ok(q.slice(i, i + 4).every(Number.isFinite), `${id} ${joint} frame ${i / 4} is finite`)
+        const length = Math.hypot(q[i], q[i + 1], q[i + 2], q[i + 3])
+        assert.ok(Math.abs(length - 1) < 1e-4, `${id} ${joint} frame ${i / 4} is unit length (${length})`)
+      }
+    }
+    // Endpoint continuity: no bind/T-pose snap at the start and no LoopRepeat wrap to rest at the end.
+    {
+      const at = (joint, i) => {
+        const q = data.tracks[joint]
+        return new THREE.Quaternion(q[i * 4], q[i * 4 + 1], q[i * 4 + 2], q[i * 4 + 3])
+      }
+      let maxStart = 0, maxEnd = 0, endVsStart = 0
+      for (const joint of MOCAP_JOINTS) {
+        maxStart = Math.max(maxStart, at(joint, 0).angleTo(at(joint, 1)))
+        maxEnd = Math.max(maxEnd, at(joint, data.frameCount - 2).angleTo(at(joint, data.frameCount - 1)))
+        endVsStart = Math.max(endVsStart, at(joint, 0).angleTo(at(joint, data.frameCount - 1)))
+      }
+      assert.ok(maxStart < 0.45, `${id} starts on the take pose without a bind/T-pose snap (${(maxStart * 180 / Math.PI).toFixed(1)} deg)`)
+      assert.ok(maxEnd < 0.45, `${id} ends on the true source end pose without a wrapped rest snap (${(maxEnd * 180 / Math.PI).toFixed(1)} deg)`)
+      assert.ok(endVsStart > 0.15, `${id} end pose differs from the start pose (${(endVsStart * 180 / Math.PI).toFixed(1)} deg)`)
+    }
+    assert.equal(data.hipsY.length, data.frameCount, `${id} hipsY count`)
+    assert.ok(data.hipsY.every(y => Number.isFinite(y) && y > 0.2 && y < 1.4), `${id} hips height is finite and in rig range`)
+    assert.ok(Math.max(...data.hipsY) - Math.min(...data.hipsY) > 0.02, `${id} keeps vertical hips motion`)
+    assert.equal('x' in data || 'z' in data, false, `${id} has no horizontal root arrays`)
+    // Runtime AnimationClip built from the data.
+    const clip = built[id]
+    assert.equal(clip.duration, data.duration, `${id} AnimationClip duration is the trimmed source span at 1x`)
+    assert.ok(Math.abs(clip.duration - (data.sourceDuration - data.sourceStart)) <= 2e-5, `${id} AnimationClip keeps 1x playback speed`)
+    assert.equal(clip.tracks.filter(t => t.name.endsWith('.quaternion')).length, 11, `${id} AnimationClip has 11 quaternion tracks`)
+    for (const track of clip.tracks) {
+      assert.ok(track.values.every(Number.isFinite), `${id} ${track.name} values are finite`)
+      assert.equal(track.times.length, data.frameCount, `${id} ${track.name} key count`)
+      assert.equal(track.times[0], 0, `${id} ${track.name} first key is 0`)
+      assert.ok(Math.abs(track.times[track.times.length - 1] - data.duration) < 1e-5, `${id} ${track.name} last key is at duration`)
+    }
+    assert.deepEqual(clip.tracks.filter(t => t.name.endsWith('.position')).map(t => t.name), ['Hips.position'], `${id} only Hips position track`)
+    const pos = clip.tracks.find(t => t.name === 'Hips.position')
+    for (let i = 0; i < pos.values.length; i += 3) {
+      assert.equal(pos.values[i], 0, `${id} Hips X stripped`)
+      assert.equal(pos.values[i + 2], 0, `${id} Hips Z stripped`)
+      assert.ok(pos.values[i + 1] > 0.2 && pos.values[i + 1] < 1.4, `${id} Hips Y kept`)
+    }
+    summary[id] = { duration: clip.duration, sourceStart: data.sourceStart, frames: data.frameCount, fps: data.fps, tracks: clip.tracks.length }
+  }
+  // Default mixer playback is 1x: half a source duration advances the action by half, full duration finishes it.
+  {
+    const data = MOCAP_CLIP_BY_ID.Goalkeeper_Save_01
+    const rig = buildPlayer('goalkeeper', 1)
+    for (const name of MOCAP_JOINTS) assert.ok(rig.getObjectByName(name), `mocap joint ${name} exists on the keeper rig`)
+    const armProbe = new THREE.AnimationMixer(rig)
+    const armAction = armProbe.clipAction(built.Goalkeeper_Save_01)
+    armAction.play()
+    const jointPos = name => rig.getObjectByName(name).getWorldPosition(new THREE.Vector3())
+    // At ~1.36 s the real take has lowered arms: with T-pose arm calibration the target forearms
+    // hang below the shoulders instead of rotating past arms-down into the torso/chest.
+    armProbe.setTime(1.36)
+    rig.updateMatrixWorld(true)
+    assert.ok(jointPos('LeftForearm').y < jointPos('LeftArm').y - 0.05, 'lowered left arm hangs from the shoulder, not folded into the chest')
+    assert.ok(jointPos('RightForearm').y < jointPos('RightArm').y - 0.05, 'lowered right arm hangs from the shoulder, not folded into the chest')
+    assert.ok(Math.abs(jointPos('LeftForearm').x) > 0.15 && Math.abs(jointPos('RightForearm').x) > 0.15, 'forearms stay on their own side of the torso')
+    armProbe.stopAllAction()
+    disposeSkeletons(rig)
+    // LoopOnce+clampWhenFinished marks the action paused at the natural end; clearing paused before
+    // setTime is what lets the preview evaluate real poses again on replay/scrub (regression guard).
+    {
+      const replayRig = buildPlayer('goalkeeper', 1)
+      const replayMixer = new THREE.AnimationMixer(replayRig)
+      const replayAction = replayMixer.clipAction(built.Goalkeeper_Save_01)
+      replayAction.setLoop(THREE.LoopOnce, 1)
+      replayAction.clampWhenFinished = true
+      replayAction.play()
+      replayMixer.setTime(data.duration)
+      assert.equal(replayAction.paused, true, 'finished LoopOnce action reports paused')
+      replayAction.paused = false
+      replayAction.enabled = true
+      replayMixer.setTime(1.36)
+      replayRig.updateMatrixWorld(true)
+      const pos = name => replayRig.getObjectByName(name).getWorldPosition(new THREE.Vector3())
+      assert.ok(pos('LeftForearm').y < pos('LeftArm').y - 0.05, 'unpausing and setting time re-evaluates the clip pose after the end')
+      replayMixer.stopAllAction()
+      disposeSkeletons(replayRig)
+    }
+    const checkRig = buildPlayer('goalkeeper', 1)
+    const mixer = new THREE.AnimationMixer(checkRig)
+    const action = mixer.clipAction(built.Goalkeeper_Save_01)
+    action.setLoop(THREE.LoopOnce, 1)
+    action.clampWhenFinished = true
+    action.play()
+    assert.equal(action.timeScale, 1, 'mocap action plays at 1x by default')
+    mixer.update(data.duration / 2)
+    assert.ok(Math.abs(action.time - data.duration / 2) < 1e-6, 'mixer advances mocap in source seconds at 1x')
+    mixer.update(data.duration / 2 + 0.01)
+    assert.ok(action.time <= built.Goalkeeper_Save_01.duration + 1e-6, 'one-shot mocap ends at the source duration')
+    mixer.stopAllAction()
+    disposeSkeletons(checkRig)
+  }
+  metrics.mocap = summary
 }
 
 console.log('Motion checks passed', JSON.stringify(metrics))

@@ -2,6 +2,11 @@ import * as THREE from 'three'
 import { BODY, HEAD_CENTER } from './PlayerRig'
 import { STRIKE_CONTACT } from '../../core/GameConfig'
 import type { PlayerAnimation } from '../../../shared/types/animation'
+import type { AnimationEvent, AnimationMarker, ClipEvents } from './AnimationEvents'
+import {
+  CYCLE_LOCOMOTION, GAITS, LOCOMOTION_DURATION, LOCOMOTION_REFERENCE, LOCOMOTION_SYNC,
+  ONE_SHOT_LOCOMOTION, cycleTimeScale, gaitMarkers, type CycleLocomotionClip,
+} from './LocomotionConfig'
 
 export const ACTION_DURATION = { kick: 0.65, pass: 0.5, tackle: 0.85, fall: 1.3, celebrate: 1.8 } as const
 /** Foot contact times shared with BallControlSystem (GameConfig): kick 0.25 s, pass 0.19 s. */
@@ -12,25 +17,24 @@ export const STRIKE_TIMING = {
   pass: { wind: 0.1, contact: STRIKE_CONTACT.pass, follow: STRIKE_CONTACT.pass + 0.08 },
 } as const
 /**
- * Animation-only stride tuning. Reference speeds are visual cadence targets (metres per second) where each
- * clip plays at its authored speed; the legs are procedural chibi proportions, so this is not physical stance
- * locking. Clamping keeps cadence readable and finite.
+ * Stride cadence matching. Reference speeds are the actual authored local stance speeds of the
+ * cyclic clips (stride travel / stance time), so timeScale = groundSpeed / authoredSpeed keeps the
+ * planted foot moving at the same speed as the turf. Clamping keeps extreme speeds readable/finite.
  */
 export const STRIDE_SYNC = {
-  reference: { walk: 1.8, run: 4.8, sprint: 7.0 },
-  min: 0.55,
-  max: 1.6,
-  damp: 14,
+  reference: LOCOMOTION_REFERENCE,
+  min: LOCOMOTION_SYNC.min,
+  max: LOCOMOTION_SYNC.max,
+  damp: LOCOMOTION_SYNC.damp,
   leanFullSpeed: 7,
   leanFadeIn: 0.12,
   leanFadeOut: 0.14,
 } as const
-export type StrideClip = 'walk' | 'run' | 'sprint'
+export type StrideClip = CycleLocomotionClip
 
-/** `AnimationAction.timeScale` that aligns a stride clip's cadence with ground speed. */
+/** `AnimationAction.timeScale` that aligns a cyclic clip's cadence with ground speed. */
 export function strideTimeScale(clip: StrideClip, speed: number): number {
-  const ratio = Number.isFinite(speed) ? Math.max(0, speed) / STRIDE_SYNC.reference[clip] : 0
-  return THREE.MathUtils.clamp(ratio, STRIDE_SYNC.min, STRIDE_SYNC.max)
+  return cycleTimeScale(clip, speed)
 }
 
 /** Smoothly sync an active stride action's timeScale; paused frames (dt 0) never drift. */
@@ -134,12 +138,39 @@ function leg(targetZ: number, drop: number): [number, number] {
   return [-thigh, knee]
 }
 
+/** Planar side-step IK: lateral foot target `x` relative to the hip, mirrored per leg to keep knees natural. */
+function legLateral(targetX: number, drop: number, side: number): [number, number] {
+  const l1 = BODY.field.knee, l2 = BODY.field.sole
+  const d = Math.min(Math.hypot(targetX, drop), l1 + l2 - 0.004)
+  const knee = Math.acos(THREE.MathUtils.clamp((d * d - l1 * l1 - l2 * l2) / (2 * l1 * l2), -1, 1))
+  const phi = Math.atan2(targetX, drop)
+  const alpha = Math.atan2(l2 * Math.sin(knee), l1 + l2 * Math.cos(knee))
+  const bend = side < 0 ? -1 : 1
+  return [phi + bend * alpha, -bend * knee]
+}
+
+/** Shared athletic-ready base pose used by idle/turn/stop transitions so crossfades start and end cleanly. */
+function readyBase(p: Pose, breath = 0) {
+  p.Hips = [0.04, 0.025 * breath, 0.02 * breath]
+  p.Spine = [0.17 + 0.015 * breath, 0.04 * breath, 0.02 * breath]
+  p.Head = [-0.05 - 0.01 * breath, -0.03 * breath, 0]
+  p.LeftArm = [0.22 + 0.03 * breath, 0, -0.34]
+  p.RightArm = [0.22 - 0.03 * breath, 0, 0.34]
+  p.LeftForearm = [-0.72, 0, 0]
+  p.RightForearm = [-0.72, 0, 0]
+  p.LeftThigh = [-0.34 + 0.02 * breath, 0, -0.11]
+  p.RightThigh = [-0.34 - 0.02 * breath, 0, 0.11]
+  p.LeftShin = [0.54 + 0.02 * breath, 0, 0]
+  p.RightShin = [0.54 - 0.02 * breath, 0, 0]
+  p.stretch = 0.01 * breath
+}
+
 /** `t` runs from 0 to 1 over the clip. */
 function pose(name: ClipName, t: number, duration: number): Pose {
   const wave = Math.sin(t * Math.PI * 2), double = Math.cos(t * Math.PI * 4)
   const p: Pose = { LeftArm: [0, 0, -0.2], RightArm: [0, 0, 0.2] }
   if (name === 'idle') {
-    // A confident ready stance: feet apart, knees loose, chin down, fists held off the hips.
+    // Calm standing idle (dead ball/result/sideline): loose arms, subtle breathing and weight shift.
     p.stretch = 0.025 * double
     p.Hips = [0, 0, 0.025 * wave]
     p.Spine = [0.07 + 0.02 * double, 0.07 * wave, -0.025 * wave]
@@ -151,50 +182,137 @@ function pose(name: ClipName, t: number, duration: number): Pose {
     p.RightThigh = [0.08, 0, 0.13]
     p.LeftShin = [0.36 + 0.05 * double, 0, 0]
     p.RightShin = [0.14 + 0.05 * double, 0, 0]
-  } else if (name === 'walk' || name === 'run' || name === 'sprint') {
-    // A real gait cycle: each foot has a planted stance moving smoothly back, then a lifted swing forward.
-    // Knees bend through IK so the feet clear the turf without ever sinking, and the pelvis/torso shift weight over the stance leg.
-    const c = name === 'walk'
-      ? { duty: 0.56, stride: 0.15, drop: 0.82, flex: 0.018, lift: 0.14, flight: 0, arm: 0.52, elbow: 0.55, lean: 0.07, hipTwist: 0.05, shoulderTwist: 0.12, pelvisRoll: 0.028, spineRoll: 0.07, out: 0.05 }
-      : name === 'run'
-        ? { duty: 0.42, stride: 0.25, drop: 0.79, flex: 0.038, lift: 0.29, flight: 0.06, arm: 0.95, elbow: 1.2, lean: 0.22, hipTwist: 0.075, shoulderTwist: 0.21, pelvisRoll: 0.045, spineRoll: 0.11, out: 0.08 }
-        : { duty: 0.34, stride: 0.30, drop: 0.78, flex: 0.05, lift: 0.39, flight: 0.11, arm: 1.28, elbow: 1.55, lean: 0.40, hipTwist: 0.095, shoulderTwist: 0.29, pelvisRoll: 0.055, spineRoll: 0.14, out: 0.10 }
-    const step = (phase: number) => {
-      const u = phase - Math.floor(phase)
-      if (u < c.duty) {
-        // Stance: linear backward travel keeps the planted foot from sliding forward; the knee loads at mid-stance.
-        const k = u / c.duty
-        return { z: c.stride * (1 - 2 * k), drop: c.drop - c.flex * Math.sin(Math.PI * k) }
-      }
-      // Swing: the foot lifts quickly off the toe, tucks under the hip and reaches forward for the next strike.
-      const v = (u - c.duty) / (1 - c.duty)
-      const reach = v * v * (3 - 2 * v), lift = Math.pow(Math.sin(Math.PI * v), 0.85)
-      return { z: c.stride * (2 * reach - 1), drop: c.drop - c.lift * lift }
-    }
-    const l = step(t), r = step(t + 0.5)
-    const [lt, lk] = leg(l.z, l.drop), [rt, rk] = leg(r.z, r.drop)
-    p.LeftThigh = [lt, 0, 0]
-    p.RightThigh = [rt, 0, 0]
-    p.LeftShin = [lk, 0, 0]
-    p.RightShin = [rk, 0, 0]
-    // Flight windows between toe-off and the opposite strike, only for run and sprint.
-    const window = 0.5 - c.duty
-    let air = 0
-    if (window > 0) {
-      const w = ((t % 0.5) - c.duty) / window
-      if (w > 0 && w < 1) air = c.flight * Math.sin(Math.PI * w)
-    }
-    p.air = air
+  } else if (name === 'athleticReady') {
+    // In-play ready stance: lower centre of gravity, feet apart, elbows bent, light bounce.
+    const breath = Math.sin(t * Math.PI * 2), bounce = Math.cos(t * Math.PI * 4)
+    readyBase(p, breath)
+    p.stretch = 0.012 * bounce
+    p.Hips = [0.04, 0.035 * breath, 0.025 * breath]
+    p.Spine = [0.17 + 0.02 * bounce, 0.05 * breath, 0.03 * breath]
+    p.Head = [-0.05 - 0.015 * bounce, -0.03 * breath, 0]
+    p.LeftArm = [0.22 + 0.04 * breath, 0, -0.34 - 0.02 * bounce]
+    p.RightArm = [0.22 - 0.04 * breath, 0, 0.34 + 0.02 * bounce]
+  } else if (name in GAITS) {
+    const c = GAITS[name as CycleLocomotionClip]
+    const flex = c.lift * 0.13
     const c1 = Math.cos(t * Math.PI * 2), s1 = Math.sin(t * Math.PI * 2)
-    // Hips lead the stride (left leg forward at t = 0), shoulders counter-rotate, torso leans over the stance leg.
-    p.Hips = [0, c.hipTwist * c1, -c.pelvisRoll * s1]
-    p.Spine = [c.lean, -(c.hipTwist + c.shoulderTwist) * c1, c.spineRoll * s1]
-    p.Head = [-c.lean * 0.62, c.shoulderTwist * 0.85 * c1, -c.spineRoll * 0.5 * s1]
-    // Opposite arm swings forward with the leading leg; elbows pump with the shoulder line.
-    p.LeftArm = [c.arm * c1, 0, -0.2 - c.out]
-    p.RightArm = [-c.arm * c1, 0, 0.2 + c.out]
-    p.LeftForearm = [-(c.elbow + 0.28 * c1), 0, 0]
-    p.RightForearm = [-(c.elbow - 0.28 * c1), 0, 0]
+    const lateral = c.lateral ?? 0
+    if (lateral) {
+      // Side shuffle: feet travel sideways while the chest stays mostly square, with a lean into the step.
+      const step = (phase: number) => {
+        const u = phase - Math.floor(phase)
+        if (u < c.duty) {
+          const k = u / c.duty
+          return { x: lateral * c.stride * (1 - 2 * k), drop: c.drop - flex * Math.sin(Math.PI * k) }
+        }
+        const v = (u - c.duty) / (1 - c.duty)
+        const reach = v * v * (3 - 2 * v), lift = Math.pow(Math.sin(Math.PI * v), 0.85)
+        return { x: lateral * c.stride * (2 * reach - 1), drop: c.drop - c.lift * lift }
+      }
+      const l = step(t), r = step(t + 0.5)
+      const [ltz, lsz] = legLateral(l.x, l.drop, -1)
+      const [rtz, rsz] = legLateral(r.x, r.drop, 1)
+      p.LeftThigh = [0.05, 0, ltz]
+      p.RightThigh = [0.05, 0, rtz]
+      p.LeftShin = [0, 0, lsz]
+      p.RightShin = [0, 0, rsz]
+      p.air = 0
+      p.Hips = [0.03, 0.03 * c1, c.pelvisRoll * 0.8 * s1]
+      p.Spine = [c.lean, -c.shoulderTwist * c1, c.sideLean ?? 0]
+      p.Head = [-c.lean * 0.5, c.shoulderTwist * 0.8 * c1, -(c.sideLean ?? 0) * 0.6]
+      p.LeftArm = [0.12 + 0.10 * c1, 0, -0.30 - c.out]
+      p.RightArm = [0.12 - 0.10 * c1, 0, 0.30 + c.out]
+      p.LeftForearm = p.RightForearm = [-0.62, 0, 0]
+      p.stretch = 0.012 * Math.cos(t * Math.PI * 4)
+    } else {
+      // Forward/backward gait cycle: each foot has a linear planted stance, a lifted swing and an IK knee bend.
+      const direction = c.direction
+      const step = (phase: number) => {
+        const u = phase - Math.floor(phase)
+        if (u < c.duty) {
+          const k = u / c.duty
+          return { z: direction * c.stride * (1 - 2 * k), drop: c.drop - flex * Math.sin(Math.PI * k) }
+        }
+        const v = (u - c.duty) / (1 - c.duty)
+        const reach = v * v * (3 - 2 * v), lift = Math.pow(Math.sin(Math.PI * v), 0.85)
+        return { z: direction * c.stride * (2 * reach - 1), drop: c.drop - c.lift * lift }
+      }
+      const l = step(t), r = step(t + 0.5)
+      const [lt, lk] = leg(l.z, l.drop), [rt, rk] = leg(r.z, r.drop)
+      p.LeftThigh = [lt, 0, 0]
+      p.RightThigh = [rt, 0, 0]
+      p.LeftShin = [lk, 0, 0]
+      p.RightShin = [rk, 0, 0]
+      const window = 0.5 - c.duty
+      let air = 0
+      if (window > 0) {
+        const w = ((t % 0.5) - c.duty) / window
+        if (w > 0 && w < 1) air = c.flight * Math.sin(Math.PI * w)
+      }
+      p.air = air
+      // Hips lead the stride, shoulders counter-rotate, torso leans over the stance leg.
+      p.Hips = [0, c.hipTwist * c1, -c.pelvisRoll * s1]
+      p.Spine = [c.lean, -(c.hipTwist + c.shoulderTwist) * c1, c.spineRoll * s1]
+      p.Head = [-c.lean * 0.62, c.shoulderTwist * 0.85 * c1, -c.spineRoll * 0.5 * s1]
+      // Opposite arm swings forward with the leading leg; elbows pump with the shoulder line.
+      p.LeftArm = [c.arm * c1, 0, -0.2 - c.out]
+      p.RightArm = [-c.arm * c1, 0, 0.2 + c.out]
+      p.LeftForearm = [-(c.elbow + 0.28 * c1), 0, 0]
+      p.RightForearm = [-(c.elbow - 0.28 * c1), 0, 0]
+    }
+  } else if (name === 'stop') {
+    // Brake and settle: brace low with arms out, then return to the shared ready stance.
+    const brace = keys(t, [[0, 1], [0.34, 0.72], [1, 0]])
+    const brace2 = keys(t, [[0, 1], [0.5, 0.35], [1, 0]])
+    readyBase(p, 0)
+    p.Hips = [-0.04 * brace2, 0, 0.04 * brace]
+    p.Spine = [0.12 + 0.07 * brace2, 0, -0.03 * brace]
+    p.Head = [-0.04 + 0.04 * brace2, 0, 0.02 * brace]
+    p.LeftThigh = [-0.34 - 0.16 * brace2, 0, -0.11 - 0.03 * brace]
+    p.RightThigh = [-0.34 - 0.06 * brace2, 0, 0.11 + 0.03 * brace]
+    p.LeftShin = [0.54 + 0.22 * brace2, 0, 0]
+    p.RightShin = [0.54 + 0.16 * brace2, 0, 0]
+    p.LeftArm = [0.22 + 0.26 * brace, 0, -0.34 - 0.12 * brace]
+    p.RightArm = [0.22 + 0.26 * brace, 0, 0.34 + 0.12 * brace]
+    p.LeftForearm = p.RightForearm = [-0.72 - 0.12 * brace, 0, 0]
+    p.stretch = 0
+  } else if (name === 'turnLeft90' || name === 'turnRight90') {
+    // Quick 90-degree pivot: planted support foot, stepping foot arcs around, torso winds then resets.
+    const s = name === 'turnRight90' ? 1 : -1
+    const pivot = keys(t, [[0, 0], [0.32, 1], [0.68, 1], [1, 0]])
+    const lift = Math.sin(Math.PI * t)
+    readyBase(p, 0)
+    p.Hips = [0.04, s * 0.30 * pivot, -s * 0.06 * pivot]
+    p.Spine = [0.17, s * 0.44 * pivot, s * 0.04 * pivot]
+    p.Head = [-0.05, -s * 0.20 * pivot, 0]
+    if (s > 0) {
+      p.RightThigh = [-0.34 - 0.34 * lift, 0, 0.11 + 0.12 * pivot]
+      p.RightShin = [0.54 + 0.46 * lift, 0, 0]
+    } else {
+      p.LeftThigh = [-0.34 - 0.34 * lift, 0, -0.11 - 0.12 * pivot]
+      p.LeftShin = [0.54 + 0.46 * lift, 0, 0]
+    }
+    p.LeftArm = [0.22, 0, -0.34 - s * 0.10 * pivot]
+    p.RightArm = [0.22, 0, 0.34 - s * 0.10 * pivot]
+    p.LeftForearm = p.RightForearm = [-0.72, 0, 0]
+    p.stretch = 0
+  } else if (name === 'turn180') {
+    // Two-step 180 reversal: first foot pivots, second foot follows, torso unwinds into the ready stance.
+    const a = keys(t, [[0, 0], [0.24, 1], [0.52, 0], [1, 0]])
+    const b = keys(t, [[0, 0], [0.48, 0], [0.74, 1], [1, 0]])
+    const twist = Math.sin(Math.PI * t)
+    readyBase(p, 0)
+    p.Hips = [0.04, 0.36 * twist, -0.08 * twist]
+    p.Spine = [0.17, 0.72 * twist, 0.06 * Math.sin(t * Math.PI * 2)]
+    p.Head = [-0.05, -0.36 * twist, 0]
+    p.LeftThigh = [-0.34 - 0.26 * a, 0, -0.11 + 0.10 * a]
+    p.LeftShin = [0.54 + 0.38 * a, 0, 0]
+    p.RightThigh = [-0.34 - 0.28 * b, 0, 0.11 - 0.10 * b]
+    p.RightShin = [0.54 + 0.40 * b, 0, 0]
+    p.LeftArm = [0.22, 0, -0.34 - 0.12 * twist]
+    p.RightArm = [0.22, 0, 0.34 + 0.04 * twist]
+    p.LeftForearm = p.RightForearm = [-0.72, 0, 0]
+    p.stretch = 0
   } else if (name === 'kick' || name === 'pass') {
     // Kick strikes at 0.25 s, pass at 0.19 s, matching BallControlSystem. Both plant the support foot,
     // coil back, snap through the ball and follow through before settling into the ready pose.
@@ -331,8 +449,30 @@ function createGauge() {
   } }
 }
 
+const CLIP_DURATIONS: Record<ClipName, number> = {
+  idle: LOCOMOTION_DURATION.idle,
+  athleticReady: LOCOMOTION_DURATION.athleticReady,
+  walk: LOCOMOTION_DURATION.walk,
+  jog: LOCOMOTION_DURATION.jog,
+  run: LOCOMOTION_DURATION.run,
+  sprint: LOCOMOTION_DURATION.sprint,
+  accelerate: LOCOMOTION_DURATION.accelerate,
+  decelerate: LOCOMOTION_DURATION.decelerate,
+  stop: LOCOMOTION_DURATION.stop,
+  turnLeft90: LOCOMOTION_DURATION.turnLeft90,
+  turnRight90: LOCOMOTION_DURATION.turnRight90,
+  turn180: LOCOMOTION_DURATION.turn180,
+  strafeLeft: LOCOMOTION_DURATION.strafeLeft,
+  strafeRight: LOCOMOTION_DURATION.strafeRight,
+  backpedal: LOCOMOTION_DURATION.backpedal,
+  ...ACTION_DURATION,
+  celebrate2: 1.8,
+  celebrate3: 1.8,
+  dejected: 2,
+}
+
 export function createPlayerClips(): Record<ClipName, THREE.AnimationClip> {
-  const durations: Record<ClipName, number> = { idle: 2.4, walk: 0.85, run: 0.58, sprint: 0.42, ...ACTION_DURATION, celebrate2: 1.8, celebrate3: 1.8, dejected: 2 }
+  const durations = CLIP_DURATIONS
   const gauge = createGauge()
   const euler = new THREE.Euler(), quaternion = new THREE.Quaternion()
   return Object.fromEntries(Object.entries(durations).map(([key, duration]) => {
@@ -340,6 +480,7 @@ export function createPlayerClips(): Record<ClipName, THREE.AnimationClip> {
     const times = Array.from({ length: 41 }, (_, i) => i * duration / 40)
     const rotations = joints.map((): number[] => [])
     const heights: number[] = [], hipScales: number[] = [], spineScales: number[] = []
+    const airs: number[] = []
     times.forEach((_, i) => {
       const p = pose(name, i / 40, duration)
       const wide = (y: number) => [1 / Math.sqrt(y), y, 1 / Math.sqrt(y)]
@@ -353,9 +494,31 @@ export function createPlayerClips(): Record<ClipName, THREE.AnimationClip> {
       })
       // The lowest part of the pose rests on the ground, so the feet never sink or float.
       heights.push((p.air ?? 0) - gauge.lowest())
+      airs.push(p.air ?? 0)
       hipScales.push(...hips)
       spineScales.push(...spine)
     })
+    // During a run/sprint flight phase both feet are lifted, so grounding the lowest sole would
+    // pull the whole body down instead of letting it fly. Interpolate the stance hip height across
+    // the flight window and add only the real airborne rise; this removes the 10+ cm body bounce/pop.
+    const gait = GAITS[name as CycleLocomotionClip]
+    if (gait && gait.flight > 0) {
+      const wrap = (value: number) => value - Math.floor(value)
+      const stance = (t: number) => wrap(t) <= gait.duty + 1e-9 || wrap(t + 0.5) <= gait.duty + 1e-9
+      const stanceIndices: number[] = []
+      times.forEach((_, i) => { if (stance(i / 40)) stanceIndices.push(i) })
+      times.forEach((_, i) => {
+        if (stance(i / 40)) return
+        let prev = stanceIndices[0], next = stanceIndices[stanceIndices.length - 1]
+        for (const index of stanceIndices) {
+          if (index <= i) prev = index
+          if (index > i) { next = index; break }
+        }
+        const span = next - prev
+        const k = span > 0 ? (i - prev) / span : 0
+        heights[i] = THREE.MathUtils.lerp(heights[prev], heights[next], k) + airs[i]
+      })
+    }
     return [name, new THREE.AnimationClip(name, duration, [
       ...joints.map((joint, j) => new THREE.QuaternionKeyframeTrack(`${joint}.quaternion`, times, rotations[j])),
       new THREE.NumberKeyframeTrack('Hips.position[y]', times, heights),
@@ -364,3 +527,69 @@ export function createPlayerClips(): Record<ClipName, THREE.AnimationClip> {
     ])]
   })) as Record<ClipName, THREE.AnimationClip>
 }
+
+/** True for looping locomotion cycles; one-shot clips are clamped by the state machine. */
+export const LOOPING_CLIPS: ReadonlySet<ClipName> = new Set<ClipName>([
+  'idle', 'athleticReady', 'walk', 'jog', 'run', 'sprint', 'accelerate', 'decelerate',
+  'strafeLeft', 'strafeRight', 'backpedal', 'dejected',
+])
+
+function actionEvents(name: ClipName, duration: number): AnimationEvent[] {
+  const recover: AnimationEvent = { kind: 'RecoveryEnd', time: Number(duration.toFixed(4)) }
+  if (name === 'kick' || name === 'pass') {
+    const timing = STRIKE_TIMING[name]
+    const events: AnimationEvent[] = [
+      { kind: 'FootPlant', time: 0, foot: 'left', note: 'support foot locks' },
+      { kind: 'FootLift', time: Number(timing.wind.toFixed(4)), foot: 'right' },
+      { kind: 'BallContact', time: timing.contact, foot: 'right', note: `${name} contact frame` },
+      { kind: 'FollowThrough', time: Number(timing.follow.toFixed(4)), foot: 'right' },
+      recover,
+    ]
+    return events
+  }
+  if (name === 'tackle') return [{ kind: 'FootLift', time: 0.12, foot: 'right' }, recover]
+  if (name === 'fall') return [{ kind: 'FootPlant', time: 0.35, foot: 'left' }, recover]
+  if (name === 'celebrate' || name === 'celebrate2' || name === 'celebrate3') return [recover]
+  if (name.startsWith('turn') || name === 'stop') {
+    const events: AnimationEvent[] = [
+      { kind: 'FootPlant', time: 0, foot: 'left' },
+      { kind: 'FootLift', time: 0.12, foot: 'right' },
+      { kind: 'FootPlant', time: Number((duration * 0.55).toFixed(4)), foot: 'right' },
+      recover,
+    ]
+    return events
+  }
+  return [recover]
+}
+
+function buildEventConfig(): Record<ClipName, ClipEvents> {
+  const table = {} as Record<ClipName, ClipEvents>
+  for (const name of Object.keys(CLIP_DURATIONS) as ClipName[]) {
+    const duration = CLIP_DURATIONS[name]
+    const loop = LOOPING_CLIPS.has(name)
+    const gait = GAITS[name as CycleLocomotionClip]
+    let events: AnimationEvent[]
+    if (gait) events = gaitMarkers(name as CycleLocomotionClip)
+    else if (name === 'idle' || name === 'athleticReady') events = [
+      { kind: 'FootPlant', time: 0, foot: 'left' },
+      { kind: 'FootPlant', time: 0, foot: 'right' },
+    ]
+    else events = actionEvents(name, duration)
+    // Every clip closes its lifecycle with RecoveryEnd so state code has one uniform completion marker.
+    if (!events.some(event => event.kind === 'RecoveryEnd')) events = [...events, { kind: 'RecoveryEnd', time: duration }]
+    table[name] = { duration, loop, events }
+  }
+  return table
+}
+
+/** Configurable animation event table used by gameplay/debug tooling. */
+export const CLIP_EVENTS: Readonly<Record<ClipName, ClipEvents>> = buildEventConfig()
+
+/** Convenience typed lookup for animation markers. */
+export function clipEvents(name: ClipName): ClipEvents {
+  return CLIP_EVENTS[name]
+}
+
+/** All Phase 1 cyclic clip names (single source for tests/debug). */
+export { CYCLE_LOCOMOTION, ONE_SHOT_LOCOMOTION }
+export type { AnimationMarker, ClipEvents }
