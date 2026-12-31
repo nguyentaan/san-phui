@@ -3697,7 +3697,12 @@ console.log('Blue keeper checks passed')
     const rig=createRig({size})
     const {frame,ball,state,squad}=rig
     const still=()=>()=>({move:{x:0,z:0},strike:null})
-    for(let i=0;i<600&&M.match.getState().phase.kind!=='restart';i++)frame(still())
+    // F5-02: 1v1/2v2 kickoffs start directly in playing with a centre drop; 3v3+ wait at a kickoff restart.
+    for(let i=0;i<600;i++){
+      frame(still())
+      const kind=M.match.getState().phase.kind
+      if(kind==='restart'||(kind==='playing'&&i>=1))break
+    }
     M.resumePlay(); ball.setEnabled(true)
     squad?.players.forEach(q=>{q.x=-12;q.cooldown=99})
     frame(still())
