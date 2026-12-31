@@ -1705,6 +1705,137 @@ console.log('Keeper pose checks passed')
 }
 console.log('Face and clip checks passed')
 
+// Power shot mocap variant: shared 0.65 threshold, derived Power_Kick_Shot segment (1x, 0.65 s,
+// contact at 0.25 s) and live selection wiring (below threshold/special/pass stay procedural).
+{
+  const { readFileSync } = await import('node:fs')
+  const { buildPlayer, disposeSkeletons } = await import('./src/game/entities/player/PlayerRig.ts')
+  const { ACTION_DURATION } = await import('./src/game/entities/player/PlayerAnimations.ts')
+  const { POWER_SHOT_THRESHOLD, STRIKE_CONTACT } = await import('./src/game/core/GameConfig.ts')
+  const { MOCAP_JOINTS } = await import('./src/game/entities/player/mocap/MocapTypes.ts')
+  const { createPowerKickClip, usesPowerKick, selectPowerKick, playbackSource, POWER_KICK_SOURCE } =
+    await import('./src/game/entities/player/mocap/PowerKickClip.ts')
+  const shot = (await import('./src/game/entities/player/mocap/clips/Power_Kick_Shot.ts')).default
+  const { AnimationMixer, Quaternion, LoopOnce } = await import('three')
+  // Shared threshold and unchanged gameplay timing contract.
+  assert.equal(POWER_SHOT_THRESHOLD, 0.65, 'shared power-shot threshold is 0.65')
+  assert.equal(ACTION_DURATION.kick, 0.65, 'kick action duration unchanged')
+  assert.equal(STRIKE_CONTACT.kick, 0.25, 'kick contact time unchanged')
+  // Derived segment metadata: source 2.05 -> 2.70 s of the 4.45 s clip, 0.65 s at 1x, 21 samples.
+  assert.equal(shot.id, 'Power_Kick_Shot')
+  assert.equal(shot.source, '09_Power_Kick.fbx')
+  assert.equal(shot.sourceStart, 2.05, 'segment starts at source 2.05 s')
+  assert.equal(shot.sourceEnd, 2.7, 'segment ends at source 2.70 s')
+  assert.equal(shot.sourceDuration, 4.45, 'full source duration kept')
+  assert.equal(shot.duration, 0.65, 'derived segment plays 0.65 s at 1x')
+  assert.equal(shot.duration, ACTION_DURATION.kick, 'segment duration matches kick action duration')
+  assert.equal(shot.playbackSpeed, 1, '1x real-time contract')
+  assert.equal(shot.fps, 30, '30 fps sample rate')
+  assert.equal(shot.frameCount, 21, '21 samples including endpoints')
+  assert.equal(shot.times.length, 21)
+  assert.equal(shot.times[0], 0)
+  assert.equal(shot.times[20], 0.65)
+  for (let i = 1; i < shot.times.length; i++) {
+    assert.ok(shot.times[i] > shot.times[i - 1], 'segment sample times strictly increase')
+    assert.ok(Math.abs((shot.times[i] - shot.times[i - 1]) - shot.duration / 20) < 1e-4, 'uniform sample spacing')
+  }
+  // Contact alignment: source ~2.30 s (toe forward extension) lands at 0.25 s clip time.
+  assert.ok(Math.abs(shot.sourceStart + STRIKE_CONTACT.kick - 2.30) < 1e-9, 'mocap contact maps to STRIKE_CONTACT.kick')
+  assert.ok(shot.sourceStart + STRIKE_CONTACT.kick < shot.sourceEnd, 'contact sits inside the derived segment')
+  // 11 joints, finite unit quaternions, endpoint continuity, vertical hips only (no horizontal root).
+  assert.deepEqual(Object.keys(shot.tracks).sort(), [...MOCAP_JOINTS].sort(), 'segment carries all 11 mapped joints')
+  const quat = (joint, frame) => {
+    const q = shot.tracks[joint]
+    return new Quaternion(q[frame * 4], q[frame * 4 + 1], q[frame * 4 + 2], q[frame * 4 + 3])
+  }
+  let maxStart = 0, maxEnd = 0, endVsStart = 0
+  for (const joint of MOCAP_JOINTS) {
+    const q = shot.tracks[joint]
+    assert.equal(q.length, shot.frameCount * 4, `${joint} quaternion count`)
+    for (let i = 0; i < q.length; i += 4) {
+      assert.ok(q.slice(i, i + 4).every(Number.isFinite), `${joint} finite quaternion`)
+      assert.ok(Math.abs(Math.hypot(q[i], q[i + 1], q[i + 2], q[i + 3]) - 1) < 1e-4, `${joint} unit quaternion`)
+    }
+    maxStart = Math.max(maxStart, quat(joint, 0).angleTo(quat(joint, 1)))
+    maxEnd = Math.max(maxEnd, quat(joint, shot.frameCount - 2).angleTo(quat(joint, shot.frameCount - 1)))
+    endVsStart = Math.max(endVsStart, quat(joint, 0).angleTo(quat(joint, shot.frameCount - 1)))
+  }
+  assert.ok(maxStart < 0.45, `segment starts on the take pose (${(maxStart * 180 / Math.PI).toFixed(1)} deg)`)
+  assert.ok(maxEnd < 0.45, `segment ends on a true pose (${(maxEnd * 180 / Math.PI).toFixed(1)} deg)`)
+  assert.ok(endVsStart > 0.15, 'segment end pose differs from its start pose')
+  assert.equal(shot.hipsY.length, shot.frameCount)
+  assert.ok(shot.hipsY.every(y => Number.isFinite(y) && y > 0.2 && y < 1.4), 'hips height finite and in rig range')
+  assert.ok(Math.max(...shot.hipsY) - Math.min(...shot.hipsY) > 0.02, 'vertical hips motion kept')
+  assert.equal('x' in shot || 'z' in shot, false, 'no horizontal root arrays')
+  // Live runtime clip built from the small segment module (not the full preview catalog).
+  const clip = createPowerKickClip()
+  assert.equal(clip.duration, 0.65)
+  assert.equal(clip.tracks.filter(track => track.name.endsWith('.quaternion')).length, 11)
+  assert.deepEqual(clip.tracks.filter(track => track.name.endsWith('.position')).map(track => track.name), ['Hips.position'])
+  const pos = clip.tracks.find(track => track.name === 'Hips.position')
+  for (let i = 0; i < pos.values.length; i += 3) {
+    assert.equal(pos.values[i], 0, 'Hips X stripped')
+    assert.equal(pos.values[i + 2], 0, 'Hips Z stripped')
+    assert.ok(pos.values[i + 1] > 0.2 && pos.values[i + 1] < 1.4, 'Hips Y kept')
+  }
+  for (const track of clip.tracks) {
+    assert.ok(track.values.every(Number.isFinite), `${track.name} values finite`)
+    assert.equal(track.times[0], 0)
+    assert.ok(Math.abs(track.times[track.times.length - 1] - 0.65) < 1e-5)
+  }
+  // 1x mixer playback: ball contact at 0.25 s, one-shot clamps at 0.65 s.
+  const rig = buildPlayer('home', 10)
+  const mixer = new AnimationMixer(rig)
+  const action = mixer.clipAction(clip)
+  action.setLoop(LoopOnce, 1)
+  action.clampWhenFinished = true
+  action.play()
+  assert.equal(action.timeScale, 1, 'Power_Kick_Shot plays at 1x')
+  mixer.update(STRIKE_CONTACT.kick)
+  assert.ok(Math.abs(action.time - 0.25) < 1e-6, 'contact at 0.25 s of mocap playback')
+  mixer.update(0.40)
+  assert.ok(Math.abs(action.time - 0.65) < 1e-6 && action.paused, 'one-shot clamps at 0.65 s')
+  mixer.update(0.5)
+  assert.equal(action.time, 0.65, 'finished action stays on the true end pose')
+  mixer.stopAllAction()
+  disposeSkeletons(rig)
+  // Threshold helper: below 0.65 stays procedural, at/above uses mocap; special/pass excluded.
+  assert.equal(usesPowerKick(0), false)
+  assert.equal(usesPowerKick(POWER_SHOT_THRESHOLD - 1e-6), false, 'below threshold stays procedural')
+  assert.equal(usesPowerKick(POWER_SHOT_THRESHOLD), true, 'at threshold uses mocap')
+  assert.equal(usesPowerKick(0.95), true, 'full charge uses mocap')
+  assert.equal(usesPowerKick(Number.NaN), false)
+  assert.equal(selectPowerKick('kick', 0.649), false)
+  assert.equal(selectPowerKick('kick', 0.65), true)
+  assert.equal(selectPowerKick('pass', 1), false, 'pass stays procedural')
+  assert.equal(selectPowerKick(null, 1), false)
+  assert.equal(selectPowerKick('kick', 1, true), false, 'special X close-up excluded')
+  assert.equal(playbackSource('kick', true), POWER_KICK_SOURCE)
+  assert.equal(playbackSource('kick', false), 'procedural')
+  assert.equal(playbackSource('kick', undefined), 'procedural')
+  assert.equal(playbackSource('pass', true), 'procedural')
+  assert.equal(playbackSource('kick', true, true), 'procedural')
+  assert.equal(POWER_KICK_SOURCE, 'mocap:Power_Kick_Shot')
+  // Shared constant + live wiring (source assertions keep the architecture contract verifiable headless).
+  const ballControl = readFileSync('src/game/systems/BallControlSystem.ts', 'utf8')
+  assert.match(ballControl, /POWER_SHOT_THRESHOLD/, 'BallControlSystem imports the shared constant')
+  assert.match(ballControl, /gameRuntime\.shotPower >= POWER_SHOT_THRESHOLD/, 'powerShot uses the shared threshold')
+  assert.doesNotMatch(ballControl, /shotPower\s*>=\s*0\.65/, 'no inline 0.65 threshold remains')
+  const chibi = readFileSync('src/game/entities/ChibiPlayer.tsx', 'utf8')
+  assert.match(chibi, /selectPowerKick\(strike, gameRuntime\.shotPower\)/, 'charged release selects mocap at the threshold')
+  assert.match(chibi, /special: true, powerKick: false/, 'special close-up is excluded from mocap power kick')
+  assert.match(chibi, /powerKick\.current = false/, 'powerKick flag is cleared on reset/restart/special')
+  const playerModel = readFileSync('src/game/entities/player/PlayerModel.tsx', 'utf8')
+  assert.match(playerModel, /playbackSource\(wanted, powerKick\?\.current, hero\)/, 'PlayerModel picks mocap via the shared selector')
+  assert.match(playerModel, /source: activeKey === 'kick:power' \? POWER_KICK_SOURCE : 'procedural'/, 'debug animationState exposes the playback source')
+  assert.doesNotMatch(playerModel, /from\s+['"][^'"]*MocapClips['"]/, 'PlayerModel must not import the full preview mocap catalog')
+  const powerKickModule = readFileSync('src/game/entities/player/mocap/PowerKickClip.ts', 'utf8')
+  assert.doesNotMatch(powerKickModule, /from\s+['"][^'"]*MocapClips['"]/, 'PowerKickClip only bundles the derived segment')
+  assert.match(powerKickModule, /from '\.\/clips\/Power_Kick_Shot'/, 'PowerKickClip imports the derived segment module')
+  assert.match(readFileSync('src/game/entities/player/mocap/MocapClips.ts', 'utf8'), /Power_Kick_Shot/, 'preview catalog includes Power_Kick_Shot')
+}
+console.log('Power kick mocap checks passed')
+
 // The ring keeps its promise: high passes and red set pieces reach the ringed teammate.
 {
 const {LOB_FLIGHT}=await import('./src/game/core/GameConfig.ts')

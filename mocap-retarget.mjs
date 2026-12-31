@@ -99,6 +99,13 @@ const PRESET = [
   { id: 'Dribble_01', label: 'Dribble 01', purpose: 'dribble', role: 'field', rig: { team: 'home', number: 10 }, file: '01_Dribble_01.fbx' },
   { id: 'Side_Foot_Kick', label: 'Side-Foot Kick (pass)', purpose: 'pass', role: 'field', rig: { team: 'home', number: 10 }, file: '08_Side_Foot_Kick.fbx' },
   { id: 'Power_Kick', label: 'Power Kick (shot)', purpose: 'shot', role: 'field', rig: { team: 'home', number: 10 }, file: '09_Power_Kick.fbx' },
+  // Charged-shot segment of Power_Kick: the kick swing (source 2.05 s -> 2.70 s) at 1x. The source
+  // right-toe forward extension peaks at ~2.30-2.37 s, so the ball contact at 2.30 s lands at 0.25 s
+  // from clip start, matching STRIKE_CONTACT.kick and the 0.65 s kick action duration.
+  {
+    id: 'Power_Kick_Shot', label: 'Power Kick (charged shot segment)', purpose: 'shot', role: 'field',
+    rig: { team: 'home', number: 10 }, file: '09_Power_Kick.fbx', segment: { start: 2.05, end: 2.7 },
+  },
   { id: 'Goalkeeper_Save_01', label: 'Goalkeeper Save 01', purpose: 'keeper-save', role: 'goalkeeper', rig: { team: 'goalkeeper', number: 1 }, file: '15_Goalkeeper_Save_01.fbx' },
   { id: 'Goalkeeper_Save_02', label: 'Goalkeeper Save 02', purpose: 'keeper-save', role: 'goalkeeper', rig: { team: 'goalkeeper', number: 1 }, file: '16_Goalkeeper_Save_02.fbx' },
   { id: 'Goalkeeper_Save_03', label: 'Goalkeeper Save 03', purpose: 'keeper-save', role: 'goalkeeper', rig: { team: 'goalkeeper', number: 1 }, file: '17_Goalkeeper_Save_03.fbx' },
@@ -140,11 +147,19 @@ function retargetClip(file, meta) {
   sourceBones.get('Hips').getWorldPosition(sourceRestHips)
   const heightScale = targetRestHipsY / Math.max(1e-6, sourceRestHips.y)
 
-  // Inclusive endpoint sampling over [leadIn, source end], uniformly at the output rate.
+  // Inclusive endpoint sampling over [sourceStart, sourceEnd] (full clip or an explicit segment),
+  // uniformly at the output rate. Trimming only, never time-scaling: the source span is played 1x.
   const sourceDuration = Number(clip.duration.toFixed(5))
-  const rawPlaybackDuration = Math.max(1 / fps, clip.duration - leadIn)
+  const segment = meta.segment ?? null
+  if (segment && !(segment.end > segment.start && segment.start >= leadIn && segment.end <= clip.duration + 1e-5)) {
+    throw new Error(`retarget: ${meta.id}: segment ${segment.start}-${segment.end} is outside the source clip (${clip.duration})`)
+  }
+  const segmentStart = segment ? segment.start : leadIn
+  const segmentEnd = segment ? Math.min(clip.duration, segment.end) : clip.duration
+  const rawPlaybackDuration = Math.max(1 / fps, segmentEnd - segmentStart)
   const duration = Number(rawPlaybackDuration.toFixed(5))
-  const sourceStart = Number(leadIn.toFixed(5))
+  const sourceStart = Number(segmentStart.toFixed(5))
+  const sourceEnd = segment ? Number(segmentEnd.toFixed(5)) : null
   const frames = Math.max(2, Math.round(rawPlaybackDuration * fps) + 1)
   const times = []
   const tracks = Object.fromEntries(JOINT_ORDER.map(name => [name, []]))
@@ -154,7 +169,7 @@ function retargetClip(file, meta) {
   const invParent = new THREE.Quaternion()
 
   function sampleAt(time) {
-    const t = Math.min(clip.duration, Math.max(leadIn, time))
+    const t = Math.min(segmentEnd, Math.max(segmentStart, time))
     mixer.setTime(t)
     source.updateMatrixWorld(true)
     parentWorld.clear()
@@ -179,7 +194,7 @@ function retargetClip(file, meta) {
   for (let i = 0; i < frames; i++) {
     const time = rawPlaybackDuration * i / (frames - 1)
     times.push(Number(time.toFixed(5)))
-    sampleAt(leadIn + time)
+    sampleAt(segmentStart + time)
   }
   mixer.stopAllAction()
   if (sourceBones.size === 0) throw new Error('retarget: empty skeleton mapping')
@@ -196,6 +211,7 @@ function retargetClip(file, meta) {
     fps,
     playbackSpeed: 1,
     sourceStart,
+    ...(sourceEnd !== null ? { sourceEnd } : {}),
     sourceDuration,
     duration,
     frameCount: frames,
@@ -217,11 +233,16 @@ function validate(result) {
   if (result.times.length !== n || result.hipsY.length !== n) throw new Error(`${result.id}: sample count mismatch`)
   if (result.times[0] !== 0 || Math.abs(result.times[n - 1] - result.duration) > 1e-5) throw new Error(`${result.id}: times must span [0, duration]`)
   for (let i = 1; i < n; i++) if (!(result.times[i] > result.times[i - 1])) throw new Error(`${result.id}: times not strictly increasing`)
-  if (Math.abs(result.duration - (result.sourceDuration - result.sourceStart)) > 2e-5) {
-    throw new Error(`${result.id}: duration must equal trimmed source span at 1x`)
+  const spanEnd = result.sourceEnd ?? result.sourceDuration
+  if (!(result.sourceStart >= 0 && spanEnd <= result.sourceDuration + 2e-5 && spanEnd > result.sourceStart)) {
+    throw new Error(`${result.id}: invalid source span ${result.sourceStart}-${spanEnd}`)
+  }
+  if (Math.abs(result.duration - (spanEnd - result.sourceStart)) > 2e-5) {
+    throw new Error(`${result.id}: duration must equal the trimmed source span at 1x`)
   }
   // Inclusive endpoints: frameCount = round(duration * fps) + 1, so (frameCount - 1) / fps lands within half a frame.
   if (Math.abs((n - 1) / result.fps - result.duration) > 1 / result.fps + 1e-5) throw new Error(`${result.id}: frame count does not match duration/fps`)
+  if ('x' in result || 'z' in result) throw new Error(`${result.id}: horizontal root arrays are not allowed`)
   for (const joint of JOINT_ORDER) {
     const values = result.tracks[joint]
     if (!values || values.length !== n * 4) throw new Error(`${result.id}: ${joint} quaternion sample count mismatch`)
@@ -234,13 +255,30 @@ function validate(result) {
     }
   }
   for (const y of result.hipsY) if (!Number.isFinite(y) || y <= 0) throw new Error(`${result.id}: invalid hips height ${y}`)
+  // Endpoint continuity (LoopOnce sampling): no bind/T-pose snap on the first step and no rest wrap on
+  // the last step; the end pose must be a real take pose distinct from the start.
+  const quat = (joint, frame) => {
+    const q = result.tracks[joint]
+    return new THREE.Quaternion(q[frame * 4], q[frame * 4 + 1], q[frame * 4 + 2], q[frame * 4 + 3])
+  }
+  let maxStart = 0, maxEnd = 0, endVsStart = 0
+  for (const joint of JOINT_ORDER) {
+    maxStart = Math.max(maxStart, quat(joint, 0).angleTo(quat(joint, 1)))
+    maxEnd = Math.max(maxEnd, quat(joint, n - 2).angleTo(quat(joint, n - 1)))
+    endVsStart = Math.max(endVsStart, quat(joint, 0).angleTo(quat(joint, n - 1)))
+  }
+  if (!(maxStart < 0.45)) throw new Error(`${result.id}: first step jumps ${maxStart} rad (bind/T-pose snap?)`)
+  if (!(maxEnd < 0.45)) throw new Error(`${result.id}: last step jumps ${maxEnd} rad (LoopRepeat wrap?)`)
+  if (!(endVsStart > 0.15)) throw new Error(`${result.id}: end pose matches the start pose (${endVsStart} rad)`)
 }
 
 function writeTsClip(result, targetDir) {
   const { tracks, mapping, ...rest } = result
   const lines = [
     `// Generated by mocap-retarget.mjs from the licensed Anderson Rohr pack. Do not edit by hand.`,
-    `// Source: ${result.source} · ${result.fps} fps · ${result.frameCount} samples · 1x real-time (${result.duration} s playback; source ${result.sourceDuration} s, bind lead-in ${result.sourceStart} s trimmed).`,
+    result.sourceEnd !== undefined
+      ? `// Source: ${result.source} · ${result.fps} fps · ${result.frameCount} samples · 1x real-time (${result.duration} s playback; segment ${result.sourceStart}-${result.sourceEnd} s of ${result.sourceDuration} s source, no time scaling).`
+      : `// Source: ${result.source} · ${result.fps} fps · ${result.frameCount} samples · 1x real-time (${result.duration} s playback; source ${result.sourceDuration} s, bind lead-in ${result.sourceStart} s trimmed).`,
     `// Regenerate: node mocap-retarget.mjs --pack D:\\mocap\\Rokoko_Default --out-dir ${path.relative(process.cwd(), path.resolve(targetDir)).replaceAll('\\', '/')} --fps ${result.fps}`,
     `import type { MocapClipData } from '../MocapTypes'`,
     ``,

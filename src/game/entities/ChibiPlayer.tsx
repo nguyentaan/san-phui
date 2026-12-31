@@ -19,6 +19,7 @@ import type { PlayerAnimation, PlayerAnimationState } from '../../shared/types/a
 import { PlayerModel } from './player/PlayerModel'
 import { NameTag } from './NameTag'
 import { ACTION_DURATION } from './player/PlayerAnimations'
+import { selectPowerKick } from './player/mocap/PowerKickClip'
 import type { PlayerMotionSample } from './player/LocomotionStateMachine'
 
 const BODY_CENTER_Y = PLAYER_CONFIG.height / 2
@@ -33,7 +34,9 @@ export function ChibiPlayer({ spawn, pitch, squad }: { squad?: Squad; spawn: Vec
   const arrow = useRef<THREE.Group>(null)
   const groundSpeed = useRef(0)
   const animation = useRef<PlayerAnimationState['current']>('idle')
-  const action = useRef<{ name: keyof typeof ACTION_DURATION; time: number; special?: boolean } | null>(null)
+  /** True while the current charged `kick` action used a power shot (>= POWER_SHOT_THRESHOLD). */
+  const powerKick = useRef(false)
+  const action = useRef<{ name: keyof typeof ACTION_DURATION; time: number; special?: boolean; powerKick?: boolean } | null>(null)
   const afterCloseUp = useRef(false)
   const closeUp = useStore(match, state=>!!state.special)
   const movement = useRef<MovementState>({ position: { ...spawn }, velocity: { x: 0, z: 0 }, facing: Math.PI / 2 })
@@ -114,6 +117,7 @@ export function ChibiPlayer({ spawn, pitch, squad }: { squad?: Squad; spawn: Vec
       state.facing = next.facing
       state.velocity = {x:0,z:0}
       action.current = null
+      powerKick.current = false
       gameRuntime.charging = false
       gameRuntime.ballActionConsumed = false
       gameRuntime.playerPosition.set(next.x,BODY_CENTER_Y,next.z)
@@ -188,6 +192,9 @@ export function ChibiPlayer({ spawn, pitch, squad }: { squad?: Squad; spawn: Vec
       const moving = restartSpeed > 0.35
       groundSpeed.current = restartSpeed
       animation.current = gameRuntime.action ?? (moving ? sprinting ? 'sprint' : 'run' : 'idle')
+      // Direct charged restart shots use the same power threshold as open-play charged shots.
+      powerKick.current = gameRuntime.action === 'kick' && selectPowerKick('kick', gameRuntime.shotPower)
+      gameRuntime.powerKick = powerKick.current
       publishMotion(state.velocity.x, state.velocity.z, state.facing, dt, direction.x, direction.z)
       gameRuntime.playerPosition.set(state.position.x, BODY_CENTER_Y, state.position.z)
       gameRuntime.playerVelocity.set(state.velocity.x, 0, state.velocity.z)
@@ -201,6 +208,8 @@ export function ChibiPlayer({ spawn, pitch, squad }: { squad?: Squad; spawn: Vec
     // Legal only for a free player. The close-up starts on this frame and nothing moves until it ends.
     if (specialKey && ready && !restart && !key && trySpecial(state.facing, squad?.hasKeepers ?? true)) {
       afterCloseUp.current = true
+      powerKick.current = false
+      gameRuntime.powerKick = false
       state.velocity = { x: 0, z: 0 }
       groundSpeed.current = 0
       gameRuntime.playerVelocity.set(0, 0, 0)
@@ -212,6 +221,8 @@ export function ChibiPlayer({ spawn, pitch, squad }: { squad?: Squad; spawn: Vec
       inputManager.setAim(0)
       inputManager.clearQueue()
       action.current = null
+      powerKick.current = false
+      gameRuntime.powerKick = false
       groundSpeed.current = 0
       gameRuntime.kickoffTeam = resetPlay().team
       if (match.getState().phase.kind === 'fullTime') return
@@ -227,6 +238,8 @@ export function ChibiPlayer({ spawn, pitch, squad }: { squad?: Squad; spawn: Vec
       body.current?.setTranslation({ ...spawn, y: BODY_CENTER_Y }, true)
     } else if (result || fullTime) {
       animation.current = result === 'goal' || (fullTime && goals > away) ? 'celebrate' : 'idle'
+      powerKick.current = false
+      gameRuntime.powerKick = false
       groundSpeed.current = 0
       publishMotion(0, 0, state.facing, dt)
       if (fullTime && arrow.current) arrow.current.visible = false
@@ -234,12 +247,14 @@ export function ChibiPlayer({ spawn, pitch, squad }: { squad?: Squad; spawn: Vec
     } else if (afterCloseUp.current) {
       // The normal kick, with full power. `shootBall` gives it the special velocity.
       afterCloseUp.current = false
-      action.current = { name: 'kick', time: 0, special: true }
+      action.current = { name: 'kick', time: 0, special: true, powerKick: false }
       gameRuntime.ballActionConsumed = false
       gameRuntime.shotPower = 1
       gameRuntime.shotStyle = 'normal'
     } else if (strike || (ready && alternate && !gameRuntime.controllingBall && squad)) {
-      action.current = { name: strike ?? 'tackle', time: 0 }
+      // Charged open-play shots at/above the 0.65 power threshold use mocap Power_Kick_Shot; the
+      // special X close-up is excluded (it never comes through this release path).
+      action.current = { name: strike ?? 'tackle', time: 0, powerKick: selectPowerKick(strike, gameRuntime.shotPower) }
       gameRuntime.ballActionConsumed = false
     }
     // Hold the shooter's feet through the special wind-up until the ball is struck at contact.
@@ -284,6 +299,8 @@ export function ChibiPlayer({ spawn, pitch, squad }: { squad?: Squad; spawn: Vec
     groundSpeed.current = speed
     publishMotion(state.velocity.x, state.velocity.z, state.facing, dt, direction.x, direction.z)
     animation.current = (squad?.holdingStep && squad.untouched?.team === 1 ? gameRuntime.strikeKind : null) ?? action.current?.name ?? (speed < 0.15 ? 'idle' : speed < 3 ? 'walk' : sprinting ? 'sprint' : 'run')
+    powerKick.current = action.current?.name === 'kick' && action.current.powerKick === true
+    gameRuntime.powerKick = powerKick.current
     gameRuntime.action = action.current?.name as PlayerAnimation ?? null
     gameRuntime.actionTime = action.current?.time ?? 0
     gameRuntime.specialShot = !!action.current?.special && !gameRuntime.ballActionConsumed
@@ -306,7 +323,7 @@ export function ChibiPlayer({ spawn, pitch, squad }: { squad?: Squad; spawn: Vec
     </mesh>
     <group ref={visual}>
       <group position={[0, -BODY_CENTER_Y, 0]}>
-        <PlayerModel team="home" number={number} scale={PLAYER_ASSET_CONFIG.scale} animation={animation} speed={groundSpeed} motion={motion} />
+        <PlayerModel team="home" number={number} scale={PLAYER_ASSET_CONFIG.scale} animation={animation} speed={groundSpeed} motion={motion} powerKick={powerKick} debugKey="human" />
       </group>
       <mesh visible={!closeUp} rotation={[-Math.PI / 2, 0, 0]} position={[0, -BODY_CENTER_Y + 0.02, 0]}>
         <ringGeometry args={[0.48, 0.56, 40]} />

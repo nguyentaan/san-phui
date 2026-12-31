@@ -18,6 +18,13 @@ export const LOB_FLIGHT = 1.06
 export const STRIKE_CONTACT = { kick: 0.25, pass: 0.19 } as const
 
 /**
+ * Charge fraction of the 0.95 s shot hold (65%) from which a charged shot counts as a power shot.
+ * Shared by `BallControlSystem.strikeBall` (`powerShot`) and the live mocap `Power_Kick_Shot`
+ * animation selection, so the visual switch and the gameplay flag use the same boundary.
+ */
+export const POWER_SHOT_THRESHOLD = 0.65
+
+/**
  * Human-controlled goalkeeper carrying the ball during a keeper restart.
  * Local depth is measured from the keeper's own goal line; margins keep the
  * keeper inside the penalty arc (same 6 m arc around the posts as `inArea`)

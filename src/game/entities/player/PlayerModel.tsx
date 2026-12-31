@@ -13,6 +13,7 @@ import { createFace, expressionFor, mood } from './Face'
 import { LocomotionStateMachine, EMPTY_MOTION_SAMPLE, type LocomotionInput, type PlayerMotionSample } from './LocomotionStateMachine'
 import { CYCLE_LOCOMOTION, GAITS, LOCOMOTION_CLIPS, LOCOMOTION_SYNC, LOCOMOTION_THRESHOLDS, isPlantLockFeasible, type CycleLocomotionClip } from './LocomotionConfig'
 import { FootPlantIK } from './FootPlantIK'
+import { createPowerKickClip, playbackSource, POWER_KICK_SOURCE } from './mocap/PowerKickClip'
 
 export type PlayerTeam = 'home' | 'away' | 'goalkeeper'
 export interface PlayerAppearance { team?: PlayerTeam; number?: number; jerseyColor?: string; scale?: number }
@@ -20,9 +21,16 @@ export interface PlayerAppearance { team?: PlayerTeam; number?: number; jerseyCo
 export interface PlayerSpeed { readonly current: number }
 /** Mutable per-frame motion sample; entities write it, animation only reads it. */
 export interface PlayerMotionRef { current: PlayerMotionSample }
+/** Set while a charged shot action is a power shot (>= POWER_SHOT_THRESHOLD); read-only to animation. */
+export interface PlayerPowerKickRef { readonly current: boolean }
 
 const clips = createPlayerClips()
 const additive = createAdditiveClips()
+// Only the small derived 0.65 s charged-shot segment enters the match bundle (not the preview catalog).
+const powerKickClip = createPowerKickClip()
+/** Internal playback key: 'kick:power' selects the mocap power kick while keeping logical clip 'kick'. */
+type PlaybackKey = ClipName | 'kick:power'
+const logicalClip = (key: PlaybackKey): ClipName => key === 'kick:power' ? 'kick' : key
 // Every cyclic Phase 1 clip (forward gaits, strafes, backpedal) is speed-synced by its authored stride reference.
 const stride = new Set<ClipName>(CYCLE_LOCOMOTION)
 const LEAN_CLIPS = new Set<ClipName>(['walk', 'jog', 'run', 'sprint', 'accelerate'])
@@ -32,8 +40,8 @@ const celebrations: ClipName[] = ['celebrate', 'celebrate2', 'celebrate3']
 const styleActions = new Set<ClipName>(['kick', 'pass'])
 
 export function PlayerModel({
-  team = 'home', number = 10, jerseyColor, scale = 1, animation, speed, motion,
-}: PlayerAppearance & { animation: PlayerAnimationState; speed?: PlayerSpeed; motion?: PlayerMotionRef }) {
+  team = 'home', number = 10, jerseyColor, scale = 1, animation, speed, motion, powerKick, debugKey,
+}: PlayerAppearance & { animation: PlayerAnimationState; speed?: PlayerSpeed; motion?: PlayerMotionRef; powerKick?: PlayerPowerKickRef; debugKey?: string }) {
   const root = useMemo(() => buildPlayer(team, number, jerseyColor), [team, number, jerseyColor])
   const controller = useMemo(() => {
     const mixer = new THREE.AnimationMixer(root)
@@ -41,14 +49,18 @@ export function PlayerModel({
     // Additive clip carries AdditiveAnimationBlendMode from AnimationUtils.makeClipAdditive.
     const lean = mixer.clipAction(additive.lean)
     lean.setLoop(THREE.LoopRepeat, Infinity)
+    // Dedicated one-shot action for the 1x mocap charged-shot segment (procedural kick stays for lower power/special).
+    const powerKick = mixer.clipAction(powerKickClip)
+    powerKick.setLoop(THREE.LoopOnce, 1)
+    powerKick.clampWhenFinished = true
     return {
-      mixer, actions, lean, face: createFace(root),
+      mixer, actions, lean, powerKick, face: createFace(root),
       machine: new LocomotionStateMachine(),
       footIK: new FootPlantIK(root),
       input: { requested: 'idle', speed: 0, localRight: 0, localForward: 1, acceleration: 0, turnRate: 0, calm: false, hero: false } as LocomotionInput,
     }
   }, [root])
-  const active = useRef<ClipName | null>(null)
+  const active = useRef<PlaybackKey | null>(null)
   const leanOn = useRef(false)
   const leanStrength = useRef(0)
   const hidden = useStore(match, state => !!state.special && !(team === 'home' && state.special.number === number))
@@ -74,11 +86,14 @@ export function PlayerModel({
     const wanted: PlayerAnimationState['current'] = hero ? 'idle' : animation.current
     const action = !LOCOMOTION_REQUESTS.has(wanted)
     let clip: ClipName
+    let key: PlaybackKey
     let clipTimeScale = 1
     let fade = styleActions.has(wanted as ClipName) ? LOCOMOTION_THRESHOLDS.fade.action : 0.12
     if (action) {
       // One-shot gameplay actions (kick/pass/tackle/fall/celebrate) keep their authored clips/timings.
       clip = wanted === 'celebrate' ? celebrations[Math.floor(number / 3) % 3] : wanted as ClipName
+      // Charged open-play shots at >= POWER_SHOT_THRESHOLD play the mocap Power_Kick_Shot segment at 1x.
+      key = playbackSource(wanted, powerKick?.current, hero) === POWER_KICK_SOURCE ? 'kick:power' : clip
     } else {
       const sample = motion?.current ?? EMPTY_MOTION_SAMPLE
       const input = controller.input
@@ -93,13 +108,15 @@ export function PlayerModel({
       const out = controller.machine.update(input, step)
       // A beaten idle side still slumps, as before.
       clip = out.clip === 'idle' && wanted === 'idle' && !hero && feeling === 'dismay' ? 'dejected' : out.clip
+      key = clip
       clipTimeScale = out.timeScale
       fade = out.fade
     }
-    if (active.current !== clip) {
+    if (active.current !== key) {
       const previous = active.current
-      const next = controller.actions[clip]
-      const loop = LOOPING_CLIPS.has(clip)
+      const previousClip = previous ? logicalClip(previous) : null
+      const next = key === 'kick:power' ? controller.powerKick : controller.actions[clip]
+      const loop = key === 'kick:power' ? false : LOOPING_CLIPS.has(clip)
       next.enabled = true
       next.setLoop(loop ? THREE.LoopRepeat : THREE.LoopOnce, loop ? Infinity : 1)
       next.clampWhenFinished = !loop
@@ -108,20 +125,25 @@ export function PlayerModel({
         const phaseOffset = (number * 0.37 + (team === 'away' ? 0.2 : 0)) % next.getClip().duration
         Object.assign(next, { time: phaseOffset })
         // Carry normalized stride phase across cyclic speed-band changes.
-        if (previous && isStride(previous) && isStride(clip)) {
-          const old = controller.actions[previous]
+        if (previousClip && isStride(previousClip) && isStride(clip)) {
+          const old = controller.actions[previousClip]
           Object.assign(next, { time: old.time / old.getClip().duration * next.getClip().duration })
         }
       }
-      if (isStride(clip)) Object.assign(next, { timeScale: clipTimeScale })
+      // Mocap Power_Kick_Shot stays at 1x with no stride/phase sync; IK is not applied to actions.
+      if (key !== 'kick:power' && isStride(clip)) Object.assign(next, { timeScale: clipTimeScale })
       else next.timeScale = 1
       next.fadeIn(fade).play()
-      if (previous && previous !== clip) controller.actions[previous].fadeOut(fade)
-      active.current = clip
+      if (previous && previous !== key) {
+        const old = previous === 'kick:power' ? controller.powerKick : controller.actions[previousClip!]
+        old.fadeOut(fade)
+      }
+      active.current = key
       controller.footIK.reset()
     }
-    const activeClip = active.current!
-    const current = controller.actions[activeClip]
+    const activeKey = active.current!
+    const activeClip = logicalClip(activeKey)
+    const current = activeKey === 'kick:power' ? controller.powerKick : controller.actions[activeClip]
     if (isStride(activeClip) && step > 0) {
       const target = clipTimeScale || strideTimeScale(activeClip, groundSpeed)
       current.timeScale = THREE.MathUtils.damp(current.timeScale, target, LOCOMOTION_SYNC.damp, step)
@@ -154,13 +176,21 @@ export function PlayerModel({
     controller.footIK.update(activeClip, step, !hero, current.time, lockAllowed)
     controller.face(hero ? 'effort' : expressionFor(wanted, feeling), step, hero)
     // Expose a read-only debug summary on the root for the animation debug tooling/tests.
-    root.userData.animationState = {
+    const animationState = {
       clip: activeClip,
+      source: activeKey === 'kick:power' ? POWER_KICK_SOURCE : 'procedural',
+      powerKick: activeKey === 'kick:power',
       requested: wanted,
       time: current.time,
       duration: current.getClip().duration,
       timeScale: current.timeScale,
       events: CLIP_EVENTS[activeClip],
+    }
+    root.userData.animationState = animationState
+    // Dev-only browser probe hook for the human player (same read-only summary as root.userData.animationState).
+    if (debugKey && import.meta.env.DEV && typeof window !== 'undefined') {
+      const probe = window as unknown as { __sanPhuiAnimation?: Record<string, unknown> }
+      ;(probe.__sanPhuiAnimation ??= {})[debugKey] = animationState
     }
   })
   return <primitive object={root} scale={scale} visible={!hidden} dispose={null} />
