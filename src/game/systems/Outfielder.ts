@@ -5,6 +5,9 @@ export class Outfielder {
   z = 0
   facing = 0
   cooldown = 0
+  /** Last measured movement (m/s), used to lead passes into the runner's stride. */
+  vx = 0
+  vz = 0
   animation: PlayerAnimationState = { current: 'idle' }
   /** Last rendered playback of this player's AI avatar; `Squad.swap` carries it into a handoff. */
   readonly playbackRef: { current: PlayerPlaybackSnapshot } = {
@@ -57,6 +60,8 @@ export class Outfielder {
     this.z = this.lane
     this.facing = this.side * Math.PI / 2
     this.cooldown = 0
+    this.vx = 0
+    this.vz = 0
     this.animation.current = 'idle'
     this.playbackRef.current.clip = null
     this.playbackRef.current.time = 0
