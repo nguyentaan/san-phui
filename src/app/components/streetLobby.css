@@ -1322,7 +1322,8 @@
 }
 
 /* ---------- Short landscape screens: compact two-column hero ---------- */
-@media (max-height: 600px) {
+/* A short touch screen held upright keeps the stacked phone layout. */
+@media (max-height: 600px) and (orientation: landscape), (max-height: 600px) and (pointer: fine) {
   .lobby-content {
     grid-template-columns: minmax(0, 0.8fr) minmax(0, 1.2fr);
     grid-template-rows: auto 1fr;
@@ -1399,6 +1400,22 @@
   .lobby-vignette {
     background: linear-gradient(180deg, rgba(7, 21, 18, 0.36) 0%, transparent 26%, transparent 62%, rgba(7, 21, 18, 0.6) 100%);
   }
+}
+
+/* ---------- Touch: readable text and finger-sized buttons ---------- */
+@media (pointer: coarse) {
+  .lobby-help { grid-template-columns: minmax(0, 1fr); }
+  .lobby-help h3 { font-size: 13px; }
+  .lobby-help ul, .lobby-cta-hint { font-size: 12px; }
+  .street-lobby .lobby-options nav .chip:last-child { grid-column: 1 / -1; }
+  .street-lobby .lobby-options .chip,
+  .street-lobby .lobby-options [aria-label="Độ khó"] .chip { min-height: 44px; font-size: 12px; }
+  .lobby-cta { min-height: 48px; }
+}
+/* A phone on its side has no room for both the help and the button. */
+@media (pointer: coarse) and (orientation: landscape) and (max-height: 600px) {
+  .street-lobby .lobby-options nav .chip:last-child { grid-column: span 2; }
+  .lobby-help { display: none; }
 }
 
 /* ---------- Motion: subtle, transform/opacity only, disabled for reduced motion ---------- */

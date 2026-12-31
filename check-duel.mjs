@@ -2427,6 +2427,18 @@ console.log('Touch stick checks passed')
   assert.equal(reach(true),0,'A dribble starts no dive')
   assert.ok(reach(false)>0.9,'A shot does')
 
+  // A dribble that rolls loose is still a dribble until somebody strikes it.
+  const motion=new KeeperMotion()
+  const loose={controllingBall:true,strikeId:1,ballPosition:{x:7,y:b.radius,z:1},ballVelocity:{x:9,y:0,z:0}}
+  const run=()=>{ for(let i=0;i<30;i++) motion.update(loose,13,p.goalWidth,DT,false) }
+  run()
+  loose.controllingBall=false
+  run()
+  assert.equal(motion.events,0,'A knock-on is not a shot')
+  loose.strikeId=2
+  run()
+  assert.ok(motion.events>0,'A struck ball is')
+
   let wins=0
   for(let seed=1;seed<=8;seed++) {
     const result=playMatch({size:3,seed,player:runInPlayer})
