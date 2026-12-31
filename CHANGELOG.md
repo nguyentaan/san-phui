@@ -1,8 +1,8 @@
 # SÂN PHỦI · Version history
 
-## v0.48.0 - Merge feedback v0.46.0 (lobby/F5/map/art) with animation and mocap main
+## v0.48.0 - Merge feedback v0.46.0 (lobby/F5/map/art) with animation, mocap and latest main
 
-- Brings the parallel `feature/street-football-feedback-v046` checkpoint (commit `c3b08b3`, merged at `4cd7d48`) together with main's Animation Phase 1 fix (v0.46.1) and mocap preview (v0.47.0). Both parallel lines had independently labelled a release **v0.46.0**; this merge resolves the collision as **0.48.0** in `package.json`, both root `package-lock.json` entries and `index.html`.
+- Brings the parallel `feature/street-football-feedback-v046` checkpoint (commit `c3b08b3`, merged at `4cd7d48`) together with main's Animation Phase 1 fix (v0.46.1), mocap preview (v0.47.0) and latest main through **v0.47.2** (winnable 5v5 on Khó, five-shot keeper start 0.94, scorer names on the full-time card, last-ten-seconds tick, remembered level, cached libraries chunk, `check-levels.mjs` CI). Both parallel lines had independently labelled a release **v0.46.0**; this merge resolves the collision as **0.48.0** in `package.json`, both root `package-lock.json` entries and `index.html`.
 - **F5-01 — no restart timeout:** holding a corner, throw-in, goalkeeper/clearance or other dead-ball restart never counts down, times out or turns the ball over; the HUD shows no restart countdown. Blue AI still takes its restart after the short 2.2 s delay; only intended violations (double touch, throw touched inside the area) change possession.
 - **F5-02 — 1v1/2v2 centre drop:** kickoffs in 1v1 and 2v2 (initial kickoff and after goals) drop the ball from 4 m over the centre spot with both outfield players 2.5 m into their own halves and no taker, possession or second-touch rule. The first touch starts normal play; 3v3–5v5 kickoffs keep their taker/support flow.
 - **F5-03 — Q called runner:** Q while the human has the ball in open play calls the best red teammate to sprint into open space ahead toward goal (`CALL_RUN_CONFIG`: 2.3 s, 7.4 m/s, pitch-margin clamped), ringed in-world; passes prefer and lead that runner. Off-ball Q still switches players, off-ball S switches once, and restart/swap/reset clear the call.
@@ -11,6 +11,18 @@
 - **F5-06 — Dev inspection overlay:** `?dev=1` (or pause-menu toggle) shows a read-only overlay of live phase/mode/clock, controlled player, ball/player positions and velocity, restart/possession/keeper state, FPS/frame time and renderer draw calls/triangles from `DevInspector`/`GameCanvas`, with no per-frame React state and no simulation writes.
 - **CH1 — everyday player look:** all players and the keeper use one close-fitting short-hair system in five cuts — buzz (đầu cua), crop, undercut, twoFringe (hai mái) and sidepart (rẽ ngôi) — with natural black/dark-brown colours, temple taper/short nape and no tall spikes, knots, long locks, cap or dyed silhouettes; adult-proportioned restrained faces (small almond eyes, relaxed brows, visible nose bridge). `BODY.field` skeleton/proportions, keeper colliders, animation contracts and the procedural/no-asset budget are unchanged.
 - Review follow-up on the merged branch: scaled team-AI formation/decision ranges to the 40×22 m pitch (F5-04 AI contract, `PITCH_AI_CONFIG`: formation share 1, AI shot range share 0.7, opponent chase share 0.4 and support share 0.25; opponent carry share 0 so deterministic tackle-step geometry stays at the tuned baseline), restoring `check-duel.mjs`'s "only running at goal won ≤ 4 of 8" 3v3 gate without loosening it; adapted the moving-special-shot fixture to F5-02 (1v1/2v2 centre drop starts in `playing`, 3v3+ starts in a kickoff `restart`); docs (`docs/architecture.md`, `docs/goalkeeper.md`, `docs/art-direction.md`, `PROGRESS.md`) updated for the F5 contracts and no-timeout restarts. All automated Node gates and balance checks recorded in the PR review evidence; browser smoke was attempted but is NOT VERIFIED/BLOCKED (captured lobby/intro/keeper/pause/reduced screenshots then stalled in CDP wait without summary output; QA to rerun in a quiet workspace). Targeted balance on the 40×22 m pitch (normal, 20 seeds from seed 1): 3v3/4v4/5v5 run-in 20/20/40% (pre-fix 95% on 3v3, 70% on 5v5; all ≤50%), scripted 5v5 normal 75% (pre-fix 85%); check-duel's 3v3 run-in gate passes (4 of 8 wins allowed, 4 observed).
+
+## v0.47.2 - Winnable 5v5 on Khó, scorers at full time and a ten-second countdown
+
+- 5v5 on Khó is winnable again: blue chases at 6.5 instead of 7.4. The scripted red player wins 19 of 80 matches instead of 5 (31 in 0.39.1). A player who only runs at goal also wins more, 14 of 80 instead of 7.
+- Five-shot challenge: the goalkeeper starts at 0.94 instead of 1.05 (`CHALLENGE_CONFIG.keeperStart`), because the taller body of 0.43.0 had cut scoring shots in the first five from 38.0% to 25.4%. It is now 39.4%.
+- The full-time card names who scored, one line per team, with `×2` for repeat scorers and `(phản lưới)` for own goals.
+- A short tick for each of the last ten seconds of a match; the last three are higher and louder. It stops whenever the match clock stops.
+- Phone held upright: the name tag no longer covers the sound button.
+- The chosen level (Dễ, Vừa, Khó) is remembered after a reload.
+- Libraries load from their own file, so after a release that keeps the same libraries, returning players download about 111 KB instead of 1.27 MB (compressed).
+- CI now fails when 3v3 on Vừa or 5v5 on Dễ, Vừa or Khó moves more than 25 points from its recorded win rate (`check-levels.mjs`), and runs the goalkeeper arena at all three levels.
+- Known: 3v3 on Vừa and several other modes are still harder than in 0.39.1 because of the goalkeeper's larger body. This release does not change that.
 
 ## v0.47.0 - Phase 2–4 mocap preview (field + goalkeeper) at 1x real-time
 
