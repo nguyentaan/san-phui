@@ -6,7 +6,7 @@ import type { Restart } from './Restarts'
 import { CENTRE_DROP, inArea, indirect, keeperRestart, restartAngle } from './Restarts'
 import type { RapierRigidBody } from '@react-three/rapier'
 import { gameRuntime as game } from '../core/GameRuntime'
-import { DEFAULT_PITCH, PLAYER_CONFIG, TACKLE_CONFIG } from '../core/GameConfig'
+import { DEFAULT_PITCH, PLAYER_CONFIG, SET_PIECE_CONFIG, TACKLE_CONFIG } from '../core/GameConfig'
 import { getFieldBounds, type FieldBounds } from '../core/FieldBounds'
 import type { Vec2 } from '../../shared/types/game'
 import { clamp, distance } from '../../shared/utils/math'
@@ -67,6 +67,26 @@ export class SquadRestarts {
   protected throwing = false
   protected releaseDelay = 0
   get holdingStep() { return this.releaseDelay > 0 }
+
+  /** Where the human throw-in/corner taker stands: beside the ball, legally inside the pitch and off the mate lanes. */
+  protected humanSetPieceSpot(r: Restart, field: FieldBounds): Vec2 {
+    const inset = PLAYER_CONFIG.radius + 0.03
+    if (r.kind === 'corner') {
+      const sx = Math.sign(r.x) || 1, sz = Math.sign(r.z) || 1
+      return {
+        x: clamp(r.x - sx * SET_PIECE_CONFIG.cornerAlong, -field.halfLength + inset, field.halfLength - inset),
+        z: clamp(r.z - sz * SET_PIECE_CONFIG.cornerInset, -field.halfWidth + inset, field.halfWidth - inset),
+      }
+    }
+    const sz = Math.sign(r.z) || 1
+    // Stand on the own-goal side of the ball; near the goal line that side is out of bounds.
+    const ownGoalSide = r.x - SET_PIECE_CONFIG.lineAlong >= -field.halfLength + inset
+    const along = ownGoalSide ? -SET_PIECE_CONFIG.lineAlong : SET_PIECE_CONFIG.lineFallback
+    return {
+      x: clamp(r.x + along, -field.halfLength + inset, field.halfLength - inset),
+      z: clamp(r.z - sz * SET_PIECE_CONFIG.lineInset, -field.halfWidth + inset, field.halfWidth - inset),
+    }
+  }
 
   /** Active pitch bounds; open play refreshes it from `Squad.update` so pass leads stay pitch-relative. */
   protected field: FieldBounds = getFieldBounds(DEFAULT_PITCH)
@@ -233,8 +253,10 @@ export class SquadRestarts {
       this.taker = nearest
       Object.assign(nearest,at,{facing})
     } else if (!throwing) {
-      if (nearest && distance(nearest,r)<distance(game.playerPosition,r)) this.swap(nearest,at,facing)
-      else this.handoff = {...at,facing}
+      const setPiece = r.kind === 'line' || r.kind === 'corner'
+      const spot = setPiece ? this.humanSetPieceSpot(r, this.field) : at
+      if (nearest && distance(nearest,r)<distance(game.playerPosition,r)) this.swap(nearest,spot,facing)
+      else this.handoff = {...spot,facing}
     }
     if (r.team<0 || throwing) {
       const gap = throwing ? 6.25 : 5.1

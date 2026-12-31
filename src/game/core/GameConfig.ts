@@ -14,6 +14,25 @@ export const PLAYER_CONFIG = {
 /** Seconds a high pass takes to come down on the teammate it is meant for. */
 export const LOB_FLIGHT = 1.06
 
+/**
+ * Human throw-in and corner takers stand inside the pitch beside the ball (never clamped across
+ * its launch line), and launch with the taker's body temporarily unable to deflect the ball.
+ */
+export const SET_PIECE_CONFIG = {
+  /** Metres along the touchline on the own-goal side of the ball for a throw-in taker. */
+  lineAlong: 0.95,
+  /** Metres inside the touchline for a throw-in taker. */
+  lineInset: 0.45,
+  /** Fallback distance along the touchline when the own-goal side is at the goal line. */
+  lineFallback: 1.55,
+  /** Metres inside the goal line for a corner taker. */
+  cornerAlong: 1.55,
+  /** Metres inside the touchline for a corner taker. */
+  cornerInset: 0.45,
+  /** Ball-to-restart-spot radius while the taker's collider and launch touch guard are off. */
+  shieldRadius: 3,
+} as const
+
 /** Foot contact times (seconds from the key press) shared by ball striking and the outfield kick/pass clips. */
 export const STRIKE_CONTACT = { kick: 0.25, pass: 0.19 } as const
 

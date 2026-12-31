@@ -4,7 +4,7 @@ import type { RapierRigidBody } from '@react-three/rapier'
 import { awayRestartReady, judgeBall, match, playStopped, score, tick } from './Match'
 import { bendBall, touchBall } from './BallControlSystem'
 import { getFieldBounds, type FieldBounds } from '../core/FieldBounds'
-import { KEEPER_CARRY_CONFIG } from '../core/GameConfig'
+import { KEEPER_CARRY_CONFIG, SET_PIECE_CONFIG } from '../core/GameConfig'
 import { inputManager } from '../controls/InputManager'
 import { emit } from '../core/GameEvents'
 import { gameRuntime } from '../core/GameRuntime'
@@ -243,7 +243,7 @@ export class BallStep {
     }
     const before = this.lastTouch
     const guarded = this.squad?.untouched && this.squad.untouched.team===1 && !keeperRestart(this.squad.untouched) &&
-      Math.hypot(gameRuntime.ballPosition.x-this.squad.untouched.x,gameRuntime.ballPosition.z-this.squad.untouched.z)<1.4
+      Math.hypot(gameRuntime.ballPosition.x-this.squad.untouched.x,gameRuntime.ballPosition.z-this.squad.untouched.z)<SET_PIECE_CONFIG.shieldRadius
     this.challengeDelay = Math.max(0,this.challengeDelay-dt)
     if (!this.challengeDelay && !guarded && !this.squad?.holdingStep && !this.shotTime) this.lastTouch = touchBall(body, time, this.lastTouch, this.radius, Math.min(dt, 0.05), this.squad)
     if (this.squad && this.lastTouch !== before) this.squad.recordTouch(match.getState().number,body.translation(),this.bounds)
