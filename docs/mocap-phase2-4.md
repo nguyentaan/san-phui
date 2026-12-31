@@ -1,10 +1,12 @@
 # Phase 2–4 mocap preview (field + goalkeeper)
 
-Status: **preview / derived-clip infrastructure** for Phases 2–4. The six retargeted clips below are
-generated from the licensed Anderson Rohr football mocap pack (`D:\mocap`, Rokoko export) and can be
-inspected in the browser at `/?mocapDebug=1`. **Live gameplay, `PlayerModel`, the locomotion state
-machine, action clip timings and character art are unchanged.** Raw FBX stays outside the repository;
-only the small derived clip modules under `src/game/entities/player/mocap/clips/` are committed.
+Status: **preview / derived-clip infrastructure** for Phases 2–4, plus the live **`Power_Kick_Shot`**
+charged-shot segment (v0.49.0). The retargeted clips below are generated from the licensed Anderson
+Rohr football mocap pack (`D:\mocap`, Rokoko export) and can be inspected in the browser at
+`/?mocapDebug=1`. Only the small derived `Power_Kick_Shot` segment is wired into live gameplay (charged
+shots at ≥ 65% power); the other clips stay preview-only, and action clip timings and character art
+are unchanged. Raw FBX stays outside the repository; only the small derived clip modules under
+`src/game/entities/player/mocap/clips/` are committed.
 
 ## 1. Clip mapping
 
@@ -12,15 +14,20 @@ only the small derived clip modules under `src/game/entities/player/mocap/clips/
 |---|---|---|---|---|---|
 | `Dribble_01` | `01_Dribble_01.fbx` | field / `buildPlayer('home', 10)` | Phase 2 dribbling | 5.93333 s | 179 |
 | `Side_Foot_Kick` | `08_Side_Foot_Kick.fbx` | field / `buildPlayer('home', 10)` | Phase 3 pass | 4.51667 s | 136 |
-| `Power_Kick` | `09_Power_Kick.fbx` | field / `buildPlayer('home', 10)` | Phase 3 shot | 4.45 s | 134 |
+| `Power_Kick` | `09_Power_Kick.fbx` | field / `buildPlayer('home', 10)` | Phase 3 shot (full preview clip) | 4.45 s | 134 |
+| `Power_Kick_Shot` | `09_Power_Kick.fbx` | field / `buildPlayer('home', 10)` | **Live charged-shot segment** (source 2.05–2.70 s) | 4.45 s (0.65 s segment) | 21 |
 | `Goalkeeper_Save_01` | `15_Goalkeeper_Save_01.fbx` | goalkeeper / `buildPlayer('goalkeeper', 1)` | Phase 4 keeper save | 7.18333 s | 216 |
 | `Goalkeeper_Save_02` | `16_Goalkeeper_Save_02.fbx` | goalkeeper / `buildPlayer('goalkeeper', 1)` | Phase 4 keeper save | 4.38333 s | 132 |
 | `Goalkeeper_Save_03` | `17_Goalkeeper_Save_03.fbx` | goalkeeper / `buildPlayer('goalkeeper', 1)` | Phase 4 keeper save | 8.91667 s | 268 |
 
-The source durations in the table are the full FBX lengths. Every clip trims the single 1-frame
-bind/T-pose lead-in (`sourceStart = 0.01667 s`) so the real take spans
+The source durations in the table are the full FBX lengths. The six full clips trim the single
+1-frame bind/T-pose lead-in (`sourceStart = 0.01667 s`) so the real take spans
 `sourceStart → sourceDuration` at 1x playback (`duration = sourceDuration - sourceStart`; derived
-playback durations: 5.91667, 4.5, 4.43333, 7.16667, 4.36667, 8.9 s).
+playback durations: 5.91667, 4.5, 4.43333, 7.16667, 4.36667, 8.9 s). `Power_Kick_Shot` is a derived
+source **segment**: `sourceStart = 2.05 s`, `sourceEnd = 2.70 s`, `sourceDuration = 4.45 s` recorded
+for reference, `duration = sourceEnd - sourceStart = 0.65 s` at 1x (trim only, no time scaling),
+21 samples at 30 fps. Its kick swing contacts the ball at source ~2.30 s, i.e. 0.25 s from clip start,
+matching `STRIKE_CONTACT.kick` and the existing `ACTION_DURATION.kick = 0.65 s` (see section 2.1).
 
 ### Retarget contract
 
@@ -64,13 +71,39 @@ playback durations: 5.91667, 4.5, 4.43333, 7.16667, 4.36667, 8.9 s).
   contact window, etc.) must be aligned to the clip at 1× (markers / source seconds), not by speeding
   the animation up.
 
+### 2.1 `Power_Kick_Shot` segment and live charged-shot wiring
+
+- **Segment/contact alignment.** In `09_Power_Kick.fbx` (4.45 s at 60 fps source, sampled at 30 fps),
+  the right-toe forward extension relative to the hips rises to ~0.40 m at 2.30 s and peaks ~0.49 m at
+  ~2.37 s. The derived segment covers source **2.05 → 2.70 s** = **0.65 s** at 1x (21 samples incl.
+  endpoints), so source 2.30 s lands exactly at **0.25 s** clip time: `STRIKE_CONTACT.kick = 0.25`,
+  follow-through continues to 0.45 s and recovery to 0.65 s. No time scaling is applied; the segment
+  is sampled uniformly over the trimmed span (`times[i] = 0.65 * i / 20`).
+- **Threshold.** `POWER_SHOT_THRESHOLD = 0.65` in `GameConfig.ts` is shared by
+  `BallControlSystem.strikeBall` (`powerShot = shotPower >= POWER_SHOT_THRESHOLD` for red kicks) and
+  the animation selector. `usesPowerKick(power)` / `selectPowerKick(strike, power, special)` in
+  `mocap/PowerKickClip.ts` require `strike === 'kick'`, `!special`, and `power >= 0.65`.
+- **Gameplay selection.** `ChibiPlayer` sets `powerKick` on the `kick` action on release (and for
+  direct charged restart shots) when `selectPowerKick(strike, gameRuntime.shotPower)` is true, and
+  clears it on action end, reset/restart, result, handoff and the special X close-up. Passes, tackles,
+  low/cross styles below 0.65 and the special close-up stay procedural. Ball physics, impulses,
+  `ACTION_DURATION`, `STRIKE_CONTACT`, `STRIKE_TIMING` and the 0.25 s contact are unchanged.
+- **Live playback.** `PlayerModel` keeps a dedicated one-shot action for the derived clip created by
+  `mocap/PowerKickClip.ts` → `mocap/MocapBuilder.ts`; only the 21-sample segment module
+  (`clips/Power_Kick_Shot.ts`) is bundled into the match chunk (the full preview catalog stays lazy
+  in `MocapClips.ts`). The action crossfades 0.06 s like `kick`, uses `LoopOnce` + `clampWhenFinished`,
+  `timeScale = 1`, and is excluded from stride/phase sync, additive lean and foot IK. Its logical clip
+  stays `kick`; `root.userData.animationState` exposes `source: 'mocap:Power_Kick_Shot'` vs
+  `'procedural'` (and `powerKick` boolean), with a dev-only `window.__sanPhuiAnimation.human` probe for
+  browser checks, and `gameRuntime.powerKick` mirrors the live flag.
+
 ## 3. Deriving and regenerating clip data
 
 `mocap-retarget.mjs` is the offline Node tool (`FBXLoader` from the existing Three.js dependency,
 no new packages). It stays out of the runtime bundle and CI.
 
 ```powershell
-# Regenerate the six committed runtime clip modules (1x, 30 fps, full source clips):
+# Regenerate the committed runtime clip modules (1x, 30 fps; six full source clips + Power_Kick_Shot segment):
 node mocap-retarget.mjs --pack D:\mocap\Rokoko_Default --out-dir src/game/entities/player/mocap/clips --fps 30
 
 # Single ad-hoc clip to JSON (debugging / future clips):
@@ -78,21 +111,29 @@ node mocap-retarget.mjs --in D:\mocap\Rokoko_Default\01_Dribble_01.fbx --out ret
 ```
 
 - Batch mode writes one `src/game/entities/player/mocap/clips/<ClipId>.ts` module per preset clip,
-  typed by `MocapClipData` from `MocapTypes.ts`. The tool validates finite values, unit quaternions,
-  strictly increasing times, `duration === sourceDuration - sourceStart` (trimmed bind lead-in,
-  1x speed) and frame-count consistency before writing.
+  typed by `MocapClipData` from `MocapTypes.ts`. Preset entries may carry `segment: { start, end }`
+  (`Power_Kick_Shot`: 2.05 → 2.70 s) to sample a derived source range at 1x while keeping the full
+  `sourceDuration`; `sourceEnd` is written only for segments. The tool validates finite values, unit
+  quaternions, strictly increasing times, `duration === (sourceEnd ?? sourceDuration) - sourceStart`
+  (trim only, 1x speed), frame-count consistency, no horizontal root arrays, positive finite hips
+  height, and endpoint continuity (first/last step < 0.45 rad, end pose differs from start) before
+  writing. The batch run reproduces the six existing clip modules unchanged and adds
+  `Power_Kick_Shot.ts`.
 - Runtime loading/building lives in `src/game/entities/player/mocap/MocapClips.ts`:
-  `MOCAP_CLIPS` (catalog), `MOCAP_CLIP_BY_ID`, `buildMocapClip(data)` and `createMocapClips()`.
-  `buildMocapClip` produces 11 `QuaternionKeyframeTrack`s plus one `Hips.position` track carrying
-  vertical bob only (`x = z = 0`).
+  `MOCAP_CLIPS` (catalog, includes `Power_Kick_Shot`), `MOCAP_CLIP_BY_ID`, `buildMocapClip(data)`
+  (re-exported from `MocapBuilder.ts`) and `createMocapClips()`. `buildMocapClip` produces 11
+  `QuaternionKeyframeTrack`s plus one `Hips.position` track carrying vertical bob only (`x = z = 0`).
+  The live match imports only `PowerKickClip.ts` (which uses `MocapBuilder.ts` + the segment), never
+  `MocapClips.ts`.
 
 ## 4. Mocap Preview
 
 Open `/?mocapDebug=1` on the dev server or production build (the route is lazy-loaded into its own
 chunk, so the normal match bundle does not include mocap data). The match route is unaffected.
 
-- Clip selector: **Field · Phase 2–4** (`Dribble_01`, `Side_Foot_Kick`, `Power_Kick`) and
-  **Goalkeeper** (`Goalkeeper_Save_01/02/03`). Default clip is `Goalkeeper_Save_01` on the yellow
+- Clip selector: **Field · Phase 2–4** (`Dribble_01`, `Side_Foot_Kick`, `Power_Kick`,
+  `Power_Kick_Shot`) and **Goalkeeper** (`Goalkeeper_Save_01/02/03`). Default clip is
+  `Goalkeeper_Save_01` on the yellow
   keeper (`buildPlayer('goalkeeper', 1)`); field clips use `buildPlayer('home', 10)`. No appearance,
   hair or proportion changes.
 - Playback is locked to **1× real-time** (speed control disabled at ×1.00). Controls: Play/Pause,
@@ -106,9 +147,11 @@ chunk, so the normal match bundle does not include mocap data). The match route 
 ## 5. Tests
 
 - `node motion-checks.mjs` section 9 (derived mocap clips):
-  - all six clip ids exist with expected role/rig/source file;
-  - `sourceStart = 1/60 s` trims the bind lead-in; `duration = sourceDuration - sourceStart` keeps
-    1x speed and matches the audited full FBX source duration; `playbackSpeed === 1`;
+  - all seven clip ids exist with expected role/rig/source file (six full + `Power_Kick_Shot`);
+  - full clips: `sourceStart = 1/60 s` trims the bind lead-in; `duration = sourceDuration - sourceStart`
+    keeps 1x speed and matches the audited full FBX source duration; `Power_Kick_Shot`: source
+    2.05–2.70 s of the 4.45 s clip, `duration = 0.65 s`, 21 samples at 30 fps, 1x (no time scaling);
+    `playbackSpeed === 1`;
     frame count matches `duration × 30` (half-frame rounding) and sample times are uniform and span
     `0 → duration`;
   - endpoint continuity: first/last frame joint angular step < 0.45 rad (no bind/T-pose start
@@ -121,6 +164,12 @@ chunk, so the normal match bundle does not include mocap data). The match route 
     track, finite values, keys from `0` to `duration`;
   - a real `AnimationMixer` with default `timeScale = 1` advances half the playback duration in half
     a playback duration of mixer time and finishes at that duration;
+  - `Power_Kick_Shot` alignment: `sourceStart + 0.25 = 2.30 s` (mocap contact ↔ `STRIKE_CONTACT.kick`),
+    `duration = ACTION_DURATION.kick = 0.65 s`, a real mixer reaches 0.25 s in 0.25 s and clamps at
+    0.65 s; `POWER_SHOT_THRESHOLD = 0.65`, `usesPowerKick`/`selectPowerKick`/`playbackSource` keep
+    below-threshold, pass, special and hero-close-up requests procedural;
+  - `check-duel.mjs` repeats the segment/mixer checks and asserts the shared constant in
+    `BallControlSystem` plus the live `ChibiPlayer`/`PlayerModel` wiring and bundle boundary;
   - the keeper rig builds and carries all 11 mapped joints.
 - `npm run build`, `npx oxlint` on touched files, `node check-duel.mjs` (gameplay regression gate).
 - Browser check: `/?mocapDebug=1` loads with zero console errors, clip selector works for field and
@@ -137,10 +186,12 @@ chunk, so the normal match bundle does not include mocap data). The match route 
   save controller).
 - 30 fps derived data sampled from 60 fps source clips: smooth for preview and 1× actions; explore
   60 fps if a fast kick/save shows interpolation issues in-engine.
-- No contact markers (`BallContact`, follow-through, recovery) are derived yet, so these clips are
-  not hooked into live actions.
-- Preview-only: `PlayerModel`, live animation state machine, `STRIKE_CONTACT`/`STRIKE_TIMING`,
-  ball physics, keeper AI and character art are untouched.
+- Only `Power_Kick_Shot` is hooked into live actions (`kick` at ≥ 65% charge); `Dribble_01`,
+  `Side_Foot_Kick`, full `Power_Kick` and the goalkeeper saves remain preview-only. Contact for
+  `Power_Kick_Shot` is aligned by the documented segment trim (source 2.30 s → 0.25 s), not by a
+  general marker table yet; `STRIKE_TIMING`/`CLIP_EVENTS` for the procedural `kick` are unchanged.
+- Live preview smoke and the rest of the live animation state machine, locomotion, ball physics,
+  keeper AI and character art are unchanged by this hook.
 
 ## 7. Next steps — wiring mocap into live gameplay (Phases 2–4)
 
@@ -153,13 +204,11 @@ chunk, so the normal match bundle does not include mocap data). The match route 
    (crossfade from locomotion 0.12–0.14 s, return to locomotion/ready on `RecoveryEnd`), and align
    `BallControlSystem` touch timing to the derived contact marker. `Hips` X/Z stay zero; movement
    remains gameplay-driven.
-3. **Phase 3 — pass/shot (`Side_Foot_Kick`, `Power_Kick`).** Add mocap variants behind the existing
-   `pass`/`kick` action requests in `PlayerModel` (keep procedural fallback). Set the ball contact
-   time from the derived marker and keep `STRIKE_CONTACT`/`BallControlSystem` in sync in the same
-   change; start the clip early enough that contact lands on the gameplay strike time without
-   altering `timeScale`. Audit wind-up duration at 1× (source clips are several seconds long — plan a
-   trimmed, explicitly documented segment or a faster approach transition if full-length clips
-   read as slow; trimming keeps 1× speed).
+3. **Phase 3 — pass/shot (`Side_Foot_Kick`, `Power_Kick`).** Charged shot half done: `Power_Kick_Shot`
+   (trimmed 2.05–2.70 s segment, 1×, contact 0.25 s) now plays for open-play `kick` at ≥ 65%
+   charge with procedural fallback below threshold and for special shots. Remaining: wire
+   `Side_Foot_Kick` for passes and/or lower-power shots with the same trimmed-segment/marker
+   approach, and keep `STRIKE_CONTACT`/`BallControlSystem` in sync in the same change.
 4. **Phase 4 — goalkeeper (`Goalkeeper_Save_01/02/03`).** Map saves by ball side/height after
    studying each clip's dive direction and reach, play the chosen clip at 1× from the keeper's
    `set`/`ready` state, add a visual-only lateral offset matching the dive while the keeper's

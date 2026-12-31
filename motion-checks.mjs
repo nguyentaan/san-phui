@@ -21,7 +21,7 @@ const {
   createPlayerClips, createAdditiveClips, ACTION_DURATION, CONTACT_TIME, STRIKE_TIMING,
   STRIDE_SYNC, strideTimeScale, syncStrideTimeScale, additiveLeanWeight, stepSpeed,
 } = await import('./src/game/entities/player/PlayerAnimations.ts')
-const { DEFAULT_PITCH } = await import('./src/game/core/GameConfig.ts')
+const { DEFAULT_PITCH, POWER_SHOT_THRESHOLD, STRIKE_CONTACT } = await import('./src/game/core/GameConfig.ts')
 const { getFieldBounds } = await import('./src/game/core/FieldBounds.ts')
 const defaultField = getFieldBounds(DEFAULT_PITCH)
 const defaultPitch = {
@@ -517,11 +517,13 @@ assert.equal(stepSpeed({ x: 0, z: 0 }, { x: 0.25, z: 0 }, 1 / 60), 12, 'visual s
     Dribble_01: { role: 'field', rig: ['home', 10], source: '01_Dribble_01.fbx', duration: 5.93333 },
     Side_Foot_Kick: { role: 'field', rig: ['home', 10], source: '08_Side_Foot_Kick.fbx', duration: 4.51667 },
     Power_Kick: { role: 'field', rig: ['home', 10], source: '09_Power_Kick.fbx', duration: 4.45 },
+    // Derived charged-shot segment: source 2.05 -> 2.70 s, 0.65 s at 1x (no time scaling), 21 samples.
+    Power_Kick_Shot: { role: 'field', rig: ['home', 10], source: '09_Power_Kick.fbx', duration: 4.45, segment: { start: 2.05, end: 2.7, playback: 0.65 } },
     Goalkeeper_Save_01: { role: 'goalkeeper', rig: ['goalkeeper', 1], source: '15_Goalkeeper_Save_01.fbx', duration: 7.18333 },
     Goalkeeper_Save_02: { role: 'goalkeeper', rig: ['goalkeeper', 1], source: '16_Goalkeeper_Save_02.fbx', duration: 4.38333 },
     Goalkeeper_Save_03: { role: 'goalkeeper', rig: ['goalkeeper', 1], source: '17_Goalkeeper_Save_03.fbx', duration: 8.91667 },
   }
-  assert.deepEqual(MOCAP_CLIPS.map(clip => clip.id).sort(), Object.keys(expected).sort(), 'all six Phase 2-4 mocap clips are present')
+  assert.deepEqual(MOCAP_CLIPS.map(clip => clip.id).sort(), Object.keys(expected).sort(), 'all seven Phase 2-4 mocap clips are present (six full + Power_Kick_Shot segment)')
   const built = createMocapClips()
   const summary = {}
   for (const [id, meta] of Object.entries(expected)) {
@@ -531,11 +533,21 @@ assert.equal(stepSpeed({ x: 0, z: 0 }, { x: 0.25, z: 0 }, 1 / 60), 12, 'visual s
     assert.equal(data.source, meta.source, `${id} source file`)
     assert.equal(data.playbackSpeed, 1, `${id} playback speed contract is 1x`)
     assert.equal(data.fps, 30, `${id} sample rate`)
-    // Source FBX clips have a 1-frame bind/T-pose lead-in at t=0; trim it while keeping 1x speed.
-    assert.ok(Math.abs(data.sourceStart - 1 / 60) < 1e-4, `${id} trims one 60fps bind lead-in frame`)
     assert.equal(data.sourceDuration, meta.duration, `${id} matches the audited full FBX source duration`)
-    assert.ok(Math.abs(data.duration - (data.sourceDuration - data.sourceStart)) <= 2e-5, `${id} playback duration is the trimmed source span at 1x`)
-    assert.ok(data.duration < data.sourceDuration, `${id} trims only the bind lead-in`)
+    if (meta.segment) {
+      // Derived segment: a trimmed source range played at 1x; the full source duration stays recorded.
+      assert.equal(data.sourceStart, meta.segment.start, `${id} segment source start`)
+      assert.equal(data.sourceEnd, meta.segment.end, `${id} segment source end`)
+      assert.equal(data.duration, meta.segment.playback, `${id} segment playback duration`)
+      assert.ok(Math.abs(data.duration - (data.sourceEnd - data.sourceStart)) <= 2e-5, `${id} segment duration is the trimmed source span at 1x (no time scaling)`)
+      assert.ok(data.duration < data.sourceDuration, `${id} segment is shorter than the full source clip`)
+    } else {
+      // Source FBX clips have a 1-frame bind/T-pose lead-in at t=0; trim it while keeping 1x speed.
+      assert.ok(Math.abs(data.sourceStart - 1 / 60) < 1e-4, `${id} trims one 60fps bind lead-in frame`)
+      assert.equal(data.sourceEnd, undefined, `${id} full clip has no segment end`)
+      assert.ok(Math.abs(data.duration - (data.sourceDuration - data.sourceStart)) <= 2e-5, `${id} playback duration is the trimmed source span at 1x`)
+      assert.ok(data.duration < data.sourceDuration, `${id} trims only the bind lead-in`)
+    }
     // Inclusive endpoints: frameCount - 1 covers the playback duration at the sample rate (within half a frame).
     assert.ok(Math.abs((data.frameCount - 1) - data.duration * data.fps) <= 0.51, `${id} inclusive endpoint frame count matches duration*fps`)
     assert.ok(Math.abs((data.frameCount - 1) / data.fps - data.duration) <= 1 / data.fps + 1e-6, `${id} frameCount/fps matches the 1x duration`)
@@ -579,8 +591,9 @@ assert.equal(stepSpeed({ x: 0, z: 0 }, { x: 0.25, z: 0 }, 1 / 60), 12, 'visual s
     assert.equal('x' in data || 'z' in data, false, `${id} has no horizontal root arrays`)
     // Runtime AnimationClip built from the data.
     const clip = built[id]
-    assert.equal(clip.duration, data.duration, `${id} AnimationClip duration is the trimmed source span at 1x`)
-    assert.ok(Math.abs(clip.duration - (data.sourceDuration - data.sourceStart)) <= 2e-5, `${id} AnimationClip keeps 1x playback speed`)
+    assert.equal(clip.duration, data.duration, `${id} AnimationClip duration is the derived duration`)
+    const span = (data.sourceEnd ?? data.sourceDuration) - data.sourceStart
+    assert.ok(Math.abs(clip.duration - span) <= 2e-5, `${id} AnimationClip keeps 1x playback speed (trimmed span only)`)
     assert.equal(clip.tracks.filter(t => t.name.endsWith('.quaternion')).length, 11, `${id} AnimationClip has 11 quaternion tracks`)
     for (const track of clip.tracks) {
       assert.ok(track.values.every(Number.isFinite), `${id} ${track.name} values are finite`)
@@ -596,6 +609,67 @@ assert.equal(stepSpeed({ x: 0, z: 0 }, { x: 0.25, z: 0 }, 1 / 60), 12, 'visual s
       assert.ok(pos.values[i + 1] > 0.2 && pos.values[i + 1] < 1.4, `${id} Hips Y kept`)
     }
     summary[id] = { duration: clip.duration, sourceStart: data.sourceStart, frames: data.frameCount, fps: data.fps, tracks: clip.tracks.length }
+  }
+  // Charged-shot segment contract: 0.65 s at 1x, source contact 2.30 s lands at 0.25 s (STRIKE_CONTACT.kick),
+  // shared power threshold 0.65, and the live mocap selector/playback source helpers.
+  {
+    const shot = MOCAP_CLIP_BY_ID.Power_Kick_Shot
+    assert.equal(shot.sourceStart, 2.05, 'Power_Kick_Shot sourceStart')
+    assert.equal(shot.sourceEnd, 2.7, 'Power_Kick_Shot sourceEnd')
+    assert.equal(shot.sourceDuration, 4.45, 'Power_Kick_Shot keeps full source duration metadata')
+    assert.equal(shot.duration, 0.65, 'Power_Kick_Shot plays 0.65 s at 1x')
+    assert.equal(shot.playbackSpeed, 1, 'Power_Kick_Shot is 1x real-time')
+    assert.equal(shot.fps, 30, 'Power_Kick_Shot sample rate')
+    assert.equal(shot.frameCount, 21, 'Power_Kick_Shot has 21 samples including endpoints')
+    assert.equal(shot.times.length, 21)
+    assert.equal(shot.times[0], 0)
+    assert.equal(shot.times[20], 0.65)
+    assert.equal(shot.duration, ACTION_DURATION.kick, 'derived duration matches the kick action duration')
+    assert.equal(STRIKE_CONTACT.kick, 0.25, 'kick contact time unchanged')
+    assert.ok(Math.abs(shot.sourceStart + STRIKE_CONTACT.kick - 2.30) < 1e-9, 'mocap contact maps to 0.25 s clip time')
+    assert.ok(shot.sourceStart + STRIKE_CONTACT.kick < shot.sourceEnd && shot.sourceEnd - (shot.sourceStart + STRIKE_CONTACT.kick) > 0.3, 'contact sits inside the segment with follow-through after it')
+    // 1x mixer playback: 0.25 s of mixer time is contact, 0.65 s lands on the clamped last frame.
+    const rig = buildPlayer('home', 10)
+    const mixer = new THREE.AnimationMixer(rig)
+    const { createPowerKickClip, usesPowerKick, selectPowerKick, playbackSource, POWER_KICK_SOURCE } =
+      await import('./src/game/entities/player/mocap/PowerKickClip.ts')
+    const liveClip = createPowerKickClip()
+    assert.equal(liveClip.duration, 0.65, 'live PowerKick clip duration')
+    assert.equal(liveClip.tracks.filter(track => track.name.endsWith('.quaternion')).length, 11, 'live PowerKick clip has 11 quaternion tracks')
+    const action = mixer.clipAction(liveClip)
+    action.setLoop(THREE.LoopOnce, 1)
+    action.clampWhenFinished = true
+    action.play()
+    assert.equal(action.timeScale, 1, 'Power_Kick_Shot plays at 1x by default')
+    mixer.update(0.25)
+    assert.ok(Math.abs(action.time - STRIKE_CONTACT.kick) < 1e-6, 'ball contact at 0.25 s of mocap playback')
+    mixer.update(0.40)
+    assert.ok(Math.abs(action.time - liveClip.duration) < 1e-6 && action.paused, 'one-shot ends clamped at 0.65 s')
+    mixer.update(0.5)
+    assert.equal(action.time, liveClip.duration, 'finished action stays at the end pose')
+    mixer.stopAllAction()
+    disposeSkeletons(rig)
+    // Shared power threshold (0.65): below stays procedural, at/above selects mocap; special/pass excluded.
+    assert.equal(POWER_SHOT_THRESHOLD, 0.65, 'shared power-shot threshold')
+    assert.equal(usesPowerKick(0), false)
+    assert.equal(usesPowerKick(POWER_SHOT_THRESHOLD - 1e-6), false, 'below 0.65 stays procedural')
+    assert.equal(usesPowerKick(POWER_SHOT_THRESHOLD), true, 'at 0.65 uses mocap')
+    assert.equal(usesPowerKick(0.95), true, 'full charge uses mocap')
+    assert.equal(usesPowerKick(Number.NaN), false)
+    assert.equal(selectPowerKick('kick', 0.649), false, 'charged kick below threshold stays procedural')
+    assert.equal(selectPowerKick('kick', 0.65), true, 'charged kick at threshold uses mocap')
+    assert.equal(selectPowerKick('pass', 0.95), false, 'passes never use mocap kick')
+    assert.equal(selectPowerKick(null, 1), false, 'non-strike actions never use mocap kick')
+    assert.equal(selectPowerKick('kick', 1, true), false, 'special X close-up is excluded')
+    assert.equal(playbackSource('kick', true), POWER_KICK_SOURCE)
+    assert.equal(playbackSource('kick', false), 'procedural')
+    assert.equal(playbackSource('kick', undefined), 'procedural')
+    assert.equal(playbackSource('pass', true), 'procedural')
+    assert.equal(playbackSource('kick', true, true), 'procedural', 'hero close-up stays on idle/procedural')
+    metrics.powerKick = {
+      threshold: POWER_SHOT_THRESHOLD, duration: liveClip.duration, contact: STRIKE_CONTACT.kick,
+      frames: shot.frameCount, sourceStart: shot.sourceStart, sourceEnd: shot.sourceEnd, sourceDuration: shot.sourceDuration,
+    }
   }
   // Default mixer playback is 1x: half a source duration advances the action by half, full duration finishes it.
   {

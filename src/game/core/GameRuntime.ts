@@ -51,6 +51,8 @@ export const gameRuntime = {
   powerShot: false,
   /** The kick in progress is a special shot. */
   specialShot: false,
+  /** The human kick in progress is a charged power shot playing mocap `Power_Kick_Shot`. */
+  powerKick: false,
   /** `strikeId` of the last special shot, for its bigger trail. */
   specialStrikeId: -1,
   netImpact: { y: 0, z: 0, speed: 0, delay: 0 },

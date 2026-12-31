@@ -3,7 +3,7 @@ import type { RapierRigidBody } from '@react-three/rapier'
 import { gameRuntime } from '../core/GameRuntime'
 import { BALL_CONFIG } from '../core/AssetConfig'
 import { emit } from '../core/GameEvents'
-import { LOB_FLIGHT, SPECIAL_CONFIG, STRIKE_CONTACT, TACKLE_CONFIG } from '../core/GameConfig'
+import { LOB_FLIGHT, POWER_SHOT_THRESHOLD, SPECIAL_CONFIG, STRIKE_CONTACT, TACKLE_CONFIG } from '../core/GameConfig'
 import { recordStrike } from './Match'
 
 /** The goal is always the target. The three aim keys choose a point inside the posts. */
@@ -82,7 +82,7 @@ export function strikeBall(body: RapierRigidBody, kind: 'kick' | 'pass' | 'tackl
   gameRuntime.strikeOrigin.copy(body.translation())
   gameRuntime.strikeKind = kind
   gameRuntime.strikeTeam = team
-  gameRuntime.powerShot = kind === 'kick' && (team > 0 ? gameRuntime.shotPower >= 0.65 : Math.hypot(velocity.x,velocity.z) >= 17)
+  gameRuntime.powerShot = kind === 'kick' && (team > 0 ? gameRuntime.shotPower >= POWER_SHOT_THRESHOLD : Math.hypot(velocity.x,velocity.z) >= 17)
   gameRuntime.strikeId++
   if (special) gameRuntime.specialStrikeId = gameRuntime.strikeId
   gameRuntime.controllingBall = false
