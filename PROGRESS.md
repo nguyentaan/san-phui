@@ -22,25 +22,25 @@
 
 | Field | Value |
 |---|---|
-| Last updated | 2026-12-30 |
-| Baseline release | v0.34.0 (`package.json`) |
+| Last updated | 2026-12-31 |
+| Baseline release | v0.34.0 (`package.json`); current PR #58 tree is **v0.48.0** |
 | Baseline commit | `32d992ba0974ae5800270bd41e675f8a00ecda56` on `fix/goalkeeper-reflexes-v0.34` |
 | Repository state at initialization | Pre-existing uncommitted `package.json` / `package-lock.json` change adding `@opencode-ai/sdk@^1.19.6`; preserved untouched and excluded from initialization checkpoint. |
 | OpenCode | 1.19.6 |
 | Runtime | Node v24.21.0, npm 11.19.0, Windows / PowerShell |
-| Active branch | `main` after PR #47 merge (`feature/post-v0.44-polish` @ `160b8e3` reviewed); v0.45.0 released. |
-| Current phase | **Post-v0.44 polish (R2)** — goal net ripple/camera/title, off-ball S switch, match intro transition; v0.45.0 Done. |
-| Current task | **None** — R2 complete (QA cycle-2 PASS); release `v0.45.0` published. |
-| Blockers | None. See "Environment notes and open risks". |
+| Active branch | `feature/street-football-feedback-v046` at HEAD `4cd7d48` (merge of `origin/main` v0.47.0 into v0.46.0 feedback checkpoint `c3b08b3`), **PR #58**; uncommitted cycle-1 review fixes in the working tree. |
+| Current phase | **F5 street-football feedback wave + UI1 lobby/pause + CH1 everyday art + main animation/mocap merge (v0.48.0)** — PR #58 QA returned **FAIL**. |
+| Current task | **F5-BALANCE-40x22 cycle 1** — fix PR #58 QA blockers: `check-duel.mjs` 3v3 run-in gate (40×22 AI/formation) and stale F5/CH1 docs/version/changelog. |
+| Blockers | None currently blocking implementation; PR #58 remains unmergeable until QA re-review passes. See "PR #58 recovery cycle log" and "Environment notes and open risks". |
 
 ## Status legend
 
-### Active user requests - UI1 / CH1
+### Active user requests - UI1 / CH1 / F5 (PR #58)
 
-- UI1 cycle 1: refine the existing waiting lobby and pause menu. Built-in implementation subagent used because this session does not expose OpenCode's custom `subagent` tool; independent review is pending.
-- CH1 cycle 1: latest user direction prioritizes natural everyday football-player models in procedural Three.js and simple short hair for every player. A separate implementation subagent owns only player visuals; UI1 work is preserved.
-- Scope excludes pre-existing F5 gameplay edits and character-evaluation assets. Existing branch `feature/street-football-feedback-v046` retained. Version target 0.46.0; no checkpoint or remote push until scope and evidence are settled.
-- Criteria: UI1-01...05 and CH1-01...05 in `ACCEPTANCE_CRITERIA.md`. No completion claim before independent review and browser evidence.
+- Branch `feature/street-football-feedback-v046` carries the F5 street-football feedback wave, UI1 lobby/pause presentation and CH1 everyday player art in checkpoint `c3b08b3`, merged with `origin/main` (Animation Phase 1 fix v0.46.1 + mocap preview v0.47.0) at HEAD `4cd7d48`; release version **0.48.0**, **PR #58**.
+- `character-evaluation/` and unrelated untracked artifacts are excluded from scope; `.worktrees/power-kick-mocap` is owned by another subagent and untouched.
+- Criteria: F5-01...F5-09, UI1-01...05 and CH1-01...05 in `ACCEPTANCE_CRITERIA.md`, plus G-01...G-12. No completion claim before QA re-review and browser evidence.
+- PR #58 QA verdict **FAIL**: (1) Blocker `node check-duel.mjs` exit 1 at "Only running at goal won 8 of 8" after the 40×22 pitch migration; (2) Major stale docs (`docs/architecture.md` 4 s restart timeout, `docs/goalkeeper.md` 4 s timeout, `PROGRESS.md` 0.46/no checkpoint, `docs/art-direction.md` missing CH1 record, `CHANGELOG.md` duplicate v0.46.0). Fixes are in cycle 1 of `F5-BALANCE-40x22`.
 
 - **Not started** — queued; no implementation-review cycle yet for this workflow.
 - **Ready / next** — highest-priority requirement; acceptance criteria defined; waiting to delegate.
@@ -178,6 +178,12 @@ Both custom agents are reusable by the Lead for every future task via the `subag
 | R2-1 | Goal net ripple/camera/title, off-ball S switch, match intro (v0.45.0, PR #47) | `game-developer` ×2 + Lead integration | `qa-reviewer` (session `ses_d39f11daeffeKDo5vz5vkZOnmT`) | **BLOCKED** (R2-03/R2-04 PASS; B1 QA allowlist missing motion-checks; B2 intro visual/auto-dismiss evidence; B3 net motion not headless-tested; N1 comment, N2 PROGRESS) | QA report in conversation; build/lint/check-duel/keeper-arena normal+easy+hard/keeper-scenes/browser-check 27 checks exit 0; Lead browser visual confirmed VÀO accent, net bulge/ripple and keeper-free impact camera | 2026-12-30 |
 | R2-2 | Extract pure net motion module + deterministic net tests; CSS-animation intro lifetime + deterministic browser-check intro capture/auto-dismiss/phone/reduced/key-skip; QA allowlist motion-checks; GoalCamera root comment | `game-developer` ×2 + Lead | `qa-reviewer` (cycle-2 re-review) | **PASS** (R2-01…R2-05 + G-01…G-12; no Blocker/Major; Minors: A<0 keeper-clearance branch not in 300-case grid, headless intro dismiss timing subject to SwiftShader frame delay) | QA report `docs/reviews/2026-12-30-r2-post-v0.44.md`; HEAD `160b8e3`; motion-checks exit 0 (`goalImpact 300 cases minClearance 0.841 m`, `netMotion pocketPeak 0.459/ripple normal 0.249/sway 0.091/resetExact true`); build/lint (scoped+full)/check-duel/keeper-arena normal+easy+hard/keeper-scenes/browser-check 27 checks exit 0; `00-match-intro.png`, `04-intro-phone.png`, `07-intro-reduced-phone.png`, goal screenshots inspected; `VÀO!!!` accent verified | 2026-12-30 |
 
+## PR #58 recovery cycle log (`feature/street-football-feedback-v046`, v0.48.0)
+
+| Cycle | Task | Implementer | Reviewer | Verdict | Evidence | Date |
+|---|---|---|---|---|---|---|
+| PR58-1 | F5-BALANCE-40x22 — fix PR #58 QA FAIL blockers: 40×22 AI/formation balance (`check-duel.mjs` "Only running at goal won 8 of 8" gate) and stale F5/CH1 docs/changelog | `game-developer` (subagent) | `qa-reviewer` re-review pending | **Rework** (QA cycle-1 FAIL; fixes in working tree) | Root cause: the 40×22 m pitch (`DEFAULT_PITCH`) left opponent AI formation depth/lane and decision ranges tuned for 28×18 m; 3v3 run-in won 8/8 (check-duel exit 1 at `check-duel.mjs:2179`). Pre-fix 40×22 balance: 3v3 run-in 95% (3.0–0.2), 5v5 run-in 70% (1.4–0.3), 5v5 scripted normal 85% (2.9–0.1). Fix: `PITCH_AI_CONFIG` in `GameConfig.ts` + `Squad.ts` scales formation depth/shift/lanes with active bounds and applies pitch-growth shares: formation 1, AI shot range 0.7, opponent chase 0.4, support 0.25, carry 0 (keeps deterministic tackle-step geometry at baseline). Also fixed stale downstream `check-duel.mjs` moving-special fixture for F5-02 (1v1/2v2 centre drop starts in `playing`, not a kickoff `restart`). Verification: `npm run build` exit 0; `npx oxlint` on touched files exit 0; `node motion-checks.mjs` exit 0; `node check-duel.mjs` exit 0 through all suites incl. "Only running at goal won" (final 3v3 seeds 1–8: 4/8 ≤ 4) and Q runner; `node keeper-arena.mjs` normal/easy/hard seed 1729 exit 0 (reaction 100/150/50 ms, falseSaves/invalidTransitions/sequenceErrors 0); `node keeper-scenes.mjs` exit 0 (260 scenes, 212 attempts, 0 statues, 0 errors, 73.6% save rate). Balance after (normal, 20 seeds from seed 1): 3v3 run-in 20% (1.3–1.6), 4v4 run-in 20% (1.4–2.3), 5v5 run-in 40% (0.9–0.8), 5v5 scripted normal 75% (2.5–0.6). Docs updated: `docs/architecture.md` AD-16/AD-17 + no-timeout/centre drop/Q/pitch/dev paths, `docs/goalkeeper.md` no-timeout hold + save-rate current summary, `docs/art-direction.md` CH1 hair/face/camera/pitch record, `CHANGELOG.md` duplicate v0.46.0 label + expanded v0.48.0 merge entry. Version stays 0.48.0. Browser smoke **NOT VERIFIED / BLOCKED** (infrastructure): attempt 1 reached lobby/intro/keeper/pause screenshots then stalled after a concurrent docs HMR reload and hit the 420 s timeout; attempt 2 (`--no-serve --url http://127.0.0.1:5173/`) captured 19 screenshots through `07-intro-reduced-phone.png` (11:26:12) then stalled >2.5 min with no summary.json/output and was terminated (no CDP error text captured; CPU ~0.4 s). QA must re-run `node browser-check.mjs` without concurrent edits. | 2026-12-31 |
+
 ## Feedback task packets
 
 ### F1 — Critical goalkeeper reflex speed and smoothness (cycle 1/5, delegate first)
@@ -230,6 +236,7 @@ No remote push performed or authorized.
 - The two configured agents use `.opencode/agents/` (OpenCode V2 format). Config watching loaded them live in the running session; actual launch and permission enforcement are verified under "Delegation support test".
 - Manual browser/device checks cannot be replaced by headless tests. For requirements with manual criteria, QA must either perform browser checks with available tooling or report them as NOT VERIFIED/BLOCKED rather than PASS.
 - `check-balance.mjs` default matrix is slow (> 5 min on this machine); use targeted runs for iteration and reserve the full matrix for milestone checks (run in background/CI appropriately).
+- PR #58 cycle PR58-1 browser smoke is NOT VERIFIED / BLOCKED: `browser-check.mjs` captured lobby/intro/keeper/pause/reduced-motion screenshots (`07-intro-reduced-phone.png` latest) then stopped producing progress without console output on two attempts (first also had concurrent doc edits triggering HMR; second ran alone for >2.5 min after 07 and was terminated). QA should rerun browser-check in a quiet workspace and report exact result.
 - The full `node check-balance.mjs` baseline launched during initialization completed with exit 0 and is recorded in the baseline evidence table above. It is a statistical baseline, not a PASS/FAIL gate.
 - Tailwind v4 automatically scans non-ignored Markdown files, adding 0.04 kB to the CSS bundle after initialization docs were added. Not a gate issue; if unwanted later, scope Tailwind sources explicitly.
 
@@ -256,3 +263,4 @@ No remote push performed or authorized.
 - 2026-12-30 — F2 implemented (cycle 2 PASS after rebound-lock fix), F3 names/scorer PASS, F4 cinematics PASS (cycle 2 after balance/impact fixes); synced upstream `origin/main` v0.37.1 with QA merge PASS as v0.38.0; merge commit `e462ac5`; pushed `feature/feedback-sprint-v0.38`, opened PR #37.
 - 2026-12-30 - N1 frame-rate independent movement implemented (v0.38.1), QA PASS with no Blocker/Major/Minor; full P1 suite added; PR pending.
 - 2026-12-30 - R2 post-v0.44 polish (v0.45.0) goal net ribbon/ripple + keeper-clear camera + VÀO diacritic fix, off-ball S switch, match intro transition; QA cycle 1 BLOCKED on verification gaps, cycle 2 PASS; PR #47 merged and GitHub Release v0.45.0 published.
+- 2026-12-31 - PR #58 (`feature/street-football-feedback-v046`, v0.48.0 merge at `4cd7d48`) QA FAIL: 40×22 run-in balance blocker + stale F5/CH1 docs. Cycle PR58-1 implemented pitch-scaled AI/formation and doc updates; build/lint/check-duel/motion/keeper-arena/keeper-scenes/balance pass, browser smoke NOT VERIFIED/BLOCKED (CDP wait stall).

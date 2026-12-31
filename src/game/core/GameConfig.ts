@@ -154,6 +154,27 @@ export const DEFAULT_PITCH: PitchConfig = {
   lineWidth: 0.1,
 }
 
+/**
+ * Team AI formation depths, lanes and decision ranges were tuned on the original 28x18 m pitch.
+ * `referenceHalfLength` and `referenceHalfWidth` are that pitch's field bounds. Formation shape
+ * scales with the active pitch; the shares below say how much of the extra pitch length is also
+ * applied to opponent movement/decision ranges so the larger 40x22 pitch keeps the same balance.
+ */
+export const PITCH_AI_CONFIG = {
+  referenceHalfLength: 13.6,
+  referenceHalfWidth: 8.6,
+  /** Share of pitch-length growth applied to opponent chase speed (blue only; red teammates keep base skill). */
+  chaseShare: 0.4,
+  /** Share applied to opponent off-ball support speed. */
+  supportShare: 0.25,
+  /** Share applied to opponent carrying/dribbling speed; kept 0 so deterministic dribble/tackle timings stay unchanged. */
+  carryShare: 0,
+  /** Share applied to AI shot range (both AI sides); the shooting-lane width scales with pitch width. */
+  shotRangeShare: 0.7,
+  /** Share applied to formation depth/attacking shift (both AI sides); lanes always scale with width. */
+  formationShare: 1,
+}
+
 /** 1v1 has no goalkeepers, so it uses small goals. Blue's error shrinks with them. */
 export const SMALL_GOAL = { goalWidth: 1.6, goalHeight: 1.2, goalDepth: 0.9 }
 export const SMALL_GOAL_AIM = { corner: 0.42, error: 0.5 }
