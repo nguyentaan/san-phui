@@ -85,14 +85,19 @@ export function ChibiPlayer({ spawn, pitch, squad }: { squad?: Squad; spawn: Vec
     const fullTime = phase.kind === 'fullTime'
     const reset = (inputManager.consume('KeyR') && (!challenge || fullTime)) || initial.current
     initial.current = false
-    // Q and a fresh S press switch to the nearest red teammate off the ball.
+    // Q and a fresh S press switch to the nearest red teammate off the ball; Q on the ball calls a runner.
     // S is also a charge key, so its edge is read before readCharge and its charge dropped on a switch.
-    const qSwitch = inputManager.consume('KeyQ')
+    const qPress = inputManager.consume('KeyQ')
     const sSwitch = inputManager.consumePress('KeyS')
-    // No switching mid-action, or a missed tackle would cost nothing.
-    if ((qSwitch || sSwitch) && phase.kind === 'playing' && !reset && !action.current &&
-        !gameRuntime.charging && !gameRuntime.controllingBall && !squad?.holdingStep) {
-      if (sSwitch) inputManager.discard('KeyS')
+    // No switching or calling mid-action, or a missed tackle would cost nothing.
+    const canSwitch = phase.kind === 'playing' && !reset && !action.current &&
+      !gameRuntime.charging && !squad?.holdingStep
+    if (qPress && canSwitch) {
+      if (gameRuntime.controllingBall) squad?.callRunner(gameRuntime.ballPosition, bounds)
+      else squad?.switchPlayer(gameRuntime.ballPosition)
+    }
+    if (sSwitch && canSwitch && !gameRuntime.controllingBall) {
+      inputManager.discard('KeyS')
       squad?.switchPlayer(gameRuntime.ballPosition)
     }
     const charge = inputManager.readCharge()
@@ -196,7 +201,9 @@ export function ChibiPlayer({ spawn, pitch, squad }: { squad?: Squad; spawn: Vec
     // Legal only for a free player. The close-up starts on this frame and nothing moves until it ends.
     if (specialKey && ready && !restart && !key && trySpecial(state.facing, squad?.hasKeepers ?? true)) {
       afterCloseUp.current = true
+      state.velocity = { x: 0, z: 0 }
       groundSpeed.current = 0
+      gameRuntime.playerVelocity.set(0, 0, 0)
       publishMotion(0, 0, state.facing, dt)
       return
     }
@@ -235,10 +242,14 @@ export function ChibiPlayer({ spawn, pitch, squad }: { squad?: Squad; spawn: Vec
       action.current = { name: strike ?? 'tackle', time: 0 }
       gameRuntime.ballActionConsumed = false
     }
+    // Hold the shooter's feet through the special wind-up until the ball is struck at contact.
+    const specialWindup = !!action.current?.special && !gameRuntime.ballActionConsumed
     if (!challenge && !reset && !result && !(squad?.holdingStep && squad.untouched?.team === 1)) {
-      if (action.current?.name === 'tackle') updateTackle(state, action.current.time, gameRuntime.ballActionConsumed, dt, bounds.halfLength, bounds.halfWidth)
+      if (specialWindup) {
+        state.velocity = { x: 0, z: 0 }
+      } else if (action.current?.name === 'tackle') updateTackle(state, action.current.time, gameRuntime.ballActionConsumed, dt, bounds.halfLength, bounds.halfWidth)
       else updateMovement(state, direction, sprinting, dt, bounds.halfLength, bounds.halfWidth, gameRuntime.controllingBall)
-      if (squad && action.current?.name !== 'tackle') separatePlayers(state, squad.players, bounds)
+      if (!specialWindup && squad && action.current?.name !== 'tackle') separatePlayers(state, squad.players, bounds)
       // Trapezoidal position integration changed the old displacement/dt shortcut; report the movement state's velocity.
       gameRuntime.playerVelocity.set(state.velocity.x, 0, state.velocity.z)
       if (match.getState().aim !== inputManager.shotDirection()) setShot({ aim: inputManager.shotDirection() })

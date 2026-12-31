@@ -1,26 +1,23 @@
 # SÂN PHỦI · Version history
 
-## v0.48.0 - Soft player joints and alternate keeper gloves
+## v0.48.1 - Soft anime hands, keeper gloves and continuous joints on the simplified-hair model
 
-- Replace separate elbow tubes and knee spheres with continuous skin surfaces weighted across existing neighbouring bones. Anchor rounded sleeve shoulders partly to the torso; overlap the wrist/palm and sock junctions and suppress buried outline seams.
-- Add an unbranded mint/navy goalkeeper glove colourway alongside the approved coral/blue-violet design. Home keeper wears coral; away keeper wears mint. Separate model cache keys preserve each colourway without changing rig joints, glove anchors, colliders or animation timing.
-- Add `joint-checks.mjs` to verify ten roster/colourway models, normalized skin weights, six blended joint transitions, finite posed surfaces at 0–120 degrees, deformation edge stretch, colourway cache isolation and the 8,000-triangle budget.
-- Review actual game meshes at `/docs/previews/soft-joints.html` (neutral, bent and running poses; `?keeper=1`) and `/docs/previews/keeper-hands.html?style=mint`. User preview approval is required before push.
+- Merge `feature/street-football-feedback-v046` (everyday-player base with the five simple short cuts: buzz, crop, undercut, hai mái, rẽ ngôi) into `feature/human-hands`, and re-apply the hand/glove/joint art on that new base: the old complex spikes, curls, mane, topknot and keeper cap are no longer used.
+- Goalkeeper gloves (approved v0.47.2 design, home keeper): cream latex palm, coral padded backhand, blue-violet gussets/cuff and two simple protective ribs, with four continuous frosted fingers rooted in the palm and an outward-facing thumb. No logos, lettering or brand stripes. Away keeper wears the alternate mint/navy colourway; both keep the shared palm centre, collider proxies, skeleton and animation timing.
+- Outfield players get relaxed human hands: rounded palm facing the thigh, four continuous gently curled fingers of individual length and a soft opposed thumb, with the wrist tucked into the palm.
+- Soft joints: one skin surface crosses each elbow and knee, blended across the existing bones (normalized two-bone weights); sleeve tops blend into the spine so the shoulder flows out of the shirt when the arm lifts, with no separate shoulder domes. Wrist, palm and sock cuff overlap, and internal outline seams at buried joins are suppressed.
+- Add `joint-checks.mjs` (ten roster/colourway models: weight normalization, six blended transitions, finite posed surfaces at 0–120 degrees, edge stretch, glove cache isolation, 8,000-triangle budget) and the outward-thumb anatomy assertion in `check-duel.mjs`.
+- Review pages: `/docs/previews/keeper-hands.html` (`?style=mint`) and `/docs/previews/soft-joints.html` (neutral, bent and running poses; `?keeper=1`). User visual approval required before pushing.
 
-## v0.47.2 - Softer anime goalkeeper hands
+## v0.47.2 - Softer anime goalkeeper hands (superseded by v0.48.1 model base)
 
-- Replace disconnected low-segment glove knuckles with continuous rounded fingers rooted inside the palm, individually sized index/middle/ring/pinky and a curved opposing thumb.
-- Follow the supplied glove reference with a cream latex palm, coral padded backhand, blue-violet gussets/cuff and simple protective ribs; no logos, lettering or brand stripes. Round and taper the padded palm into the wrist cuff.
-- Correct both glove thumbs to face outward in the palms-forward bind pose, with the matching index-to-pinky order; add a mirrored anatomy regression assertion. Preserve the shared skeleton, glove centre, colliders and animation timings.
-- Procedural keeper body plus outline remains below the 8,000-triangle budget (7,985 triangles). Reproducible Vite review sheet: `/docs/previews/keeper-hands.html`. Visual approval is pending the user's preview review.
+- Replaced disconnected low-segment glove knuckles with continuous rounded fingers rooted inside the palm, individually sized index/middle/ring/pinky and a curved opposing thumb; corrected both thumbs to face outward in the palms-forward bind pose.
 
-## v0.47.1 - Human-like player hands, keeper glove fingers and forearm taper
+## v0.48.0 - Merge feedback v0.46.0 (lobby/F5/map/art) with animation and mocap main
 
-- Reworked player hands in `PlayerRig.ts` from simple mitten blobs into readable relaxed hands: palm, four separate slightly curled two-segment fingers (index/middle/ring/pinky with individual proportions), a two-segment thumb angled forward and a tapered wrist/forearm profile. Keeps existing skin tones, outlines, wristband and kit identity; all vertices still single-bone skinned to the existing 19-bone rig with no new bones.
-- Rebuilt goalkeeper gloves with a padded palm/backhand, orange palm pad, four distinct two-segment white fingers, a two-segment thumb and a wrist strap, matching the reference glove silhouette more closely than the previous mitten blob.
-- Geometry stays procedural and low-poly within the existing 8k triangle budget (home #10: 7415 tris, goalkeeper #1: 7587 tris); `npm run build` passes and T-pose/preview checks show natural arms/hands. Version synced to **0.47.1** in `package.json`, `package-lock.json` and `index.html`.
+- Brings the v0.46.0 street-football feedback checkpoint (lobby/pause UI, F5 rules, 40x22 map, keeper/art polish) together with main's Animation Phase 1 fix (v0.46.1) and mocap preview (v0.47.0). Version synced to **0.48.0** in package.json, package-lock.json and index.html.
 
-## v0.47.0 - Phase 2-4 mocap preview (field + goalkeeper) at 1x real-time
+## v0.47.0 - Phase 2–4 mocap preview (field + goalkeeper) at 1x real-time
 
 - Generated the first committed derived mocap clips from the licensed Anderson Rohr pack (raw FBX stays outside the repo): field `Dribble_01` (dribble), `Side_Foot_Kick` (pass), `Power_Kick` (shot) and goalkeeper `Goalkeeper_Save_01/02/03`, sampled at 30 fps with 1x real-time playback (each clip trims the source's 1-frame bind/T-pose lead-in while keeping real-time speed; full source duration is recorded). Each clip maps 11 joints onto the shared semi-chibi rig with finite unit-length quaternions, vertical hips bob kept and horizontal root travel stripped.
 - Extended `mocap-retarget.mjs` with a `--pack <dir> --out-dir <dir>` batch preset that writes the typed clip modules into `src/game/entities/player/mocap/clips/` and validates finite/unit quaternions, monotonic times, trimmed span `duration === sourceDuration - sourceStart` (1x) and endpoint continuity (LoopOnce/clamped end sampling, no T-pose start or rest wrap); single-clip JSON mode still works. Added `MocapClips.ts` (`buildMocapClip`, `createMocapClips`) to build `THREE.AnimationClip`s so playback stays at 1x.
@@ -44,6 +41,13 @@
 - Added Animation Debug Mode at `/?animDebug=1`: clip selector, speed slider, play/pause, frame step, timeline, front/side/three-quarter cameras, skeleton overlay, foot-contact rings, ball-contact marker, root-motion arrow and live marker readout.
 - Added `docs/animation-system.md` (audit, architecture, marker contract, mocap pack audit, limitations) and `mocap-retarget.mjs`, an offline Three.js `FBXLoader` tool that rebases the licensed Rokoko/Anderson Rohr mocap pack onto the game skeleton for future phases. The supplied pack has no locomotion cycles, so Phase 1 locomotion stays procedural planted-foot gait behind the clip/event seam; raw FBX is not committed.
 - Tests: `check-duel.mjs` verifies all 15 clips (duration, no XZ root motion, ground penetration/lift, strafe mirroring), marker coverage/wrap timing, state-machine transitions/hysteresis/one-shots, and real-rig IK lock. `motion-checks.mjs` updated run duty/stride tuning for the mixer-rate check. Version synced to **0.46.0** in `package.json`, `package-lock.json` and `index.html`.
+
+## v0.46.0 · Street-football lobby and pause presentation
+
+- Refined the waiting lobby into a Vietnamese street-football poster with a warm Saigon backdrop, oversized lettering, clear match choices and a prominent entry action.
+- Redesigned the pause dialog with a matching cream, red and deep-green palette, current-match context, a primary resume action and organized controls, rules and settings.
+- Added responsive pause screenshots and real keyboard focus-containment checks to the browser smoke suite. Both menus support narrow screens and reduced motion without adding assets, dependencies or music.
+- This presentation entry covers UI1 only; other pre-existing F5 gameplay changes in the working tree retain their separate verification scope.
 
 ## v0.45.0 · Visible net ripples, clear “VÀO!!!” title, S switch and match intro
 

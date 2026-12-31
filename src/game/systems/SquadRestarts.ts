@@ -3,13 +3,29 @@ import { passSpeed, shootBall, strikeBall } from './BallControlSystem'
 import { beginRestart, match, resumePlay, setControlled } from './Match'
 import { Outfielder } from './Outfielder'
 import type { Restart } from './Restarts'
-import { inArea, indirect, keeperRestart, restartAngle } from './Restarts'
+import { CENTRE_DROP, inArea, indirect, keeperRestart, restartAngle } from './Restarts'
 import type { RapierRigidBody } from '@react-three/rapier'
 import { gameRuntime as game } from '../core/GameRuntime'
 import { DEFAULT_PITCH, PLAYER_CONFIG, TACKLE_CONFIG } from '../core/GameConfig'
 import { getFieldBounds, type FieldBounds } from '../core/FieldBounds'
 import type { Vec2 } from '../../shared/types/game'
 import { clamp, distance } from '../../shared/utils/math'
+
+/** Q while the human has the ball sends a red teammate into space toward the opponent goal. */
+export const CALL_RUN_CONFIG = {
+  /** Seconds the called run lasts. */
+  duration: 2.3,
+  /** Running speed of the called teammate, in m/s (faster than normal support). */
+  speed: 7.4,
+  /** Metres the pass leads the active called runner toward goal. */
+  passLead: 1.8,
+  /** How far ahead of the runner and ball the run target aims, in metres. */
+  runX: 4,
+  leadX: 5.5,
+  /** Margins kept from the goal line and touchlines when aiming the run. */
+  goalMargin: 1.2,
+  touchlineMargin: 1.1,
+} as const
 
 /** Who is on the pitch, who touched the ball last, and every restart. Home attacks +X. The human fills the fourth home outfield slot. */
 export class SquadRestarts {
@@ -40,6 +56,11 @@ export class SquadRestarts {
   protected kickoffSupport?: Outfielder
   /** The teammate ringed for a red kick-in or corner, and passed to by S, A and W. */
   restartMate?: Outfielder
+  /** Red teammate called by Q to run into space while the human has the ball. */
+  calledRunner?: Outfielder
+  calledTarget: Vec2 | null = null
+  /** Seconds left on the active called run. */
+  callTime = 0
   untouched: Restart | null = null
   violation: Restart | null = null
   protected kicker = 0
@@ -69,6 +90,7 @@ export class SquadRestarts {
   }
 
   protected swap(p: Outfielder, at: Vec2, facing: number) {
+    this.clearCall()
     const old = match.getState().number
     setControlled(p.number)
     p.number = old
@@ -101,8 +123,66 @@ export class SquadRestarts {
     if (receiver?.side === -1) this.receiver = receiver
   }
 
+  /** End the Q called run. */
+  clearCall() {
+    this.calledRunner = undefined
+    this.calledTarget = null
+    this.callTime = 0
+  }
+
+  /** Pick a useful space for a red teammate to run into toward the opponent goal (+X). */
+  private runTarget(p: Outfielder, ball: Vec2, field: FieldBounds, rivals: readonly Outfielder[]): Vec2 {
+    const { halfLength: L, halfWidth: W } = field
+    const ahead = clamp(Math.max(p.x + CALL_RUN_CONFIG.runX, ball.x + CALL_RUN_CONFIG.leadX), -L + 0.9, L - CALL_RUN_CONFIG.goalMargin)
+    // Never send the runner backwards if already beyond the goal-margin line.
+    const x = Math.max(p.x, ahead)
+    const maxZ = W - CALL_RUN_CONFIG.touchlineMargin
+    const candidates = [p.z, 0, p.z + 3.2, p.z - 3.2, p.z + 1.8, p.z - 1.8, p.lane].map(z => clamp(z, -maxZ, maxZ))
+    let bestZ = candidates[0], bestScore = -Infinity
+    for (const z of candidates) {
+      const space = Math.min(8, ...rivals.map(r => Math.hypot(x - r.x, z - r.z)))
+      const score = space * 0.9 - Math.abs(z - p.z) * 0.25 - Math.abs(z) * 0.08
+      if (score > bestScore) { bestScore = score; bestZ = z }
+    }
+    return { x, z: bestZ }
+  }
+
+  /** Q on the ball: call the best red teammate to make a run into space toward +X. */
+  callRunner(ball: Vec2, field: FieldBounds = getFieldBounds(DEFAULT_PITCH)): Outfielder | undefined {
+    const mates = this.players.filter(p => p.side > 0)
+    if (!mates.length) return undefined
+    const rivals = this.players.filter(p => p.side < 0)
+    let best: Outfielder | undefined, target: Vec2 | null = null, bestScore = -Infinity
+    for (const p of mates) {
+      const at = this.runTarget(p, ball, field, rivals)
+      const space = Math.min(8, ...rivals.map(r => Math.hypot(at.x - r.x, at.z - r.z)))
+      const score = space * 0.55 + (p.x - ball.x) * 0.25 + (at.x - ball.x) * 0.15 - distance(p, ball) * 0.08
+      if (score > bestScore) { bestScore = score; best = p; target = at }
+    }
+    if (!best || !target) return undefined
+    this.calledRunner = best
+    this.calledTarget = target
+    this.callTime = CALL_RUN_CONFIG.duration
+    return best
+  }
+
+  /** 1v1 and 2v2 kickoff: no taker or possession, both outfield players in their own halves around the centre. */
+  startCentreDrop(field: FieldBounds = getFieldBounds(DEFAULT_PITCH)) {
+    this.reset()
+    this.field = field
+    for (const p of this.players) {
+      p.x = -p.side * CENTRE_DROP.gap
+      p.z = 0
+      p.facing = p.side * Math.PI / 2
+    }
+    this.handoff = { x: -CENTRE_DROP.gap, z: 0, facing: Math.PI / 2 }
+    this.lastTeam = 0
+    this.active = true
+  }
+
   startRestart(r: Restart, field: FieldBounds = getFieldBounds(DEFAULT_PITCH)) {
     this.field = field
+    this.clearCall()
     this.releaseDelay = 0
     game.charging = false
     game.passPower = 0.5
@@ -326,11 +406,15 @@ export class SquadRestarts {
   /** Positions only. `resetPlay` in Match.ts resets the phase and controlled number. */
   reset() {
     for (const p of this.players) p.reset()
+    this.clearCall()
     this.active = false
     this.releaseDelay = 0
     this.handoff = null
     this.untouched = this.violation = null
     this.taker = this.restartMate = undefined
+    this.kicker = 0
+    this.throwing = false
+    this.kickoffSupport = undefined
     this.lastTeam = 1
     this.lastTouchId = 0
     this.locked = this.receiveTime = 0

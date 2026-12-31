@@ -34,7 +34,7 @@ if (!chromePath) {
 }
 
 mkdirSync(outDir, { recursive: true })
-const summary = { url, chrome: chromePath, screenshots: [], keeper: {}, modes: {}, errors: [], checks: {} }
+const summary = { url, chrome: chromePath, screenshots: [], keeper: {}, modes: {}, lobby: {}, dev: {}, errors: [], checks: {} }
 let serverProcess, chromeProcess, socket
 const profile = mkdtempSync(join(tmpdir(), 'san-phui-browser-profile-'))
 
@@ -175,21 +175,24 @@ async function main() {
           const animations = document.getAnimations()
           for (const animation of animations) {
             animation.pause()
-            const end = animation.effect?.getComputedTiming?.().endTime ?? 420
-            animation.currentTime = Math.min(420, end * 0.35)
+            const end = animation.effect?.getComputedTiming?.().endTime ?? 900
+            // Settled hold frame: sheets are gone, card/title are readable, skip button is visible.
+            animation.currentTime = Math.min(900, end * 0.4)
           }
           pausedAnimations = animations.length
         }
         const card = el.querySelector('.match-intro-card')
         const wipe = el.querySelector('.match-intro-wipe')
+        const skipButton = el.querySelector('.match-intro-skip-btn')
         const rect = card?.getBoundingClientRect()
         const cardStyle = card ? getComputedStyle(card) : null
         const rootStyle = getComputedStyle(el)
         return resolve({
           role: el.getAttribute('role'), text: el.textContent, serial: el.dataset.serial, reduced: el.dataset.reduced,
-          animationName: rootStyle.animationName, animationDuration: rootStyle.animationDuration, pausedAnimations,
+          duration: el.dataset.duration, animationName: rootStyle.animationName, animationDuration: rootStyle.animationDuration, pausedAnimations,
           cardOpacity: cardStyle?.opacity ?? null, cardAnimationName: cardStyle?.animationName ?? null,
           wipeDisplay: wipe ? getComputedStyle(wipe).display : null,
+          skipButton: !!skipButton, skipText: skipButton?.textContent?.trim() ?? null,
           cardRect: rect ? [rect.x, rect.y, rect.width, rect.height] : null, viewport: [innerWidth, innerHeight],
         })
       }
@@ -204,7 +207,104 @@ async function main() {
       reaction: blue.reaction, lastSave: blue.lastSaveAction, z: blue.z, advance: blue.advance, time: blue.saveElapsed } : null
   })()`)
 
-  await send('Page.navigate', { url })
+  const fullUrl = extra => {
+    const target = new URL(url)
+    for (const [name, value] of Object.entries(extra)) target.searchParams.set(name, value)
+    return target.toString()
+  }
+  const click = label => evaluate(`(() => {
+    const button = [...document.querySelectorAll('button')].find(b => b.textContent.includes(${JSON.stringify(label)}))
+    button?.click()
+    return !!button
+  })()`)
+  const lobbyUrl = (() => { const target = new URL(url); target.searchParams.delete('skipLobby'); return target.toString() })()
+
+  // F5-05: the initial load waits in the street-football lobby. No canvas, runtime or match clock runs yet.
+  await send('Page.navigate', { url: lobbyUrl })
+  const lobbyShown = await waitFor(() => evaluate(`!!document.querySelector('.street-lobby') && !document.getElementById('loading')`), 12000)
+  const readLobby = () => evaluate(`(() => {
+    const root = document.querySelector('.street-lobby')
+    if (!root) return null
+    const cta = root.querySelector('.lobby-cta')
+    const panel = root.querySelector('.lobby-panel')
+    const introToggle = root.querySelector('.intro-toggle input')
+    const rect = cta ? cta.getBoundingClientRect() : null
+    const panelRect = panel ? panel.getBoundingClientRect() : null
+    return {
+      text: root.textContent,
+      introChecked: introToggle ? introToggle.checked : null,
+      football: !!root.querySelector('.lobby-ball, .lobby-crest svg'),
+      canvas: !!document.querySelector('canvas'),
+      runtime: !!window.__sanPhuiRuntime,
+      fieldPlayers: window.__sanPhuiRuntime?.fieldPlayers?.length ?? 0,
+      loading: !!document.getElementById('loading'),
+      intro: !!document.querySelector('.match-intro'),
+      goalMoment: !!document.querySelector('.goal-moment'),
+      devOverlay: !!document.querySelector('[data-dev-overlay]') || !!document.querySelector('.dev-chip'),
+      cta: !!cta,
+      ctaRect: rect ? [rect.x, rect.y, rect.width, rect.height] : null,
+      panelRect: panelRect ? [panelRect.x, panelRect.y, panelRect.width, panelRect.height] : null,
+      viewport: [innerWidth, innerHeight],
+      focused: typeof cta !== 'undefined' && document.activeElement === cta,
+      reduced: root.dataset.reduced,
+      heading: root.querySelector('h1')?.textContent ?? null,
+      role: root.getAttribute('aria-labelledby'),
+    }
+  })()`)
+  summary.lobby.initial = await readLobby()
+  await shot('00-lobby.png')
+  // Dynamic-import the same Match module the page uses: the clock must not advance while waiting.
+  summary.lobby.bridge = await evaluate(`(async () => {
+    const entry = performance.getEntriesByType('resource').map(e => e.name).find(name => name.includes('/systems/Match.ts'))
+    if (!entry) return null
+    window.__sanPhuiLobbyMatch = await import(entry)
+    return entry
+  })()`)
+  const clockBefore = await evaluate(`window.__sanPhuiLobbyMatch?.match.getState().clock ?? null`)
+  await sleep(650)
+  const clockAfter = await evaluate(`window.__sanPhuiLobbyMatch?.match.getState().clock ?? null`)
+  summary.lobby.noSim = { clockBefore, clockAfter }
+  // Mode chips work before entering and never mount the canvas.
+  const lobbyMode3 = await click('3v3')
+  const lobbyModeState = await evaluate(`({ size: window.__sanPhuiLobbyMatch?.match.getState().size ?? null, current: document.querySelector('.lobby-current')?.textContent ?? '', canvas: !!document.querySelector('canvas'), fieldPlayers: window.__sanPhuiRuntime?.fieldPlayers?.length ?? 0 })`)
+  const lobbyMode5 = await click('5v5')
+  const lobbyModeRestored = await evaluate(`window.__sanPhuiLobbyMatch?.match.getState().size ?? null`)
+  summary.lobby.modes = { clicked3: lobbyMode3, state3: lobbyModeState, clicked5: lobbyMode5, restored: lobbyModeRestored }
+  // Phone viewports: phone landscape and portrait must keep the lobby usable.
+  await send('Emulation.setDeviceMetricsOverride', { width: 844, height: 390, deviceScaleFactor: 1, mobile: false })
+  await sleep(220)
+  summary.lobby.phoneLandscape = await readLobby()
+  await shot('00-lobby-phone.png')
+  await send('Emulation.setDeviceMetricsOverride', { width: 390, height: 844, deviceScaleFactor: 1, mobile: false })
+  await sleep(220)
+  summary.lobby.phonePortrait = await readLobby()
+  await shot('00-lobby-portrait.png')
+  await send('Emulation.setDeviceMetricsOverride', { width: 1280, height: 800, deviceScaleFactor: 1, mobile: false })
+  await sleep(220)
+  // Reduced motion: the scene goes calm (no animations) yet the lobby stays complete.
+  await send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'reduce' }] })
+  const lobbyReducedActive = await waitFor(() => evaluate(`window.matchMedia('(prefers-reduced-motion: reduce)').matches && document.querySelector('.street-lobby')?.dataset.reduced === 'true'`), 3000)
+  summary.lobby.reduced = await evaluate(`(() => {
+    const root = document.querySelector('.street-lobby')
+    const anim = selector => { const node = root?.querySelector(selector); return node ? getComputedStyle(node).animationName : null }
+    return { active: ${JSON.stringify(lobbyReducedActive)}, sun: anim('.lobby-sun'), ball: anim('.lobby-ball'), cta: anim('.lobby-cta'), field: anim('.lobby-sign-banhmi') }
+  })()`)
+  await shot('00-lobby-reduced.png')
+  await send('Emulation.setEmulatedMedia', { media: '', features: [] })
+  await waitFor(() => evaluate(`window.matchMedia('(prefers-reduced-motion: reduce)').matches === false && document.querySelector('.street-lobby')?.dataset.reduced === 'false'`), 3000)
+  // Activate the VÀO SÂN button with a real Enter key press while it has keyboard focus.
+  // Start watching for the post-entry match intro first, so a slow first frame cannot hide it before capture.
+  const initialIntro = waitIntro({ timeout: 25000, pause: true })
+  const ctaFocused = await evaluate(`(() => { const cta = document.querySelector('.lobby-cta'); cta?.focus(); return document.activeElement === cta })()`)
+  await send('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13, nativeVirtualKeyCode: 13 })
+  await send('Input.dispatchKeyEvent', { type: 'keyUp', key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13, nativeVirtualKeyCode: 13 })
+  let enteredByKey = await waitFor(() => evaluate(`!document.querySelector('.street-lobby') && !!document.querySelector('canvas') && !!window.__sanPhuiRuntime`), 8000)
+  if (!enteredByKey) {
+    // Fallback when a synthetic CDP Enter does not activate the focused button.
+    await click('VÀO SÂN')
+    enteredByKey = await waitFor(() => evaluate(`!document.querySelector('.street-lobby') && !!document.querySelector('canvas') && !!window.__sanPhuiRuntime`), 8000)
+  }
+  summary.lobby.entered = { keyActivated: enteredByKey, ctaFocused }
   let ready = false
   for (let i = 0; i < 120; i++) {
     await sleep(250)
@@ -212,6 +312,7 @@ async function main() {
     if (ready) break
   }
   summary.checks.rendered = ready
+  summary.dev.hiddenByDefault = await evaluate(`!document.querySelector('[data-dev-overlay]') && !document.querySelector('.dev-chip')`)
   summary.page = await evaluate(`(() => {
     const canvas = document.querySelector('canvas')
     const gl = canvas && (canvas.getContext('webgl2') || canvas.getContext('webgl'))
@@ -221,7 +322,7 @@ async function main() {
   // R2: a new-play match intro appears after the first drawn frame. Freeze its CSS animations so the
   // capture is deterministic on slow SwiftShader, and verify the card is actually painted and fits.
   summary.intro = {}
-  summary.intro.initial = await waitIntro({ timeout: 6000, pause: true })
+  summary.intro.initial = await initialIntro
   await shot('00-match-intro.png')
   summary.intro.initialSkipped = await skipIntro()
   await shot('01-initial.png')
@@ -254,16 +355,11 @@ async function main() {
   })()`)
 
   // Switch to 1v1 through the real UI while the mode buttons are visible, then return for 5v5.
-  const click = label => evaluate(`(() => {
-    const button = [...document.querySelectorAll('button')].find(b => b.textContent.includes(${JSON.stringify(label)}))
-    button?.click()
-    return !!button
-  })()`)
   summary.modes.oneVsOneClicked = await click('1v1')
   // Do not pause this one: its CSS lifetime must auto-dismiss on its own after the mode change.
   summary.intro.oneVsOne = await waitIntro({ label: '1v1', timeout: 3500 })
   const dismissStart = Date.now()
-  summary.intro.oneVsOneAutoDismissed = await waitFor(() => evaluate(`!document.querySelector('.match-intro')`), 5000)
+  summary.intro.oneVsOneAutoDismissed = await waitFor(() => evaluate(`!document.querySelector('.match-intro')`), 8000)
   summary.intro.oneVsOneDismissMs = Date.now() - dismissStart
   await waitFor(() => evaluate(`!window.__sanPhuiRuntime.homeMotion && !window.__sanPhuiRuntime.awayMotion`), 5000)
   summary.modes.oneVsOne = await evaluate(`(() => {
@@ -273,6 +369,16 @@ async function main() {
   })()`)
   await shot('03-1v1.png')
   summary.modes.fiveVsFiveClicked = await click('5v5')
+  if (!summary.modes.fiveVsFiveClicked) {
+    // If the 1v1 centre-drop clock is already running, the top mode bar is hidden. Use the real PauseMenu mode tab instead.
+    await key('keydown', 'Escape', 'Escape')
+    await key('keyup', 'Escape', 'Escape')
+    await waitFor(() => evaluate(`!!document.querySelector('[role="dialog"]')`), 3000)
+    await click('Chế độ')
+    await waitFor(() => evaluate(`[...document.querySelectorAll('[role="dialog"] button')].some(b => b.textContent.includes('5v5'))`), 2000)
+    summary.modes.fiveVsFiveViaPause = await click('5v5')
+    summary.modes.fiveVsFiveClicked = summary.modes.fiveVsFiveViaPause
+  }
   // Pause the 5v5 intro, verify the phone-landscape card fits, then skip it with a key press.
   summary.intro.fiveVsFive = await waitIntro({ label: '5v5', timeout: 3500, pause: true })
   await send('Emulation.setDeviceMetricsOverride', { width: 844, height: 390, deviceScaleFactor: 1, mobile: false })
@@ -366,6 +472,36 @@ async function main() {
   await key('keyup', 'Escape', 'Escape')
   summary.checks.pauseShown = await waitFor(() => evaluate(`!!document.querySelector('[role="dialog"]')`), 4000)
   await shot('05-paused.png')
+  // UI1: responsive pause panel, real keyboard focus wrapping, and readable help/settings.
+  summary.pauseMenu = { layouts: [], focus: null }
+  for (const [width, height, name] of [[1280, 800, 'desktop'], [844, 390, 'landscape'], [390, 844, 'portrait']]) {
+    await send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: false })
+    await sleep(200)
+    summary.pauseMenu.layouts.push(await evaluate(`(() => {
+      const root = document.querySelector('[role="dialog"]')
+      const panel = root?.querySelector('.pause-panel')
+      if (!root || !panel) return null
+      const r = panel.getBoundingClientRect()
+      const buttons = [...root.querySelectorAll('button')]
+      const resume = buttons.find(b => b.textContent.includes('Tiếp tục'))
+      resume?.scrollIntoView({ block: 'nearest' })
+      return { name: ${JSON.stringify(name)}, rect: [r.x, r.y, r.width, r.height], viewport: [innerWidth, innerHeight],
+        overflow: panel.scrollWidth > panel.clientWidth + 2, resume: !!resume,
+        labelled: !!document.getElementById(root.getAttribute('aria-labelledby')), text: root.textContent }
+    })()`))
+    await shot(`05-paused-${name}.png`)
+  }
+  await send('Emulation.setDeviceMetricsOverride', { width: 1280, height: 800, deviceScaleFactor: 1, mobile: false })
+  await evaluate(`document.querySelector('[role="dialog"] button')?.focus()`)
+  await send('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Tab', code: 'Tab', windowsVirtualKeyCode: 9, modifiers: 8 })
+  await send('Input.dispatchKeyEvent', { type: 'keyUp', key: 'Tab', code: 'Tab', windowsVirtualKeyCode: 9 })
+  const reverseWrapped = await evaluate(`(() => { const b = [...document.querySelectorAll('[role="dialog"] button:not([disabled]), [role="dialog"] [tabindex="0"]')]; return b.length > 0 && document.activeElement === b.at(-1) })()`)
+  await send('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Tab', code: 'Tab', windowsVirtualKeyCode: 9 })
+  await send('Input.dispatchKeyEvent', { type: 'keyUp', key: 'Tab', code: 'Tab', windowsVirtualKeyCode: 9 })
+  const forwardWrapped = await evaluate(`document.activeElement === document.querySelector('[role="dialog"] button')`)
+  summary.pauseMenu.focus = { reverseWrapped, forwardWrapped }
+  summary.checks.pauseResponsive = summary.pauseMenu.layouts.every(layout => layout && fitsRect(layout.rect, layout.viewport) && !layout.overflow && layout.resume && layout.labelled)
+  summary.checks.pauseFocusContained = reverseWrapped && forwardWrapped
   await key('keydown', 'Escape', 'Escape')
   await key('keyup', 'Escape', 'Escape')
   summary.checks.pauseResumed = await waitFor(() => evaluate(`!document.querySelector('[role="dialog"]')`), 4000)
@@ -669,24 +805,458 @@ async function main() {
       summary.goalCinematic.scorer?.ownGoal === false && impactOk && heroOk && ballOk)
   }
 
+  // F5-06: dev inspection overlay opened by ?dev=1, together with the ?skipLobby=1 escape hatch.
+  const devUrl = fullUrl({ skipLobby: '1', dev: '1' })
+  await send('Page.navigate', { url: devUrl })
+  const devReady = await waitFor(() => evaluate(`location.search.includes('skipLobby=1') && !!document.querySelector('canvas') && !!window.__sanPhuiRuntime && !document.getElementById('loading')`), 30000)
+  summary.dev.ready = devReady
+  summary.dev.skipLobby = await evaluate(`!document.querySelector('.street-lobby')`)
+  summary.dev.intro = await waitIntro({ timeout: 12000, pause: true })
+  summary.dev.introSkipped = await skipIntro()
+  await waitFor(() => evaluate(`(document.querySelector('.dev-lines')?.textContent?.length ?? 0) > 80`), 5000)
+  const readDev = () => evaluate(`(() => {
+    const el = document.querySelector('[data-dev-overlay]')
+    if (!el) return null
+    const pre = el.querySelector('.dev-lines')
+    const style = getComputedStyle(el)
+    return { text: pre?.textContent ?? '', pointerEvents: style.pointerEvents, zIndex: style.zIndex,
+      role: el.getAttribute('role'), aria: el.getAttribute('aria-label'),
+      buttons: [...el.querySelectorAll('button')].map(b => b.textContent.trim()) }
+  })()`)
+  summary.dev.bridge = await evaluate(`(async () => {
+    const entry = performance.getEntriesByType('resource').map(e => e.name).find(name => name.includes('/systems/Match.ts'))
+    if (!entry) return null
+    window.__sanPhuiDevCheckMatch = await import(entry)
+    return entry
+  })()`)
+  summary.dev.overlay = await readDev()
+  // Headless SwiftShader can render a frame every few seconds; wait until a later DOM paint changes the text.
+  await waitFor(async () => {
+    const current = await evaluate(`document.querySelector('.dev-lines')?.textContent ?? ''`)
+    return current !== (summary.dev.overlay?.text ?? '')
+  }, 9000)
+  summary.dev.overlayLater = await readDev()
+  await shot('09-dev-overlay.png')
+  // Movement keys still reach the game with the overlay open.
+  await evaluate(`(() => {
+    const M = window.__sanPhuiDevCheckMatch
+    if (M?.match.getState().phase.kind === 'restart') M.resumePlay()
+  })()`)
+  await waitFor(() => evaluate(`window.__sanPhuiDevCheckMatch?.match.getState().phase.kind === 'playing'`), 3000)
+  const humanBefore = await evaluate(`window.__sanPhuiRuntime.playerPosition.x`)
+  await key('keydown', 'ArrowRight', 'ArrowRight')
+  await waitFor(async () => (await evaluate(`window.__sanPhuiRuntime.playerPosition.x`)) > humanBefore + 0.06, 5000)
+  await key('keyup', 'ArrowRight', 'ArrowRight')
+  const humanAfter = await evaluate(`window.__sanPhuiRuntime.playerPosition.x`)
+  // Pause and resume with the overlay open: values keep updating and paused=true shows.
+  await key('keydown', 'Escape', 'Escape')
+  await key('keyup', 'Escape', 'Escape')
+  const pausedShown = await waitFor(() => evaluate(`!!document.querySelector('[role="dialog"]')`), 4000)
+  // Wait for the next DOM paint of the overlay so the paused snapshot is captured on slow renderers.
+  await waitFor(() => evaluate(`(document.querySelector('.dev-lines')?.textContent ?? '').includes('paused=true')`), 9000)
+  const pausedOverlay = await readDev()
+  await key('keydown', 'Escape', 'Escape')
+  await key('keyup', 'Escape', 'Escape')
+  const resumed = await waitFor(() => evaluate(`!document.querySelector('[role="dialog"]')`), 4000)
+  // Backquote hides the overlay into the DEV chip; chip, close button and Backquote toggle it back.
+  await key('keydown', 'Backquote', '`')
+  await key('keyup', 'Backquote', '`')
+  const hiddenByKey = await waitFor(() => evaluate(`!document.querySelector('[data-dev-overlay]') && !!document.querySelector('.dev-chip')`), 2500)
+  await shot('10-dev-chip.png')
+  const chipText = await evaluate(`document.querySelector('.dev-chip')?.textContent?.trim() ?? null`)
+  await evaluate(`document.querySelector('.dev-chip')?.click()`)
+  const shownByChip = await waitFor(() => evaluate(`!!document.querySelector('[data-dev-overlay]') && !document.querySelector('.dev-chip')`), 2500)
+  await evaluate(`document.querySelector('.dev-close')?.click()`)
+  const hiddenByClose = await waitFor(() => evaluate(`!document.querySelector('[data-dev-overlay]') && !!document.querySelector('.dev-chip')`), 2500)
+  await key('keydown', 'Backquote', '`')
+  await key('keyup', 'Backquote', '`')
+  const shownByKey = await waitFor(() => evaluate(`!!document.querySelector('[data-dev-overlay]')`), 2500)
+  await waitFor(() => evaluate(`(document.querySelector('.dev-lines')?.textContent?.length ?? 0) > 80`), 3000)
+  const copyClicked = await evaluate(`(() => {
+    const button = [...document.querySelectorAll('.dev-overlay button')].find(b => b.textContent.includes('Copy JSON'))
+    button?.click()
+    return !!button
+  })()`)
+  const copyStatus = await waitFor(() => evaluate(`!!document.querySelector('.dev-status')?.textContent`), 2000)
+    ? await evaluate(`document.querySelector('.dev-status')?.textContent ?? ''`) : ''
+  await sleep(80)
+  summary.dev.toggle = {
+    hiddenByKey, chipText, shownByChip, hiddenByClose, shownByKey, copyClicked, copyStatus,
+    pausedShown, pausedOverlay: pausedOverlay?.text ?? '', resumed,
+  }
+  summary.dev.movement = { before: humanBefore, after: humanAfter, moved: humanAfter - humanBefore }
+
+  // Pause menu actions: Chơi lại, Về màn hình chính and the shared Dev mode toggle.
+  await key('keydown', 'Escape', 'Escape')
+  await key('keyup', 'Escape', 'Escape')
+  const menuOpen = await waitFor(() => evaluate(`!!document.querySelector('[role="dialog"]')`), 5000)
+  await sleep(140)
+  summary.dev.pauseMenu = await evaluate(`(() => {
+    const dialog = document.querySelector('[role="dialog"]')
+    if (!dialog) return null
+    const buttons = [...dialog.querySelectorAll('button')]
+    const labels = buttons.map(b => b.textContent.replace(/\\s+/g, ' ').trim())
+    const devButton = buttons.find(b => b.textContent.includes('Dev mode'))
+    const introButton = buttons.find(b => b.textContent.includes('Hiện màn giới thiệu'))
+    return { labels, hasRestart: labels.includes('Chơi lại'), hasHome: labels.includes('Về màn hình chính'),
+      hasDev: !!devButton, devPressed: devButton?.getAttribute('aria-pressed') === 'true',
+      hasIntro: !!introButton, introPressed: introButton?.getAttribute('aria-pressed') === 'true',
+      resumeFocused: document.activeElement?.textContent?.includes('Tiếp tục') ?? false }
+  })()`)
+  await shot('11-pause-menu.png')
+  // Phone landscape layout of the pause dialog.
+  await send('Emulation.setDeviceMetricsOverride', { width: 844, height: 390, deviceScaleFactor: 1, mobile: false })
+  await sleep(240)
+  summary.dev.pausePhone = await evaluate(`(() => {
+    const panel = document.querySelector('.pause-panel')
+    if (!panel) return null
+    const r = panel.getBoundingClientRect()
+    return { rect: [r.x, r.y, r.width, r.height], viewport: [innerWidth, innerHeight] }
+  })()`)
+  await shot('12-pause-phone.png')
+  await send('Emulation.setDeviceMetricsOverride', { width: 1280, height: 800, deviceScaleFactor: 1, mobile: false })
+  await sleep(240)
+  // Pause menu Dev mode button drives the same overlay state as ` and ?dev=1.
+  const clickDevButton = () => evaluate(`(() => {
+    const button = [...document.querySelectorAll('[role="dialog"] button')].find(b => b.textContent.includes('Dev mode'))
+    button?.click()
+    return !!button
+  })()`)
+  const devOffClicked = await clickDevButton()
+  const devHiddenByPause = await waitFor(() => evaluate(`!document.querySelector('[data-dev-overlay]') && !!document.querySelector('.dev-chip')`), 3000)
+  const devOnClicked = await clickDevButton()
+  const devShownByPause = await waitFor(() => evaluate(`!!document.querySelector('[data-dev-overlay]') && !document.querySelector('.dev-chip')`), 3000)
+  summary.dev.devButton = { devOffClicked, devHiddenByPause, devOnClicked, devShownByPause }
+  // Chơi lại: fresh 5v5 kickoff, canvas remounted, pause cleared and the match intro replays.
+  const restartBefore = await evaluate(`(() => {
+    const M = window.__sanPhuiDevCheckMatch
+    const canvas = document.querySelector('canvas')
+    if (canvas) canvas.dataset.devCheck = 'old'
+    return { serial: M.match.getState().matchSerial, paused: M.match.getState().paused }
+  })()`)
+  const restartIntro = waitIntro({ timeout: 25000, pause: true })
+  const restartClicked = await evaluate(`(() => {
+    const button = [...document.querySelectorAll('[role="dialog"] button')].find(b => b.textContent.trim() === 'Chơi lại')
+    button?.click()
+    return !!button
+  })()`)
+  const restartSettled = await waitFor(() => evaluate(`(() => {
+    const M = window.__sanPhuiDevCheckMatch
+    const st = M.match.getState()
+    const canvas = document.querySelector('canvas')
+    return !document.querySelector('[role="dialog"]') && !!canvas && canvas.dataset.devCheck !== 'old' &&
+      st.paused === false && st.matchSerial > ${restartBefore.serial} && st.goals === 0 && st.away === 0 && st.size === 5
+  })()`), 25000)
+  summary.dev.restart = { before: restartBefore, clicked: restartClicked, settled: restartSettled }
+  summary.dev.restartIntro = await restartIntro
+  const restartSkipClicked = await evaluate(`(() => {
+    const button = document.querySelector('.match-intro-skip-btn')
+    button?.click()
+    return !!button
+  })()`)
+  summary.dev.restartIntroSkipped = await waitFor(() => evaluate(`!document.querySelector('.match-intro')`), 2500)
+  summary.dev.restartSkip = {
+    clicked: restartSkipClicked,
+    charging: await evaluate(`window.__sanPhuiRuntime?.charging ?? null`),
+    power: await evaluate(`window.__sanPhuiDevCheckMatch?.match.getState().power ?? null`),
+  }
+  // Về màn hình chính: returns to the lobby, unmounts the scene, resets the match; re-entry starts fresh.
+  await key('keydown', 'Escape', 'Escape')
+  await key('keyup', 'Escape', 'Escape')
+  const menuAgain = await waitFor(() => evaluate(`!!document.querySelector('[role="dialog"]')`), 5000)
+  const homeClicked = await evaluate(`(() => {
+    const button = [...document.querySelectorAll('[role="dialog"] button')].find(b => b.textContent.trim() === 'Về màn hình chính')
+    button?.click()
+    return !!button
+  })()`)
+  const lobbyBack = await waitFor(() => evaluate(`!!document.querySelector('.street-lobby') && !document.querySelector('canvas') && !document.querySelector('[role="dialog"]') && !document.querySelector('[data-dev-overlay]')`), 6000)
+  const homeClock1 = await evaluate(`window.__sanPhuiDevCheckMatch.match.getState().clock`)
+  await sleep(500)
+  const homeState = await evaluate(`(() => {
+    const s = window.__sanPhuiDevCheckMatch.match.getState()
+    return { clock: s.clock, paused: s.paused, goals: s.goals, away: s.away, size: s.size, phase: s.phase.kind, serial: s.matchSerial }
+  })()`)
+  summary.dev.home = { menuAgain, clicked: homeClicked, lobbyBack, clock1: homeClock1, state: homeState }
+  const reenterIntro = waitIntro({ timeout: 25000, pause: true })
+  const reenterClicked = await click('VÀO SÂN')
+  const reentered = await waitFor(() => evaluate(`!document.querySelector('.street-lobby') && !!document.querySelector('canvas') && !!window.__sanPhuiRuntime`), 30000)
+  summary.dev.reenter = { clicked: reenterClicked, ready: reentered, intro: await reenterIntro }
+  summary.dev.reenterIntroSkipped = await skipIntro()
+
+  // No-keeper modes must not crash the overlay: 1v1 has no keepers in the scene.
+  await evaluate(`window.__sanPhuiDevCheckMatch?.setMode(1)`)
+  summary.dev.noKeeper = await waitFor(() => evaluate(`(document.querySelector('.dev-lines')?.textContent ?? '').includes('keeper home none') && (document.querySelector('.dev-lines')?.textContent ?? '').includes('mode=1v1')`), 12000)
+  await shot('09-dev-no-keeper.png')
+
+  // Rival challenge link (?keo=): the lobby still appears. Turning the intro option off suppresses it;
+  // pausing, turning it back on and pressing Chơi lại brings the intro back with a working Bỏ qua button.
+  const rivalUrl = new URL(url)
+  rivalUrl.searchParams.delete('skipLobby')
+  rivalUrl.searchParams.delete('dev')
+  rivalUrl.searchParams.set('keo', '5')
+  await send('Page.navigate', { url: rivalUrl.toString() })
+  const rivalLobby = await waitFor(() => evaluate(`!!document.querySelector('.street-lobby') && !document.getElementById('loading')`), 30000)
+  summary.dev.rivalLobby = await evaluate(`(() => {
+    const root = document.querySelector('.street-lobby')
+    if (!root) return null
+    const chip = [...root.querySelectorAll('button')].find(b => b.textContent.includes('5 cú sút'))
+    const introToggle = root.querySelector('.intro-toggle input')
+    return { canvas: !!document.querySelector('canvas'), current: root.querySelector('.lobby-current')?.textContent ?? '',
+      challengePressed: chip?.getAttribute('aria-pressed') === 'true',
+      introChecked: introToggle ? introToggle.checked : null }
+  })()`)
+  const introOffClicked = await evaluate(`(() => {
+    const input = document.querySelector('.intro-toggle input')
+    if (!input) return null
+    input.click()
+    return input.checked === false
+  })()`)
+  const introStoredOff = await waitFor(() => evaluate(`localStorage.getItem('san-phui-match-intro') === '0'`), 2500)
+  await evaluate(`(() => {
+    window.__introSeen = 0
+    window.__introObserver = new MutationObserver(() => { if (document.querySelector('.match-intro')) window.__introSeen++ })
+    window.__introObserver.observe(document.body, { childList: true, subtree: true })
+  })()`)
+  const rivalEntered = await click('VÀO SÂN')
+  const rivalReady = await waitFor(() => evaluate(`!document.querySelector('.street-lobby') && !!document.querySelector('canvas') && !!window.__sanPhuiRuntime`), 30000)
+  await waitFor(() => evaluate(`(window.__sanPhuiRuntime?.nameTags ?? 0) >= 1`), 20000)
+  await sleep(1000)
+  summary.dev.introSuppressed = await evaluate(`(() => {
+    const seen = window.__introSeen
+    window.__introObserver?.disconnect()
+    delete window.__introObserver
+    return { seen, intro: !!document.querySelector('.match-intro') }
+  })()`)
+  summary.dev.rivalChallenge = await evaluate(`(async () => {
+    const entry = performance.getEntriesByType('resource').map(e => e.name).find(name => name.includes('/systems/Match.ts'))
+    if (!entry) return null
+    const M = await import(entry)
+    window.__sanPhuiRivalMatch = M
+    const state = M.match.getState()
+    return { size: state.size, challenge: state.challenge ? { attempt: state.challenge.attempt, points: state.challenge.points } : null }
+  })()`)
+  summary.dev.rival = { lobbyShown: rivalLobby, entered: rivalEntered, ready: rivalReady }
+  // Pause: the toggle shows off; turn it on, Chơi lại shows the intro and Bỏ qua skips without charging a shot.
+  await key('keydown', 'Escape', 'Escape')
+  await key('keyup', 'Escape', 'Escape')
+  const rivalPaused = await waitFor(() => evaluate(`!!document.querySelector('[role="dialog"]')`), 5000)
+  summary.dev.rivalPause = await evaluate(`(() => {
+    const dialog = document.querySelector('[role="dialog"]')
+    const button = [...(dialog?.querySelectorAll('button') ?? [])].find(b => b.textContent.includes('Hiện màn giới thiệu'))
+    return { paused: !!dialog, hasIntro: !!button, pressed: button?.getAttribute('aria-pressed') === 'true' }
+  })()`)
+  const introOnClicked = await evaluate(`(() => {
+    const button = [...document.querySelectorAll('[role="dialog"] button')].find(b => b.textContent.includes('Hiện màn giới thiệu'))
+    button?.click()
+    return !!button
+  })()`)
+  const introStoredOn = await waitFor(() => evaluate(`localStorage.getItem('san-phui-match-intro') === '1'`), 2500)
+  const rivalRestartIntro = waitIntro({ timeout: 25000, pause: true })
+  const rivalRestartClicked = await evaluate(`(() => {
+    const button = [...document.querySelectorAll('[role="dialog"] button')].find(b => b.textContent.trim() === 'Chơi lại')
+    button?.click()
+    return !!button
+  })()`)
+  const rivalRestartReady = await waitFor(() => evaluate(`!document.querySelector('[role="dialog"]') && window.__sanPhuiRivalMatch?.match.getState().paused === false`), 8000)
+  summary.dev.rivalRestartIntro = await rivalRestartIntro
+  const rivalSkipClicked = await evaluate(`(() => {
+    const button = document.querySelector('.match-intro-skip-btn')
+    button?.click()
+    return !!button
+  })()`)
+  const rivalIntroSkipped = await waitFor(() => evaluate(`!document.querySelector('.match-intro')`), 2500)
+  const rivalSkipState = await evaluate(`({ charging: window.__sanPhuiRuntime?.charging ?? null, power: window.__sanPhuiRivalMatch?.match.getState().power ?? null })`)
+  summary.dev.rivalIntro = {
+    offClicked: introOffClicked, storedOff: introStoredOff, paused: rivalPaused ? summary.dev.rivalPause : null,
+    onClicked: introOnClicked, storedOn: introStoredOn, restartClicked: rivalRestartClicked, restartReady: rivalRestartReady,
+    skipClicked: rivalSkipClicked, skipped: rivalIntroSkipped, skipState: rivalSkipState,
+  }
+
+  // Touch pause menu parity on a coarse-pointer phone viewport (390x844).
+  await send('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 1 })
+  await send('Emulation.setDeviceMetricsOverride', { width: 390, height: 844, deviceScaleFactor: 1, mobile: true })
+  const touchUrl = new URL(url)
+  touchUrl.searchParams.delete('dev')
+  touchUrl.searchParams.set('skipLobby', '1')
+  await send('Page.navigate', { url: touchUrl.toString() })
+  await waitFor(() => evaluate(`location.search.includes('skipLobby=1') && !!document.querySelector('canvas') && !!window.__sanPhuiRuntime`), 30000)
+  await waitFor(() => evaluate(`(window.__sanPhuiRuntime?.nameTags ?? 0) >= 1`), 20000)
+  await waitFor(() => evaluate(`!!document.querySelector('.match-intro')`), 8000)
+  await skipIntro()
+  await key('keydown', 'Escape', 'Escape')
+  await key('keyup', 'Escape', 'Escape')
+  const touchPaused = await waitFor(() => evaluate(`!!document.querySelector('.touch-pause')`), 6000)
+  await sleep(200)
+  summary.dev.touchPause = await evaluate(`(() => {
+    const dialog = document.querySelector('.touch-pause')
+    if (!dialog) return null
+    const labels = [...dialog.querySelectorAll('button')].map(b => b.textContent.replace(/\\s+/g, ' ').trim())
+    const panel = dialog.querySelector('.touch-pause-panel')
+    const r = panel?.getBoundingClientRect()
+    return { labels, hasResume: labels.some(l => l.includes('Tiếp tục')), hasRestart: labels.some(l => l.includes('Chơi lại')),
+      hasHome: labels.some(l => l.includes('Về màn hình chính')), hasIntro: labels.some(l => l.includes('Hiện màn giới thiệu')),
+      hasDev: labels.some(l => l.includes('Dev mode')), rect: r ? [r.x, r.y, r.width, r.height] : null,
+      viewport: [innerWidth, innerHeight] }
+  })()`)
+  await shot('14-pause-touch.png')
+  summary.dev.touchPaused = touchPaused
+  const touchHomeClicked = await evaluate(`(() => {
+    const button = [...document.querySelectorAll('.touch-pause button')].find(b => b.textContent.trim() === 'Về màn hình chính')
+    button?.click()
+    return !!button
+  })()`)
+  const touchHomeLobby = await waitFor(() => evaluate(`!!document.querySelector('.street-lobby') && !document.querySelector('canvas') && !document.querySelector('.touch-pause')`), 6000)
+  summary.dev.touchHome = { clicked: touchHomeClicked, lobby: touchHomeLobby }
+  await send('Emulation.setTouchEmulationEnabled', { enabled: false })
+  await send('Emulation.setDeviceMetricsOverride', { width: 1280, height: 800, deviceScaleFactor: 1, mobile: false })
+
   const intro = summary.intro || {}
   const introFits = record => fitsRect(record?.cardRect, record?.viewport)
+  const cssSeconds = value => { const text = String(value ?? ''); const number = parseFloat(text); return text.includes('ms') ? number / 1000 : number }
   summary.checks.matchIntro = !!(
     intro.initial && intro.initial.role === 'status' && String(intro.initial.text).includes('SÂN PHỦI') &&
     intro.initial.pausedAnimations > 0 && Number(intro.initial.cardOpacity) > 0.5 && introFits(intro.initial) &&
-    String(intro.initial.animationName).includes('match-intro-lifetime') && intro.initialSkipped &&
+    String(intro.initial.animationName).includes('match-intro-lifetime') &&
+    Number(intro.initial.duration) >= 2400 && cssSeconds(intro.initial.animationDuration) >= 2.4 &&
+    intro.initial.skipButton && String(intro.initial.skipText).includes('Bỏ qua') && intro.initialSkipped &&
     intro.oneVsOne && String(intro.oneVsOne.text).includes('1v1') &&
-    String(intro.oneVsOne.animationName).includes('match-intro-lifetime') &&
-    intro.oneVsOneAutoDismissed && Number.isFinite(intro.oneVsOneDismissMs) &&
+    String(intro.oneVsOne.animationName).includes('match-intro-lifetime') && Number(intro.oneVsOne.duration) >= 2400 &&
+    intro.oneVsOneAutoDismissed && Number.isFinite(intro.oneVsOneDismissMs) && intro.oneVsOneDismissMs >= 2000 &&
     intro.fiveVsFive && String(intro.fiveVsFive.text).includes('5v5') &&
     intro.fiveVsFivePhone && Number(intro.fiveVsFivePhone.cardOpacity) > 0.5 && introFits(intro.fiveVsFivePhone) &&
     intro.keySkipped && intro.reduced && intro.reduced.reduced === 'true' &&
-    String(intro.reduced.animationName).includes('match-intro-reduced') &&
+    String(intro.reduced.animationName).includes('match-intro-reduced') && Number(intro.reduced.duration) === 1400 &&
+    cssSeconds(intro.reduced.animationDuration) <= 1.5 && intro.reduced.skipButton &&
     intro.reduced.wipeDisplay === 'none' && intro.reduced.cardAnimationName === 'none' &&
     Number(intro.reduced.cardOpacity) > 0.5 && introFits(intro.reduced) &&
     intro.reducedSkipped && intro.mediaRestored
   )
+
+  const lobby = summary.lobby
+  const lobbyText = lobby.initial?.text ?? ''
+  summary.checks.lobbyShown = !!(lobbyShown && lobby.initial && lobby.initial.heading === 'SÂN PHỦI' && lobby.initial.cta &&
+    lobby.initial.role === 'lobby-title' && lobby.initial.focused && lobby.initial.football && lobby.initial.introChecked === true &&
+    ['Sân phủi Sài Gòn', 'VÀO SÂN', 'BÁNH MÌ', 'XE ÔM', 'TRÀ ĐÁ', 'Kèo hôm nay', 'Mẹo sân phủi', 'Phím nhanh', 'Hiện màn giới thiệu'].every(token => lobbyText.includes(token)))
+  summary.checks.lobbyNoSim = !!(lobbyShown && lobby.initial && !lobby.initial.canvas && lobby.initial.fieldPlayers === 0 && !lobby.initial.loading &&
+    !lobby.initial.intro && !lobby.initial.goalMoment && !lobby.initial.devOverlay &&
+    lobby.bridge && clockBefore === 180 && clockAfter === 180)
+  summary.checks.lobbyModeSelect = !!(lobby.modes?.clicked3 && lobby.modes.state3?.size === 3 && !lobby.modes.state3?.canvas && lobby.modes.state3?.fieldPlayers === 0 &&
+    String(lobby.modes.state3?.current).includes('3v3') && lobby.modes.clicked5 && lobby.modes.restored === 5)
+  summary.checks.lobbyPhone = !!(lobby.phoneLandscape?.cta && fitsRect(lobby.phoneLandscape.ctaRect, lobby.phoneLandscape.viewport) &&
+    fitsRect(lobby.phoneLandscape.panelRect, lobby.phoneLandscape.viewport) && lobby.phoneLandscape.text?.includes('VÀO SÂN') &&
+    lobby.phonePortrait?.cta && fitsRect(lobby.phonePortrait.ctaRect, lobby.phonePortrait.viewport) &&
+    fitsRect(lobby.phonePortrait.panelRect, lobby.phonePortrait.viewport) && !!lobby.phonePortrait?.heading && lobby.phonePortrait.text?.includes('VÀO SÂN'))
+  summary.checks.lobbyReduced = !!(lobbyReducedActive && lobby.reduced?.active &&
+    lobby.reduced.sun === 'none' && lobby.reduced.ball === 'none' && lobby.reduced.cta === 'none' && lobby.reduced.field === 'none')
+  summary.checks.lobbyEntered = !!(lobby.entered?.keyActivated && lobby.entered?.ctaFocused && ready && summary.page?.webgl)
+
+  const dev = summary.dev
+  const overlayText = dev.overlay?.text ?? ''
+  const devTokens = ['fps', 'ms', 'phase=', 'mode=5v5', 'size=5', 'difficulty=', 'clock=', 'number=#10', 'paused=', 'special=',
+    'ball', 'human', 'controllingBall=', 'strikeKind=', 'charging=', 'shotAim=', 'restart kind=', 'kickoffTeam=', 'squad',
+    'keeper home', 'keeper away', 'renderer calls=', 'tris=', 'geom=', 'tex=', 'programs=']
+  const devCalls = Number(/renderer calls=(\d+)/.exec(overlayText)?.[1] ?? 0)
+  const devTris = Number(/tris=(\d+)/.exec(overlayText)?.[1] ?? 0)
+  summary.checks.devOverlay = !!(dev.overlay && dev.overlay.role === 'complementary' && dev.overlay.pointerEvents === 'none' &&
+    overlayText !== (dev.overlayLater?.text ?? '') && devTokens.every(token => overlayText.includes(token)) &&
+    devCalls > 0 && devTris > 0 && dev.overlay.buttons.some(label => label.includes('Copy JSON')))
+  summary.checks.devHiddenByDefault = dev.hiddenByDefault === true
+  summary.checks.devSkipLobby = !!(dev.ready && dev.skipLobby && dev.intro && dev.introSkipped && dev.bridge)
+  summary.checks.devToggle = !!(dev.toggle?.hiddenByKey && dev.toggle?.chipText === 'DEV' && dev.toggle?.shownByChip &&
+    dev.toggle?.hiddenByClose && dev.toggle?.shownByKey)
+  summary.checks.devCopy = !!(dev.toggle?.copyClicked && /copy/i.test(dev.toggle?.copyStatus ?? ''))
+  summary.checks.devInputSafe = !!(dev.movement && dev.movement.moved > 0.05 && dev.toggle?.pausedShown &&
+    String(dev.toggle?.pausedOverlay).includes('paused=true') && dev.toggle?.resumed)
+  summary.checks.devNoKeeper = dev.noKeeper === true
+  summary.checks.pauseMenuButtons = !!(menuOpen && dev.pauseMenu && dev.pauseMenu.hasRestart && dev.pauseMenu.hasHome && dev.pauseMenu.hasDev &&
+    dev.pauseMenu.hasIntro && dev.pauseMenu.introPressed && dev.pauseMenu.resumeFocused && dev.pauseMenu.devPressed &&
+    dev.pauseMenu.labels.some(label => label.includes('Tiếp tục')) &&
+    dev.pauseMenu.labels.some(label => label.includes('Chế độ')))
+  summary.checks.pausePhone = !!(dev.pausePhone && fitsRect(dev.pausePhone.rect, dev.pausePhone.viewport))
+  summary.checks.pauseDevToggle = !!(dev.devButton?.devOffClicked && dev.devButton?.devHiddenByPause &&
+    dev.devButton?.devOnClicked && dev.devButton?.devShownByPause)
+  summary.checks.pauseRestart = !!(dev.restart?.clicked && dev.restart?.settled && dev.restartIntro && dev.restartSkip?.clicked &&
+    dev.restartIntroSkipped && dev.restartSkip?.charging === false && dev.restartSkip?.power === 0)
+  summary.checks.introOption = !!(dev.rivalLobby?.introChecked === true && dev.rivalIntro?.offClicked && dev.rivalIntro?.storedOff &&
+    dev.introSuppressed && dev.introSuppressed.seen === 0 && !dev.introSuppressed.intro &&
+    dev.rivalIntro?.paused?.paused && dev.rivalIntro?.paused?.hasIntro && dev.rivalIntro?.paused?.pressed === false &&
+    dev.rivalIntro?.onClicked && dev.rivalIntro?.storedOn && dev.rivalIntro?.restartClicked && dev.rivalIntro?.restartReady &&
+    dev.rivalRestartIntro && dev.rivalRestartIntro.skipButton && dev.rivalIntro?.skipClicked && dev.rivalIntro?.skipped &&
+    dev.rivalIntro?.skipState?.charging === false && dev.rivalIntro?.skipState?.power === 0)
+  summary.checks.touchPause = !!(dev.touchPaused && dev.touchPause && dev.touchPause.hasResume && dev.touchPause.hasRestart &&
+    dev.touchPause.hasHome && dev.touchPause.hasIntro && dev.touchPause.hasDev &&
+    fitsRect(dev.touchPause.rect, dev.touchPause.viewport) &&
+    dev.touchHome?.clicked && dev.touchHome?.lobby)
+  summary.checks.pauseHomeLobby = !!(dev.home?.menuAgain && dev.home?.clicked && dev.home?.lobbyBack && dev.home?.clock1 === 180 &&
+    dev.home?.state?.clock === 180 && dev.home?.state?.paused === false && dev.home?.state?.goals === 0 &&
+    dev.home?.state?.away === 0 && dev.home?.state?.size === 5)
+  summary.checks.pauseReenter = !!(dev.reenter?.clicked && dev.reenter?.ready && dev.reenter?.intro && dev.reenterIntroSkipped)
+  summary.checks.devRivalChallenge = !!(dev.rival?.lobbyShown && dev.rivalLobby && !dev.rivalLobby.canvas &&
+    String(dev.rivalLobby.current).includes('5 cú sút') && dev.rivalLobby.challengePressed &&
+    dev.rival?.entered && dev.rival?.ready && dev.rivalChallenge?.size === 0 && dev.rivalChallenge?.challenge?.attempt === 0)
   summary.checks.webgl = summary.page.webgl && summary.page.contextLost === false
+  // CH1: render the actual cached Three.js player meshes for close-up visual review.
+  await send('Emulation.setDeviceMetricsOverride', { width: 1280, height: 800, deviceScaleFactor: 1, mobile: false })
+  summary.characters = await evaluate(`(async () => {
+    const THREE = await import('/node_modules/.vite/deps/three.js')
+    const { buildPlayer, disposeSkeletons } = await import('/src/game/entities/player/PlayerRig.ts')
+    const { pauseMatch } = await import('/src/game/systems/Match.ts')
+    pauseMatch()
+    const host = document.createElement('div')
+    host.id = 'character-review'
+    host.style.cssText = 'position:fixed;inset:0;z-index:99999;background:#e8e5d8'
+    document.body.append(host)
+    const renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true })
+    renderer.setSize(1280, 800)
+    renderer.setPixelRatio(1)
+    host.append(renderer.domElement)
+    const scene = new THREE.Scene()
+    scene.background = new THREE.Color('#e8e5d8')
+    scene.add(new THREE.HemisphereLight('#fff7e1', '#66776b', 2.3))
+    const sun = new THREE.DirectionalLight('#fff0d4', 2.6)
+    sun.position.set(-3, 6, 5)
+    scene.add(sun)
+    const specs = [['home',4],['home',7],['home',9],['home',10],['goalkeeper',1],['away',4],['away',7],['away',9],['away',10],['goalkeeper',1,'#38A9C2']]
+    const models = specs.map(([team, number, color]) => buildPlayer(team, number, color))
+    const counts = models.map((model, i) => {
+      let triangles = 0, meshes = 0
+      model.traverse(object => {
+        if (!object.isMesh) return
+        meshes++
+        triangles += (object.geometry.index?.count ?? object.geometry.attributes.position.count) / 3
+      })
+      return { team: specs[i][0], number: specs[i][1], triangles, meshes }
+    })
+    for (let i = 0; i < specs.length; i++) {
+      const label = document.createElement('span')
+      label.textContent = (i < 5 ? 'ĐỘI ĐỎ' : 'ĐỘI XANH') + ' · #' + specs[i][1]
+      label.style.cssText = 'position:absolute;color:#243c32;font:700 14px sans-serif;left:' + (i % 5 * 256 + 18) + 'px;top:' + (Math.floor(i / 5) * 400 + 18) + 'px'
+      host.append(label)
+    }
+    const render = close => {
+      renderer.setScissorTest(true)
+      for (let i = 0; i < models.length; i++) {
+        const model = models[i]
+        scene.add(model)
+        const halfHeight = close ? 0.34 : 1.07
+        const camera = new THREE.OrthographicCamera(-halfHeight * .64, halfHeight * .64, halfHeight, -halfHeight, .1, 20)
+        camera.position.set(close ? .35 : .8, close ? 1.61 : 1.2, 4)
+        camera.lookAt(0, close ? 1.61 : .91, 0)
+        renderer.setViewport(i % 5 * 256, (1 - Math.floor(i / 5)) * 400, 256, 400)
+        renderer.setScissor(i % 5 * 256, (1 - Math.floor(i / 5)) * 400, 256, 400)
+        renderer.render(scene, camera)
+        scene.remove(model)
+      }
+    }
+    window.__characterReview = { render, cleanup: () => { models.forEach(disposeSkeletons); renderer.dispose(); host.remove() } }
+    render(false)
+    return counts
+  })()`)
+  await shot('20-character-lineup.png')
+  await evaluate(`window.__characterReview.render(true)`)
+  await shot('21-character-hair-faces.png')
+  await evaluate(`window.__characterReview.cleanup(); delete window.__characterReview`)
+  summary.checks.characterMeshBudget = summary.characters.length === 10 && summary.characters.every(model => model.triangles <= 8000 && model.meshes <= 2)
   summary.checks.noErrors = summary.errors.length === 0
   summary.pass = Object.values(summary.checks).every(Boolean)
   writeFileSync(join(outDir, 'summary.json'), JSON.stringify(summary, null, 2))

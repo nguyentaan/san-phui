@@ -17,7 +17,7 @@ export interface EnvAssets {
   paving: THREE.Material
 }
 
-export function createEnvAssets(): EnvAssets {
+export function createEnvAssets(fenceHalfLength: number, fenceHalfWidth: number): EnvAssets {
   paintFacades()
   paintCutouts()
   paintSigns()
@@ -31,11 +31,15 @@ export function createEnvAssets(): EnvAssets {
       depthWrite: false,
     })
 
+  // Keep the diamond mesh at the same physical size as the fence grows with the pitch.
+  const longRepeats = Math.round((fenceHalfLength * 2) / 0.477)
+  const endRepeats = Math.round((fenceHalfWidth * 2) / 0.467)
+
   return {
-    fenceFarLong: chainLink(62, 4, 0.6),
-    fenceFarEnd: chainLink(42, 4, 0.6),
-    fenceNearLong: chainLink(62, 1, 0.5),
-    fenceNearEnd: chainLink(42, 1, 0.5),
+    fenceFarLong: chainLink(longRepeats, 4, 0.6),
+    fenceFarEnd: chainLink(endRepeats, 4, 0.6),
+    fenceNearLong: chainLink(longRepeats, 1, 0.5),
+    fenceNearEnd: chainLink(endRepeats, 1, 0.5),
 
     corrugatedGreen: toon({
       map: createCorrugatedTexture('#2F7F6E', '#236155'),

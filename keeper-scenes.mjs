@@ -14,7 +14,9 @@ const { keeperConfig } = await import('./src/game/systems/KeeperConfig.ts')
 const { KeeperMotion } = await import('./src/game/systems/KeeperMotion.ts')
 const { createKeeper } = await import('./src/game/entities/player/KeeperRig.ts')
 const { CUP } = await import('./src/game/core/CupConfig.ts')
-const { DIFFICULTY_CONFIG } = await import('./src/game/core/GameConfig.ts')
+const { DIFFICULTY_CONFIG, DEFAULT_PITCH } = await import('./src/game/core/GameConfig.ts')
+const { getFieldBounds } = await import('./src/game/core/FieldBounds.ts')
+const defaultField = getFieldBounds(DEFAULT_PITCH)
 
 const { values: options } = parseArgs({ options: {
   seed: { type: 'string' }, quick: { type: 'boolean' },
@@ -107,7 +109,7 @@ function runShotScene(scene) {
       maxGloveJump: 0, maxPelvisJump: 0, maxJointJump: 0, maxBoundaryGlove: 0, maxBoundaryPelvis: 0,
       maxBoundaryJoint: 0, maxRootRoll: 0, maxFootBelow: 0, minProxyY: Infinity,
       maxArc: 0, maxLandBlend: 0, maxRecoverBlend: 0, maxBank: 0, maxAnticipate: 0,
-      minRootY: Infinity, maxRootY: -Infinity, landingDrop: 0, actionSet: new Set(),
+      minRootY: Infinity, maxRootY: -Infinity, landingDrop: 0, actionSet: new Set(), spills: 0,
     }
     try {
       resetCleanRuntime(ball)
@@ -210,6 +212,7 @@ function runShotScene(scene) {
       stats.saved = contacts > 0 && !stats.goal
       stats.invalidTransitions += motion.invalidTransitions
       stats.outcome = outcomes[0] ?? null
+      stats.spills = outcomes.filter(o => o === 'spill').length
       stats.firstResponseMs = firstResponse === null ? null : Number((firstResponse * DT * 1000).toFixed(1))
       stats.commitMs = commit === null ? null : Number((commit * DT * 1000).toFixed(1))
       stats.plan = commit === null ? null : motion.savePlan
@@ -288,7 +291,7 @@ for (const scene of allScenes) shotResults.push(runShotScene(scene))
 
 const methods = new Set()
 let statues = 0, offTargetAttempts = 0, unreachableAttempts = 0, invalid = 0, falseSaves = 0
-let attempts = 0, saved = 0, goals = 0, onTarget = 0, inReach = 0
+let attempts = 0, saved = 0, goals = 0, onTarget = 0, inReach = 0, spills = 0
 const noAttempts = []
 let maxGlove = 0, maxPelvis = 0, maxJoint = 0, maxBoundaryGlove = 0, maxBoundaryPelvis = 0, maxBoundaryJoint = 0, maxRoll = 0, minProxy = Infinity
 let responseSum = 0, responseCount = 0, maxResponse = 0, commitSum = 0, commitCount = 0, maxCommit = 0
@@ -318,6 +321,7 @@ for (const r of shotResults) {
   }
   invalid += r.invalidTransitions
   falseSaves += r.falseSaves
+  spills += r.spills
   maxGlove = Math.max(maxGlove, r.maxGloveJump); maxPelvis = Math.max(maxPelvis, r.maxPelvisJump); maxJoint = Math.max(maxJoint, r.maxJointJump)
   maxBoundaryGlove = Math.max(maxBoundaryGlove, r.maxBoundaryGlove); maxBoundaryPelvis = Math.max(maxBoundaryPelvis, r.maxBoundaryPelvis)
   maxBoundaryJoint = Math.max(maxBoundaryJoint, r.maxBoundaryJoint); maxRoll = Math.max(maxRoll, r.maxRootRoll)
@@ -343,7 +347,7 @@ console.log(JSON.stringify({
   offTargetAttempts, unreachableAttempts,
   saveRate: attempts ? Number((saved / attempts).toFixed(3)) : null,
   goals,
-  falseSaves, invalidTransitions: invalid,
+  falseSaves, invalidTransitions: invalid, spills,
   meanFirstResponseMs: responseCount ? Number((responseSum / responseCount).toFixed(1)) : null,
   maxFirstResponseMs: maxResponse,
   meanCommitMs: commitCount ? Number((commitSum / commitCount).toFixed(1)) : null,
@@ -360,6 +364,7 @@ console.log(JSON.stringify({
 assert.equal(statues, 0, `on-target shots in full reach without an attempt: ${statues}`)
 assert.equal(invalid, 0, `invalid keeper transitions: ${invalid}`)
 assert.equal(falseSaves, 0, `false saves: ${falseSaves}`)
+assert.equal(spills, 0, `soft spill outcomes: ${spills}`)
 assert.equal(offTargetAttempts, 0, `wide/off-target shots with attempts: ${offTargetAttempts}`)
 assert.equal(unreachableAttempts, 0, `beyond-full-reach shots with attempts: ${unreachableAttempts}`)
 console.log('keeper-scenes shot matrix assertions passed')
@@ -378,9 +383,10 @@ function fakeRuntime(bx, by, bz, controlled) {
 function runFootwork(mode) {
   M.setMode(0); M.setMode(5)
   const motion = new KeeperMotion()
-  motion.line = 13.6; motion.halfWidth = 8.6; motion.height = 2.1; motion.seed = seed
+  const line = defaultField.halfLength, halfWidth = defaultField.halfWidth
+  motion.line = line; motion.halfWidth = halfWidth; motion.height = DEFAULT_PITCH.goalHeight; motion.seed = seed
   const rig = createKeeper()
-  const x = 12.6, width = 4.4, line = 13.6
+  const x = line - 1, width = DEFAULT_PITCH.goalWidth
   if (mode === 'left' || mode === 'right') {
     motion.advance = 0.7
     motion.targetDepth = 1.7
@@ -466,16 +472,18 @@ for (const f of footwork) {
 // Idle breathing/sway: even at rest the stance keeps living subtly.
 {
   M.setMode(0); M.setMode(5)
-  const motion = new KeeperMotion(); motion.line = 13.6; motion.halfWidth = 8.6; motion.height = 2.1; motion.seed = seed
+  const motion = new KeeperMotion()
+  const line = defaultField.halfLength, halfWidth = defaultField.halfWidth
+  motion.line = line; motion.halfWidth = halfWidth; motion.height = DEFAULT_PITCH.goalHeight; motion.seed = seed
   const rig = createKeeper()
-  const runtime = fakeRuntime(5.6, 0.17, 0, false)
+  const runtime = fakeRuntime(line - 8.0, 0.17, 0, false)
   const spine = rig.root.getObjectByName('Spine'), arm = rig.root.getObjectByName('LeftArm')
   const q = new Quaternion(), firstSpine = new Quaternion(), firstArm = new Quaternion()
   let spineRange = 0, armRange = 0, gloveRange = 0
   const hand = new Vector3()
   for (let i = 0; i < 100; i++) {
-    motion.update(runtime, 12.6, 4.4, DT, false, 1, -1)
-    rig.pose(motion, 12.6)
+    motion.update(runtime, line - 1, DEFAULT_PITCH.goalWidth, DT, false, 1, -1)
+    rig.pose(motion, line - 1)
     spine.getWorldQuaternion(q)
     if (i === 12) firstSpine.copy(q); else if (i > 12) spineRange = Math.max(spineRange, firstSpine.angleTo(q))
     arm.getWorldQuaternion(q)
@@ -609,7 +617,7 @@ for (const d of distributions) {
   }
 }
 
-// Keeper hold timeout (no release input): the 4 s rule turns the ball over.
+// Keeper hold without release: dead-ball restarts have no 4 s timeout, so the hold waits indefinitely.
 {
   const rig = createRig({ arena: true, size: 5, difficulty: 'normal' })
   const { ball, bounds, frame, keepers, squad } = rig
@@ -624,9 +632,9 @@ for (const d of distributions) {
     motion.seed = seed
     ball.setEnabled(false)
     M.beginRestart({ kind: 'keeper', team: 1, x: -(line - 1.2), z: 0 })
-    let timedOut = -1, states = new Set(), phases = new Set(), maxJump = 0, rootRoll = 0
+    let leftHoldAt = -1, states = new Set(), phases = new Set(), maxJump = 0, rootRoll = 0
     const sampler = sampleJoints(model)
-    for (let tick = 0; tick < 320; tick++) {
+    for (let tick = 0; tick < 360; tick++) {
       frame()
       const phase = M.match.getState().phase
       phases.add(phase.kind + (phase.restart ? ':' + phase.restart.kind + ':' + phase.restart.team : ''))
@@ -634,14 +642,15 @@ for (const d of distributions) {
       const jump = sampler.measure()
       maxJump = Math.max(maxJump, jump.gloveJump, jump.pelvisJump, jump.jointJump)
       rootRoll = Math.max(rootRoll, Math.abs(model.root.rotation.x), Math.abs(model.root.rotation.z))
-      if (phase.kind === 'playing' || (phase.kind === 'restart' && !(phase.restart.kind === 'keeper' && phase.restart.team === 1))) {
-        timedOut = tick; break
+      if (phase.kind !== 'restart' || phase.restart.kind !== 'keeper' || phase.restart.team !== 1) {
+        leftHoldAt = tick; break
       }
     }
-    var timeoutScene = { timedOutFrame: timedOut, seconds: Number((timedOut * DT).toFixed(2)), states: [...states], phases: [...phases], maxJump: Number(maxJump.toFixed(3)), rootRoll, invalidTransitions: motion.invalidTransitions }
-    assert.ok(timedOut > 220 && timedOut < 275, `keeper hold timeout did not fire near 4 s (frame ${timedOut})`)
-    assert.ok(timeoutScene.maxJump <= 0.7 && rootRoll < 1e-9, 'timeout pose continuity')
-    assert.equal(motion.invalidTransitions, 0, 'red keeper carry/timeout invalid transitions')
+    var holdScene = { frames: 360, seconds: Number((360 * DT).toFixed(2)), leftHoldAt, states: [...states], phases: [...phases], maxJump: Number(maxJump.toFixed(3)), rootRoll, invalidTransitions: motion.invalidTransitions }
+    assert.equal(leftHoldAt, -1, `keeper hold timed out or changed phase (frame ${leftHoldAt})`)
+    assert.ok(states.has('HOLDING_BALL'), 'keeper keeps holding the ball past the old limit')
+    assert.ok(holdScene.maxJump <= 0.7 && rootRoll < 1e-9, 'long hold pose continuity')
+    assert.equal(motion.invalidTransitions, 0, 'red keeper carry/long hold invalid transitions')
   } finally { rig.dispose() }
 }
 
@@ -746,7 +755,7 @@ let cupProfiles
 console.log(JSON.stringify({
   seed, kind: 'keeper-scenes-extra',
   naturalness: { footwork, idle: idleNaturalness, landingDropMax: Number(landingDropMax.toFixed(3)), techniqueStats },
-  distributions, timeoutScene, reboundScene,
+  distributions, holdScene, reboundScene,
   modes: { matches: modeMatches, oneOnOne, challengeShot: { attempts: challengeShot.attempts, action: challengeShot.action, invalid: challengeShot.invalidTransitions }, practiceShot: { attempts: practiceShot.attempts, action: practiceShot.action, invalid: practiceShot.invalidTransitions }, cupProfiles },
 }))
-console.log('keeper-scenes naturalness, techniques, hold/distributions, rebounds, timeouts and modes passed')
+console.log('keeper-scenes naturalness, techniques, hold/distributions, rebounds, long holds and modes passed')

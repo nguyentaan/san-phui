@@ -6,8 +6,8 @@ import { FOCUS } from './touch'
 
 export function MatchOptions() {
   const { size, difficulty, challenge, cup, phase, paused } = useStore(match)
-  // In play the keys belong to the game; in the pause screen a keyboard user keeps their place.
-  const dropFocus = (event: MouseEvent<HTMLButtonElement>) => { if (!paused) event.currentTarget.blur() }
+  // Pointer activation returns keys to the game; keyboard activation keeps its place in menus.
+  const dropFocus = (event: MouseEvent<HTMLButtonElement>) => { if (!paused && event.detail !== 0) event.currentTarget.blur() }
   const confirmChange = () => phase.kind === 'fullTime' || (!matchUnderway() && !challenge?.attempt) ||
     window.confirm('Kết thúc lượt chơi hiện tại để đổi chế độ?')
   return (

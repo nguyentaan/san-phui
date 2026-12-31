@@ -4,6 +4,10 @@ import { MatchOptions } from './MatchOptions'
 import { inputManager } from '../../game/controls/InputManager'
 import { match } from '../../game/systems/Match'
 import { FOCUS } from './touch'
+import { MODES } from './modes'
+import { CUP } from '../../game/core/CupConfig'
+import { useMatchSession } from './matchSession'
+import './pauseMenu.css'
 
 const CONTROLS = [
   ['← ↑ ↓ →', 'Di chuyển và chọn hướng'],
@@ -17,12 +21,12 @@ const CONTROLS = [
   ['X', 'Tung chiêu khi thanh NỘ đầy và có bóng bên sân đối thủ'],
   ['S', 'Chuyền cho đồng đội có vòng xanh. Giữ để tăng lực. Khi không cầm bóng, nhấn S để đổi người'],
   ['A', 'Chuyền bổng khi có bóng, xoạc khi mất bóng'],
-  ['Q', 'Đổi sang đồng đội có vòng trắng khi không cầm bóng'],
+  ['Q', 'Có bóng: gọi đồng đội chạy chỗ. Không cầm bóng: đổi sang đồng đội có vòng trắng'],
   ['P / Esc', 'Tạm dừng hoặc tiếp tục trận đấu'],
   ['R', 'Giao bóng lại hoặc chơi lại sau khi kết thúc'],
   ['F / C', 'Ngã / Ăn mừng'],
   ['Cần trái', 'Tay cầm: di chuyển, đẩy hết cỡ để chạy; D-pad ngắm góc'],
-  ['A B X Y', 'Tay cầm: Sút (giữ/thả, nhấn đôi sút chìm) · Chuyền · Xoạc/Bổng · Đổi người'],
+  ['A B X Y', 'Tay cầm: Sút (giữ/thả, nhấn đôi sút chìm) · Chuyền · Xoạc/Bổng · Đổi người / Gọi chạy chỗ'],
   ['LB RB RT · Start', 'Tay cầm: Chọc khe · Giữ xoáy · Chạy nhanh · Tạm dừng'],
 ]
 
@@ -34,17 +38,20 @@ const RULES = [
   'Xoạc trúng bóng thì cướp được bóng. Xoạc hụt thì nằm sân.',
   'Khi đối thủ đá, dùng phím mũi tên để chọn vị trí phòng thủ.',
   'Đá biên và phạt góc, giữ S, A hoặc W để canh lực rồi thả phím.',
-  'Trừ giao bóng, mọi quả đá phạt phải thực hiện trong 4 giây.',
   'Từ 3v3, người đá phạt không được chạm bóng hai lần liên tiếp.',
 ]
 
 export function PauseMenu() {
   const [showSettings, setShowSettings] = useState(false)
   const fixedLevel = useStore(match, state => !!state.challenge || !!state.cup)
+  const { size, clock, goals, away, saves, challenge, cup } = useStore(match)
+  const mode = challenge ? '5 cú sút' : cup ? `Giải khu phố · Trận ${cup.round + 1}` : MODES[size]
+  const session = useMatchSession()
+  const devOn = session.devMode && session.devOpen
   // `inert` hides the page behind, but Tab would still leave for the browser's own controls.
   const wrapTab = (event: KeyboardEvent<HTMLDivElement>) => {
     if (event.key !== 'Tab') return
-    const buttons = event.currentTarget.querySelectorAll('button')
+    const buttons = event.currentTarget.querySelectorAll<HTMLElement>('button:not(:disabled), [tabindex="0"]')
     const [from, to] = event.shiftKey ? [0, buttons.length - 1] : [buttons.length - 1, 0]
     if (event.target !== buttons[from]) return
     event.preventDefault()
@@ -52,31 +59,60 @@ export function PauseMenu() {
   }
   return (
     <div role="dialog" onKeyDown={wrapTab} aria-modal="true" aria-labelledby="pause-title"
-      className="pointer-events-auto absolute inset-0 z-10 flex items-center justify-center overflow-y-auto bg-ink/55 p-4">
-      <div className="panel sheet m-auto flex max-h-full w-full max-w-xl flex-col py-3 pr-2 pl-3 text-xs">
-        <div className="min-h-0 overflow-y-auto py-1 pr-3 pl-4">
-        <h2 id="pause-title" className="shout text-3xl">Tạm dừng</h2>
-        <div className="mt-1 flex gap-3">
+      className="pause-overlay">
+      <div className="pause-panel">
+        <header className="pause-header">
+          <div className="pause-brand"><span>SÂN PHỦI</span><span>NGHỈ MỘT NHỊP</span></div>
+          <h2 id="pause-title">Tạm dừng</h2>
+          <p className="pause-subtitle">Uống ngụm trà đá. Kèo vẫn đang chờ.</p>
+          <div className="pause-match" aria-label="Tình hình trận đấu">
+            <div><span className="pause-mode">{mode}</span><span className="pause-clock">{size > 0 ? `${Math.floor(clock / 60)}:${String(clock % 60).padStart(2, '0')} còn lại` : challenge ? `${challenge.points} điểm` : 'Tập luyện tự do'}</span></div>
+            <div className="pause-score"><span>{size ? 'ĐỎ' : 'BÀN'}</span><strong>{goals} <i>–</i> {size ? away : saves}</strong><span>{size ? cup ? CUP[cup.round].name : 'XANH' : 'CẢN PHÁ'}</span></div>
+          </div>
+        </header>
+        <div className="pause-actions">
           <button type="button" autoFocus onClick={() => inputManager.press('KeyP')}
-            className={`btn btn-main px-6 py-2 text-sm ${FOCUS}`}>
-            Tiếp tục (P)
+            className={`pause-resume ${FOCUS}`}>
+            <span>Tiếp tục</span><span className="pause-resume-key">P / Esc <b aria-hidden="true">↗</b></span>
           </button>
-          <button type="button" onClick={() => setShowSettings(!showSettings)}
-            className={`btn px-5 py-2 text-sm ${FOCUS}`}>
+          <button type="button" aria-expanded={showSettings} aria-controls="pause-content" onClick={() => setShowSettings(!showSettings)}
+            className={`pause-settings ${FOCUS}`}>
             {showSettings ? 'Cách chơi' : fixedLevel ? 'Chế độ' : 'Chế độ và độ khó'}
           </button>
         </div>
-        {showSettings ? <div className="mt-4"><MatchOptions /></div> : <>
-        <dl className="mt-4 grid grid-cols-[auto_1fr] items-baseline gap-x-4 gap-y-1">
+        <div className="pause-actions-extra" role="group" aria-label="Điều khiển trận đấu">
+          <button type="button" className={`pause-extra ${FOCUS}`} title="Bắt đầu lại trận hiện tại"
+            onClick={() => session.restartCurrent()}>
+            Chơi lại
+          </button>
+          <button type="button" className={`pause-extra pause-extra-home ${FOCUS}`} title="Trở về sảnh chờ"
+            onClick={() => session.returnToLobby()}>
+            Về màn hình chính
+          </button>
+          <button type="button" className={`pause-extra ${session.introEnabled ? 'is-on' : ''} ${FOCUS}`}
+            aria-pressed={session.introEnabled} title="Bật hoặc tắt màn giới thiệu trước mỗi trận"
+            onClick={() => session.toggleIntro()}>
+            Hiện màn giới thiệu <span className="pause-extra-state">{session.introEnabled ? 'Bật' : 'Tắt'}</span>
+          </button>
+          <button type="button" className={`pause-extra pause-extra-dev ${devOn ? 'is-on' : ''} ${FOCUS}`}
+            aria-pressed={devOn} title="Bật hoặc tắt bảng kiểm tra dev"
+            onClick={() => session.toggleDev()}>
+            Dev mode <span className="pause-extra-state">{devOn ? 'Bật' : 'Tắt'}</span>
+          </button>
+        </div>
+        <div className="pause-scroll" id="pause-content" tabIndex={0} role="region" aria-label={showSettings ? 'Thiết lập trận đấu' : 'Hướng dẫn chơi'}>
+        {showSettings ? <><h3>Chọn kèo của bạn</h3><MatchOptions /></> : <>
+        <h3>Đường bóng trong tay bạn</h3>
+        <dl className="pause-controls">
           {CONTROLS.map(([key, action]) => (
             <div key={key} className="contents">
-              <dt><kbd className="key inline-block min-w-5 px-1.5 text-center text-[11px]/4">{key}</kbd></dt>
+              <dt><kbd>{key}</kbd></dt>
               <dd>{action}</dd>
             </div>
           ))}
         </dl>
-        <h3 className="mt-2 font-comic text-base font-black">Luật sân phủi</h3>
-        <ul className="list-disc pl-5">
+        <h3>Luật sân phủi</h3>
+        <ul className="pause-rules">
           {RULES.map(rule => <li key={rule}>{rule}</li>)}
         </ul>
         </>}

@@ -20,21 +20,23 @@ const {createKeeper}=await import('./src/game/entities/player/KeeperRig.ts')
 const {KeeperMotion}=await import('./src/game/systems/KeeperMotion.ts')
 const rig=createKeeper()
 await R.init()
-const line=getFieldBounds(p).halfLength
+const pitchBounds=getFieldBounds(p)
+const line=pitchBounds.halfLength
+const pitchHalfWidth=pitchBounds.halfWidth
 const shotResults={}
 for(const power of [0.05,0.65,1]) for(const aim of [0,-1,1]){
   const motion=new KeeperMotion()
   const world=new R.World({x:0,y:-9.81,z:0})
-  world.createCollider(R.ColliderDesc.cuboid(16,0.1,10).setTranslation(0,-0.1,0))
+  world.createCollider(R.ColliderDesc.cuboid(line+4,0.1,pitchHalfWidth+2).setTranslation(0,-0.1,0))
   const k=world.createRigidBody(R.RigidBodyDesc.kinematicPositionBased().setTranslation(line-1,0,0))
   const keeper=world.createCollider(R.ColliderDesc.capsule(0.39,0.265),k)
   const hands=rig.sides.map(()=>{
     const body=world.createRigidBody(R.RigidBodyDesc.kinematicPositionBased().setTranslation(line-1,0,0))
     return {body, glove:world.createCollider(R.ColliderDesc.ball(0.125).setRestitution(0.48),body)}
   })
-  const ball=world.createRigidBody(R.RigidBodyDesc.dynamic().setTranslation(-2.75,b.radius,0).setLinearDamping(b.linearDamping).setAngularDamping(b.angularDamping).setCcdEnabled(true))
+  const ball=world.createRigidBody(R.RigidBodyDesc.dynamic().setTranslation(line-16.35,b.radius,0).setLinearDamping(b.linearDamping).setAngularDamping(b.angularDamping).setCcdEnabled(true))
   const collider=world.createCollider(R.ColliderDesc.ball(b.radius).setMass(b.mass).setFriction(b.friction).setRestitution(b.restitution),ball)
-  g.playerPosition.set(-3.5,0,0)
+  g.playerPosition.set(line-17.1,0,0)
   Object.assign(g,{action:'kick',playerFacing:Math.PI/2,actionTime:0.26,shotPower:power,shotAngle:Math.atan2(line+2.75,aim*(p.goalWidth/2-0.45)),ballActionConsumed:false})
   aimAtGoal(ball.translation(),line,p.goalWidth,aim)
   touchBall(ball,1,-1,b.radius)
@@ -89,7 +91,7 @@ for(const fps of [20,30,60,120]) for(const mode of ['close','run','sprint']){
   const sprint=mode==='sprint'
   const input=mode==='close'?0.35:1
   const world=new R.World({x:0,y:-9.81,z:0})
-  world.createCollider(R.ColliderDesc.cuboid(16,0.1,10).setTranslation(0,-0.1,0))
+  world.createCollider(R.ColliderDesc.cuboid(line+4,0.1,pitchHalfWidth+2).setTranslation(0,-0.1,0))
   const player=world.createRigidBody(R.RigidBodyDesc.kinematicPositionBased().setTranslation(0,0.66,0))
   world.createCollider(R.ColliderDesc.capsule(0.24,0.42),player)
   const ball=world.createRigidBody(R.RigidBodyDesc.dynamic().setTranslation(0.75,b.radius,0).setLinearDamping(b.linearDamping).setAngularDamping(b.angularDamping).setCcdEnabled(true))
@@ -100,7 +102,7 @@ for(const fps of [20,30,60,120]) for(const mode of ['close','run','sprint']){
   for(const [x,z] of [[1,0],[0,1],[0,-1],[-1,0],[0,0]]){
     for(let i=0;i<fps*0.6;i++){
       const prev={...state.position}
-      updateMovement(state,{x:x*input,z:z*input},sprint,1/fps,13.6,8.6,g.controllingBall)
+      updateMovement(state,{x:x*input,z:z*input},sprint,1/fps,line,pitchHalfWidth,g.controllingBall)
       g.playerPosition.set(state.position.x,0.66,state.position.z)
       g.playerFacing=state.facing
       g.playerVelocity.set((state.position.x-prev.x)*fps,0,(state.position.z-prev.z)*fps)
@@ -174,7 +176,7 @@ for(const fps of [20,30,60,120]){
   g.ballPosition.z=-9
   advance(2)
   assert.ok(Math.abs(motion.target.z-camera.farFollowLimit)<0.01,'The camera stops short of the far touchline')
-  for (const x of [13.6,-13.6]) {
+  for (const x of [line,-line]) {
     g.ballPosition.x=x
     advance(2)
     assert.ok(Math.abs(motion.target.x-Math.sign(x)*camera.sideFollowLimit)<0.01,'The camera stops short of the goal line')
@@ -184,7 +186,7 @@ for(const fps of [20,30,60,120]){
 }
 
 const {Squad}=await import('./src/game/systems/Squad.ts')
-const {match,setMode,resetPlay,score,beginRestart,resumePlay,setControlled,setShot,tick,restartTimedOut,awayRestartReady,celebrationOver,playStopped,judgeBall,togglePause}=await import('./src/game/systems/Match.ts')
+const {match,setMode,resetPlay,score,beginRestart,resumePlay,setControlled,setShot,tick,awayRestartReady,celebrationOver,playStopped,judgeBall,togglePause}=await import('./src/game/systems/Match.ts')
 const bounds=getFieldBounds(p)
 for(let size=1;size<=5;size++){
   const squad=new Squad(size)
@@ -210,9 +212,9 @@ for(let size=1;size<=5;size++){
   squad.reset()
   assert.deepEqual(squad.players.map(bot=>[bot.x,bot.z]),spawn)
   const striker=blue[0]
-  striker.x=-8
+  striker.x=-line+5.6
   striker.z=0
-  ball.setTranslation({x:-8.65,y:b.radius,z:0},true)
+  ball.setTranslation({x:-line+4.95,y:b.radius,z:0},true)
   ball.setLinvel({x:0,y:0,z:0},true)
   squad.update(ball,bounds,1/60)
   assert.ok(ball.linvel().x<0)
@@ -235,21 +237,21 @@ for(const side of [-1,1]){
 }
 console.log('Both goal lines passed')
 
-const {boundaryRestart,timeoutRestart,canScoreDirect,inArea}=await import('./src/game/systems/Restarts.ts')
+const {boundaryRestart,canScoreDirect,inArea}=await import('./src/game/systems/Restarts.ts')
 const {assistedShot}=await import('./src/game/systems/BallControlSystem.ts')
 for(const side of [-1,1]){
   const from={x:2,z:side*bounds.halfWidth}
   assert.equal(boundaryRestart(from,{x:2,z:from.z+side*0.1},bounds,b.radius,1),null)
   const r=boundaryRestart(from,{x:2,z:from.z+side*0.4},bounds,b.radius,-1)
   assert.deepEqual(r,{...from,kind:'line',team:1})
-  assert.equal(timeoutRestart(r,bounds).team,-1)
   assert.equal(canScoreDirect(r,1),false)
   const end={x:side*(line+0.5),z:5}
   const corner=boundaryRestart({x:0,z:5},end,bounds,b.radius,-side)
   assert.equal(corner.kind,'corner')
   assert.equal(canScoreDirect(corner,side),true)
-  assert.equal(timeoutRestart(corner,bounds).kind,'indirect')
   assert.equal(boundaryRestart({x:0,z:5},end,bounds,b.radius,side).kind,'clearance')
+  // A centre drop has no last touch yet; boundary restarts still belong to a real team.
+  assert.notEqual(boundaryRestart(from,{x:2,z:from.z+side*0.4},bounds,b.radius,0).team,0)
 }
 const team=new Squad(5)
 team.reset()
@@ -283,7 +285,7 @@ for (const aim of [-1,0,1]) {
 console.log('Restart, handoff and assist checks passed')
 
 const {kickoffAfter,restartAngle}=await import('./src/game/systems/Restarts.ts')
-for(const size of [1,2,3,4,5]) for(const result of ['', 'goal', 'away']){
+for(const size of [3,4,5]) for(const result of ['', 'goal', 'away']){
   const squad=new Squad(size)
   const kickoff=kickoffAfter(result)
   assert.equal(kickoff.team,result==='goal'?-1:1)
@@ -306,11 +308,11 @@ for(const size of [1,2,3,4,5]) for(const result of ['', 'goal', 'away']){
   assert.ok(ball.linvel().x*kickoff.team<0)
   if(size>=3) assert.ok(ball.linvel().z < -3)
   squad.recordTouch(10*kickoff.team,{x:1,z:0},bounds)
-  // Alone in 1v1 and 2v2, the taker may play the ball again.
-  assert.equal(squad.violation?.kind,size<=2?undefined:'indirect')
+  // From 3v3 the taker may not play the ball again.
+  assert.equal(squad.violation?.kind,'indirect')
   world.free()
 }
-console.log('15 kickoff cases passed')
+console.log('9 kickoff cases passed (3v3+)')
 
 // Keeper throws clear everyone inside the area, so they are not retaken for ever.
 for(const size of [2,3,4,5]) for(const team of [1,-1]) for(const kind of ['clearance','keeper']){
@@ -377,7 +379,6 @@ tick(1.2)
 assert.ok(!awayRestartReady())
 tick(10)
 assert.ok(awayRestartReady())
-assert.ok(!restartTimedOut())
 resumePlay()
 assert.equal(phase(),'playing')
 
@@ -387,17 +388,14 @@ setControlled(7)
 beginRestart(out)
 assert.equal(match.getState().number,7)
 tick(3.5)
-assert.equal(match.getState().seconds,1)
-assert.ok(!restartTimedOut())
-tick(0.5)
-assert.equal(match.getState().seconds,0)
-assert.ok(restartTimedOut())
-beginRestart(timeoutRestart(out,bounds))
-assert.equal(match.getState().phase.restart.team,1)
-assert.equal(match.getState().seconds,4)
-assert.ok(!restartTimedOut())
-tick(2)
-assert.ok(!awayRestartReady())
+assert.equal(phase(),'restart','A kick-in has no timeout')
+assert.equal(match.getState().phase.restart.team,-1)
+assert.ok(awayRestartReady(),'Blue restart is ready after its short delay')
+tick(100)
+assert.equal(phase(),'restart','A dead-ball restart waits indefinitely')
+assert.deepEqual([match.getState().phase.restart.kind,match.getState().phase.restart.team],['line',-1])
+assert.equal(match.getState().phase.restart.reason,undefined)
+assert.equal('seconds' in match.getState(),false,'No restart countdown in match state')
 resumePlay()
 
 // A direct kick-in cannot score. It becomes a clearance instead.
@@ -608,7 +606,7 @@ const {clearance}=await import('./src/game/systems/Squad.ts')
   // A better keeper covers more of the same wide shot.
   const reach=skill=>{
     const keeper=new KeeperMotion()
-    const ball={ballPosition:{x:6,y:0.4,z:0},ballVelocity:{x:16,y:0,z:4}}
+    const ball={ballPosition:{x:bounds.halfLength-7.6,y:0.4,z:0},ballVelocity:{x:16,y:0,z:4}}
     for(let i=0;i<30;i++){
       keeper.update(ball,bounds.halfLength-1,p.goalWidth,1/60,false,skill)
       ball.ballPosition.x+=16/60
@@ -641,9 +639,9 @@ const {clearance}=await import('./src/game/systems/Squad.ts')
   }
   for(const level of ['easy','normal','hard']){
     const sides=new Set()
-    for(let i=0;i<60;i++) sides.add(still(5,level,{x:-8.5,z:0},(squad,ball)=>{
+    for(let i=0;i<60;i++) sides.add(still(5,level,{x:-bounds.halfLength+5.1,z:0},(squad,ball)=>{
       g.playerPosition.set(12,0,8)
-      Object.assign(squad.players.find(p=>p.side<0),{x:-8.2,z:0})
+      Object.assign(squad.players.find(p=>p.side<0),{x:-bounds.halfLength+5.4,z:0})
       squad.update(ball,bounds,1/60)
       return Math.sign(ball.linvel().z)
     }))
@@ -667,7 +665,7 @@ const {clearance}=await import('./src/game/systems/Squad.ts')
   assert.ok(closing('hard')>closing('normal'))
   SIZE_CONFIG[5]=five
   const thrown=still(2,'hard',{x:0,z:0},squad=>{
-    Object.assign(squad.players[0],{x:12.5,z:7})
+    Object.assign(squad.players[0],{x:bounds.halfLength-1.1,z:7})
     g.playerPosition.set(0,0,0)
     return squad.awayRestartAngle({kind:'clearance',team:-1,x:bounds.halfLength-1.9,z:0})
   })
@@ -737,6 +735,8 @@ function idleRestart(size,restart,seconds){
   squad.startRestart(restart)
   squad.takeHandoff()
   g.playerPosition.set(-12,0,8)
+  // Real restarts wait while BallStep runs moveForRestart before the blue taker plays.
+  for(let t=0;t<0.6;t+=1/60) squad.moveForRestart(restart,bounds,1/60)
   squad.resume(ball,restart,squad.awayRestartAngle(restart),false)
   let touches=0, foul=null
   const touch=squad.recordTouch.bind(squad)
@@ -857,9 +857,6 @@ console.log('Pass marker checks passed')
 {
   setMode(0)
   setMode(5)
-  const { timeoutRestart }=await import('./src/game/systems/Restarts.ts')
-  for(const kind of ['line','corner','indirect','keeper','clearance'])
-    assert.equal(timeoutRestart({kind,team:1,x:5,z:3},bounds).reason,'late')
   const touch=(restart,throwing,id,ball)=>{
     const squad=new Squad(5)
     Object.assign(squad,{untouched:restart,throwing,kicker:10})
@@ -868,7 +865,7 @@ console.log('Pass marker checks passed')
   }
   assert.equal(touch({kind:'line',team:1,x:0,z:8},false,10,{x:0,z:5}),'twice')
   assert.equal(touch({kind:'line',team:1,x:0,z:8},false,7,{x:0,z:5}),undefined)
-  assert.equal(touch({kind:'clearance',team:1,x:-12,z:0},true,-10,{x:-12,z:0}),'area')
+  assert.equal(touch({kind:'clearance',team:1,x:-bounds.halfLength+1.6,z:0},true,-10,{x:-bounds.halfLength+1.6,z:0}),'area')
   const l=bounds.halfLength
   const from={x:l-0.5,y:0.3,z:0}, to={x:l+0.5,y:0.3,z:0}
   assert.equal(judgeBall(from,to,p,b.radius,{untouched:{kind:'line',team:1,x:0,z:8},lastTeam:1}).reason,'direct')
@@ -1394,8 +1391,9 @@ console.log('Bonus run, keeper skill and challenge link checks passed')
     setMode(size)
     setDifficulty('hard')
     const squad=new Squad(size),world=new R.World({x:0,y:0,z:0}),random=Math.random
-    const ball=world.createRigidBody(R.RigidBodyDesc.dynamic().setTranslation(-9,b.radius,0))
-    squad.players.filter(q=>q.side<0).forEach((q,i)=>Object.assign(q,i?{x:12,z:-6+i}:{x:-8.4,z:0}))
+    const ballX=-line+4.6
+    const ball=world.createRigidBody(R.RigidBodyDesc.dynamic().setTranslation(ballX,b.radius,0))
+    squad.players.filter(q=>q.side<0).forEach((q,i)=>Object.assign(q,i?{x:line-1.6,z:-6+i}:{x:ballX+0.6,z:0}))
     Object.assign(g,{controllingBall:false,strikeKind:null})
     g.playerPosition.set(5,0,5)
     squad.active=true
@@ -1406,7 +1404,7 @@ console.log('Bonus run, keeper skill and challenge link checks passed')
     const v=ball.linvel()
     assert.equal(g.strikeKind,'kick')
     world.free()
-    return v.z*(line-9)/-v.x
+    return v.z*(line+ballX)/-v.x
   }
   for(const roll of [0.1,0.9]) {
     assert.ok(Math.abs(shoot(1,roll))<small.goalWidth/2-b.radius)
@@ -1708,6 +1706,8 @@ let ringed=0
 for(const size of [1,2,3,4,5]) for(const spot of spots) for(const arrow of arrows) for(const lofted of [false,true]) {
   setMode(0); setMode(size)
   const squad=new Squad(size), {world,ball}=pitch()
+  // The human taker stands at the restart spot while the throw-in or corner is set up.
+  g.playerPosition.set(spot.x,0,spot.z)
   squad.startRestart(spot)
   for(let i=0;i<60;i++) squad.moveForRestart(spot,bounds,1/60)
   const facing=restartAngle(spot,arrow)
@@ -1755,7 +1755,7 @@ assert.ok(ringed>200)
   squad.update(ball,bounds,1/60)
   Math.random=random
   const v=ball.linvel()
-  assert.ok(Math.hypot(v.x+13.9046,v.y-3.5,v.z+1.6315)<0.001)
+  assert.ok(Math.hypot(v.x+13.8359,v.y-3.5,v.z+2.1369)<0.001,`Blue clear velocity changed: ${JSON.stringify([v.x,v.y,v.z])}`)
   world.free()
 }
 }
@@ -1765,9 +1765,140 @@ console.log('Passes reach the ringed teammate')
 const {readFileSync}=await import('node:fs')
 assert.ok(!/(Match|Restarts)'/.test(readFileSync('src/game/entities/Football.tsx','utf8')),'Match rules stay out of Football.tsx')
 const {createRig,playMatch,withSeed,DT}=await import('./match-sim.mjs')
+
+// F5-01: dead-ball restarts never auto-time-out or flip possession; blue AI still takes its restart.
+{
+  const {CENTRE_DROP}=await import('./src/game/systems/Restarts.ts')
+  setMode(0); setMode(5)
+  for(const kind of ['line','corner','keeper','clearance','indirect']){
+    beginRestart({kind,team:1,x:0,z:0})
+    const started=match.getState().phase
+    for(let i=0;i<600;i++) tick(1/60)
+    assert.deepEqual(match.getState().phase,started,`${kind} restart keeps team and kind past any timeout`)
+    assert.equal('seconds' in match.getState(),false,'Match state exposes no restart countdown')
+  }
+  withSeed(1,()=>{
+    const rig=createRig({size:5,difficulty:'normal'})
+    const {frame,ball,bounds:field}=rig
+    try {
+      frame()
+      for(const kind of ['line','corner','clearance','indirect','keeper']){
+        resumePlay(); ball.setEnabled(true)
+        const r={kind,team:1,x:kind==='corner'?-field.halfLength:(kind==='keeper'||kind==='clearance')?-(field.halfLength-1.9):0,z:kind==='corner'?field.halfWidth:0}
+        beginRestart(r)
+        for(let i=0;i<300;i++) frame()
+        const ph=match.getState().phase
+        assert.equal(ph.kind,'restart',`${kind}: dead-ball restart holds past the old 4 s limit`)
+        assert.deepEqual([ph.restart.kind,ph.restart.team],[kind,1],`${kind}: stalled restart keeps team and kind`)
+        assert.equal(ph.restart.reason,undefined,`${kind}: stalled restart has no late reason`)
+      }
+    } finally { inputManager.clearHeld(); rig.dispose() }
+  })
+  withSeed(1,()=>{
+    const rig=createRig({size:5,difficulty:'normal'})
+    const {frame,ball,bounds:field,squad}=rig
+    try {
+      frame(); resumePlay(); ball.setEnabled(true)
+      squad.lastTeam=1
+      ball.setTranslation({x:0,y:b.radius,z:field.halfWidth-0.05},true)
+      ball.setLinvel({x:0,y:0,z:4},true)
+      let found=false
+      for(let i=0;i<12;i++){ frame(); if(match.getState().phase.kind==='restart'){ found=true; break } }
+      assert.ok(found,'Ball out creates a restart')
+      const restarted=match.getState().phase
+      assert.deepEqual([restarted.restart.kind,restarted.restart.team],['line',-1])
+      let delay=0
+      for(;delay<300;delay++){ if(match.getState().phase.kind==='playing') break; frame() }
+      assert.equal(match.getState().phase.kind,'playing','Blue AI still takes its own restart')
+      assert.ok(delay>=125&&delay<210,`Blue restart fires after its ~2.2 s delay (${delay} frames)`)
+    } finally { inputManager.clearHeld(); rig.dispose() }
+  })
+
+  // F5-02: 1v1 and 2v2 kickoffs drop the ball over the centre spot; 3v3+ kickoff is unchanged.
+  for(const size of [1,2]) withSeed(1,()=>{
+    const rig=createRig({size,difficulty:'normal'})
+    const {frame,ball,squad,keepers,bounds:field}=rig
+    try {
+      frame()
+      const phase=match.getState().phase
+      assert.equal(phase.kind,'playing',`${size}v${size} kickoff drop starts normal play`)
+      assert.equal(squad.untouched,null,`${size}v${size}: no second-touch restriction`)
+      assert.equal(squad.violation,null)
+      assert.equal(squad.taker,undefined,`${size}v${size}: no designated taker`)
+      assert.equal(squad.kicker,0)
+      assert.equal(squad.lastTouchId,0)
+      assert.equal(squad.active,true,`${size}v${size}: squad active from the drop`)
+      const p=ball.translation(),v=ball.linvel()
+      assert.ok(Math.abs(p.x)<0.01&&Math.abs(p.z)<0.01,`${size}v${size}: ball over centre spot`)
+      assert.ok(Math.abs(p.y-CENTRE_DROP.height)<0.02,`${size}v${size}: ball dropped from height (${p.y})`)
+      assert.ok(Math.hypot(v.x,v.y,v.z)<0.01,`${size}v${size}: dropped ball starts at rest`)
+      assert.ok(squad.handoff&&Math.abs(squad.handoff.x+CENTRE_DROP.gap)<0.01&&Math.abs(squad.handoff.z)<0.01,`${size}v${size}: human red starts own half near centre`)
+      const blue=squad.players.find(q=>q.side<0)
+      assert.ok(blue&&blue.x>2.2&&blue.x<=CENTRE_DROP.gap+0.2,`${size}v${size}: blue bot starts own half near centre (${blue?.x})`)
+      if(size===2) for(const k of keepers){
+        const at=k.body.translation()
+        assert.ok(Math.abs(at.x)>field.halfLength-2.2&&Math.abs(at.z)<1,'2v2 keepers stay in their goals')
+      }
+      frame()
+      assert.ok(g.playerPosition.x<0&&Math.abs(g.playerPosition.x+CENTRE_DROP.gap)<0.05,`${size}v${size}: human handoff in own half`)
+      let touched=false
+      const record=squad.recordTouch.bind(squad)
+      squad.recordTouch=(...args)=>{ touched=true; record(...args) }
+      for(let i=0;i<240&&!touched;i++) frame()
+      assert.ok(touched,`${size}v${size}: first touch starts normal play`)
+      assert.equal(match.getState().phase.kind,'playing')
+      assert.equal(squad.violation,null)
+    } finally { inputManager.clearHeld(); rig.dispose() }
+  })
+  withSeed(1,()=>{
+    const rig=createRig({size:2,difficulty:'normal'})
+    const {frame,ball,bounds:field,keepers}=rig
+    const line=field.halfLength
+    try {
+      frame()
+      for(const k of keepers) Object.assign(k.motion,{z:1.5,advance:2.5,state:'TRACKING'})
+      ball.setEnabled(true)
+      ball.setTranslation({x:line-0.4,y:0.5,z:0},true)
+      ball.setLinvel({x:12,y:0,z:0},true)
+      let scored=false
+      for(let i=0;i<40;i++){ frame(); const ph=match.getState().phase; if(ph.kind==='result'&&(ph.result==='goal'||ph.result==='away')){ scored=true; break } }
+      assert.ok(scored,'2v2 staged goal through BallStep')
+      let reset=false
+      for(let i=0;i<240;i++){ frame(); if(match.getState().phase.kind==='playing'){ reset=true; break } }
+      assert.ok(reset,'2v2 returns to the centre drop after a goal')
+      frame()
+      const ph=match.getState().phase
+      assert.equal(ph.kind,'playing','2v2 kickoff after goal stays in normal play')
+      const p=ball.translation()
+      assert.ok(Math.abs(p.x)<0.2&&Math.abs(p.z)<0.2&&p.y>3.5,'2v2 kickoff after goal is a centre drop')
+      for(const k of keepers){
+        const at=k.body.translation()
+        assert.ok(Math.abs(at.x-k.x)<0.6&&Math.abs(at.z)<0.6,`2v2 keeper returns to goal (${at.x},${at.z})`)
+        assert.equal(k.motion.state,'READY','2v2 keeper resets to ready stance')
+        assert.ok(Math.abs(k.motion.z)<0.2&&Math.abs(k.motion.advance)<0.2,'2v2 keeper motion reset at centre drop')
+      }
+    } finally { inputManager.clearHeld(); rig.dispose() }
+  })
+  for(const size of [3,4,5]) withSeed(1,()=>{
+    const rig=createRig({size,difficulty:'normal'})
+    try {
+      rig.frame()
+      const ph=match.getState().phase
+      assert.equal(ph.kind,'restart',`${size}v${size} kickoff stays a restart`)
+      assert.deepEqual([ph.restart.kind,ph.restart.team],['kickoff',1])
+      assert.equal(rig.squad.untouched,null)
+      assert.ok(rig.squad.kickoffSupport,`${size}v${size} kickoff support stays`)
+      assert.ok(rig.squad.handoff,`${size}v${size} kickoff human taker stays`)
+      rig.frame()
+      assert.equal(match.getState().phase.kind,'restart')
+    } finally { inputManager.clearHeld(); rig.dispose() }
+  })
+}
+console.log('F5 restart timer removal and 1v1/2v2 centre drop checks passed')
+
 {
   const state=()=>match.getState(), random=Math.random
-  let redGoals=0, blueGoals=0, timeouts=0
+  let redGoals=0, blueGoals=0, stalled=0
   for(let size=1;size<=5;size++) for(const difficulty of ['easy','normal','hard']) {
     let touched=false, quiet=0, score=0, taker=0, current=null, age=0
     const at=`${size}v${size} ${difficulty}`
@@ -1786,15 +1917,19 @@ const {createRig,playMatch,withSeed,DT}=await import('./match-sim.mjs')
       const total=goals+away
       assert.ok(total-score===0 || total-score===1 && !taker,`${at}: one goal, one point`)
       if(total>score) {
-        taker=now.result==='goal'?-1:1
-        if(taker<0) redGoals++
+        const kickoffSide=now.result==='goal'?-1:1
+        if(kickoffSide<0) redGoals++
         else blueGoals++
+        // 1v1/2v2 restart with a centre drop in open play instead of a kickoff restart.
+        taker=size>=3?kickoffSide:0
       }
       score=total
       if(now!==current) {
-        if(current?.kind==='restart' && now.kind==='restart' && age>=4) {
-          assert.notEqual(now.restart.team,current.restart.team,`${at}: a late restart changes team`)
-          timeouts++
+        if(size<=2&&current?.kind==='result'&&now.kind==='restart') assert.fail(`${at}: 1v1/2v2 kickoff after a goal must be a centre drop, not a restart`)
+        if(now.kind==='restart') assert.notEqual(now.restart.reason,'late',`${at}: dead-ball restarts never time out`)
+        if(current?.kind==='restart' && now.kind==='restart' && age>=4 && !now.restart.reason) {
+          assert.equal(now.restart.team,current.restart.team,`${at}: no automatic restart turnover`)
+          assert.equal(now.restart.kind,current.restart.kind,`${at}: stalled restart keeps its kind`)
         }
         if(taker && now.kind==='restart') {
           assert.deepEqual([now.restart.kind,now.restart.team],['kickoff',taker],`${at}: kickoff after a goal`)
@@ -1804,13 +1939,15 @@ const {createRig,playMatch,withSeed,DT}=await import('./match-sim.mjs')
         age=0
       }
       age+=DT
-      // Red may take as long as it likes over a kickoff.
-      if(now.kind==='restart' && !(now.restart.kind==='kickoff' && now.restart.team===1)) assert.ok(age<4.1,`${at}: restart overran`)
+      if(now.kind==='restart' && now.restart.team>0 && !now.restart.reason && age>4) stalled++
+      // Red may take as long as it likes over a restart; blue AI still releases on its own short delay.
+      if(now.kind==='restart' && now.restart.team<0 && !now.restart.reason) assert.ok(age<4.1,`${at}: blue restart overran`)
     }})
     assert.ok(result.fullTime,`${at}: reaches full time`)
     assert.equal(result.goals+result.away,score)
   }
-  assert.ok(redGoals && blueGoals && timeouts,'The matches must exercise goals and late restarts')
+  assert.ok(redGoals && blueGoals,'The matches must exercise goals at both ends')
+  assert.ok(stalled>0,'Whole matches exercise dead-ball restarts held past the old limit')
   assert.deepEqual(playMatch({seed:7}),playMatch({seed:7}),'One seed, one match')
   assert.equal(Math.random,random)
 
@@ -1830,7 +1967,7 @@ const {createRig,playMatch,withSeed,DT}=await import('./match-sim.mjs')
   })
   run(5,({rig,put,open,until})=>{
     open()
-    put(12,0.85,0,2)
+    put(rig.bounds.halfLength-1.6,0.85,0,2)
     rig.frame(undefined,['away-glove'])
     assert.deepEqual(restart(),['keeper',-1],'Blue catches a glove contact')
     until('playing',3)
@@ -1853,7 +1990,7 @@ const {createRig,playMatch,withSeed,DT}=await import('./match-sim.mjs')
   run(5,({rig,put,open,until})=>{
     for(const [side,taker] of [[1,-1],[-1,1]]) {
       open()
-      put(side*14.5,0.3,0)
+      put(side*(rig.bounds.halfLength+0.9),0.3,0)
       rig.frame()
       assert.equal(state().phase.result,side>0?'goal':'away')
       until('restart',3.5)
@@ -1861,15 +1998,16 @@ const {createRig,playMatch,withSeed,DT}=await import('./match-sim.mjs')
     }
     open()
     rig.squad.lastTeam=-1
-    put(0,0.3,9.5)
+    put(0,0.3,rig.bounds.halfWidth+0.9)
     rig.frame()
     assert.deepEqual(restart(),['line',1])
-    const late=state().phase
-    for(let t=0;t<4.1 && state().phase===late;t+=DT) rig.frame()
-    assert.deepEqual(restart(),['line',-1],'A late kick-in changes team')
+    const stalled=state().phase
+    for(let t=0;t<6;t+=DT) rig.frame()
+    assert.equal(state().phase,stalled,'A dead-ball kick-in never times out')
+    assert.deepEqual(restart(),['line',1])
 
     open()
-    put(-12,0.8,0,-1)
+    put(-(rig.bounds.halfLength-1.6),0.8,0,-1)
     rig.frame(undefined,['home-glove'])
     assert.deepEqual(restart(),['keeper',1],'A slow ball on the glove is held')
     for (let i=0;i<20;i++) rig.frame()
@@ -1890,18 +2028,18 @@ const {createRig,playMatch,withSeed,DT}=await import('./match-sim.mjs')
 
     open()
     rig.squad.lastTeam=-1
-    put(-13,0.8,3,-8)
+    put(-(rig.bounds.halfLength-0.6),0.8,3,-8)
     rig.frame(undefined,['home-glove'])
     assert.equal(state().phase.kind,'playing','A fast ball is not held')
-    put(-14.5,0.3,4)
+    put(-(rig.bounds.halfLength+0.9),0.3,4)
     rig.frame()
     assert.deepEqual(restart(),['corner',-1])
 
     // Contacts come after the goal check, so the glove cannot take the goal back.
     open()
-    put(-13.5,0.3,0)
+    put(-(rig.bounds.halfLength-0.1),0.3,0)
     rig.frame()
-    put(-13.9,0.3,0,-1)
+    put(-(rig.bounds.halfLength+0.3),0.3,0,-1)
     rig.frame(undefined,['home-glove'])
     assert.equal(state().phase.result,'away')
   })
@@ -1912,7 +2050,7 @@ const {createRig,playMatch,withSeed,DT}=await import('./match-sim.mjs')
     assert.equal(state().phase.result,'miss')
     until('playing',2)
     rig.frame()
-    put(11,0.8,3,-2)
+    put(rig.bounds.halfLength-2.6,0.8,3,-2)
     rig.frame(undefined,['goalkeeper'])
     rig.frame()
     assert.equal(state().phase.result,'save')
@@ -2066,14 +2204,14 @@ console.log('Blue keeper checks passed')
   setMode(0)
   setMode(5)
   const keeper = new KeeperMotion()
-  const attack = { controllingBall:true, ballPosition:{x:11,y:0.17,z:0}, ballVelocity:{x:0,y:0,z:0} }
-  for (let i=0;i<45;i++) keeper.update(attack,13,p.goalWidth,1/60,false)
+  const attack = { controllingBall:true, ballPosition:{x:line-2.6,y:0.17,z:0}, ballVelocity:{x:0,y:0,z:0} }
+  for (let i=0;i<45;i++) keeper.update(attack,line-0.6,p.goalWidth,1/60,false)
   assert.ok(keeper.advance > 1 && keeper.scoop > 0.8, 'Close down a dribble and lower the gloves')
   const high = new KeeperMotion()
-  const flight = { controllingBall:false, ballPosition:{x:6,y:1.3,z:0}, ballVelocity:{x:14,y:3.5,z:0} }
+  const flight = { controllingBall:false, ballPosition:{x:line-7.6,y:1.3,z:0}, ballVelocity:{x:14,y:3.5,z:0} }
   let peak = 0, jumped = false, sawPrepare = false
   for(let i=0;i<42;i++) {
-    high.update(flight,13,p.goalWidth,1/60,false)
+    high.update(flight,line-0.6,p.goalWidth,1/60,false)
     peak = Math.max(peak, high.y)
     jumped ||= high.technique === 'jumpCatch' && high.state === 'JUMP_CATCH'
     sawPrepare ||= high.state === 'PREPARE_SAVE'
@@ -2524,33 +2662,25 @@ console.log('Blue keeper checks passed')
   deflectionScene('KeyS')
   deflectionScene('KeyD')
 
-  // 4 s limit, timeout position and scripted/headless release.
+  // No 4 s turnover: a keeper holding the ball keeps it for as long as the human likes.
   withSeed(1,()=>{
     const rig=captureRed(5)
     const {ball,frame,keepers}=rig
     const redMotion=keepers.find(k=>k.x<0).motion
-    let frames=0, timeout=null
     inputManager.setStick({x:1,z:0})
     try {
-      for(let i=0;i<260;i++){
+      for(let i=0;i<380;i++){
         if(i===150) inputManager.clearHeld()
         frame()
-        frames++
         const phase=match.getState().phase
-        if(phase.kind!=='restart' || phase.restart.kind!=='keeper' || phase.restart.team!==1){
-          timeout={phase,frames,ballX:ball.translation().x}
-          break
-        }
+        assert.equal(phase.kind,'restart',`Keeper hold stays a restart past the old limit (frame ${i})`)
+        assert.equal(phase.restart.kind,'keeper','Keeper hold keeps its kind')
+        assert.equal(phase.restart.team,1,'Keeper hold keeps the same team')
+        assert.equal(phase.restart.reason,undefined,'Keeper hold has no late reason')
+        assert.ok(Math.abs(ball.translation().y-g.homeHands.y)<0.08,'Ball stays in the keeper hands')
       }
     } finally { inputManager.clearHeld(); rig.dispose() }
-    assert.ok(timeout,'Restart limit ends the keeper hold')
-    assert.equal(timeout.phase.kind,'restart','Timeout turns over to a restart')
-    assert.equal(timeout.phase.restart.kind,'indirect','Timeout becomes an indirect restart')
-    assert.equal(timeout.phase.restart.team,-1,'Timeout turns over to the opponent')
-    assert.equal(timeout.phase.restart.reason,'late','Timeout reason is late')
-    assert.ok(timeout.frames>=235 && timeout.frames<=245,`Timeout fires at 4 s (${timeout.frames} frames)`)
-    assert.ok(timeout.phase.restart.x>timeout.ballX-1.2 && timeout.phase.restart.x>=-(line-PENALTY_RADIUS)-0.05,'Timeout restart uses the keeper current position')
-    assert.equal(redMotion.invalidTransitions,0,'Red keeper carry/timeout has no invalid transitions')
+    assert.equal(redMotion.invalidTransitions,0,'Red keeper carry/long hold has no invalid transitions')
   })
   withSeed(1,()=>{
     const rig=captureRed(3)
@@ -2767,14 +2897,15 @@ console.log('Blue keeper checks passed')
   assert.equal(celebrationDuration(),2.8,'1v1 uses match celebration duration')
 
   // GoalCamera keyframes, bounds, side mirroring, scorer targeting and fallback.
-  const pitch={halfLength:13.6,halfWidth:8.6,goalWidth:4.4,goalHeight:2.1,goalDepth:1.5}
+  const pitch={halfLength:line,halfWidth:pitchHalfWidth,goalWidth:p.goalWidth,goalHeight:p.goalHeight,goalDepth:p.goalDepth}
+  const keeperX=line-1
   const sceneBase=(over={})=>({
     duration:2.8, elapsed:0, goalSide:1,
     scorer:{team:1,number:10,ownGoal:false}, controlledNumber:10,
     playerPosition:{x:-4,z:2},
     fieldPlayers:[{x:-4,z:2,side:1,number:10},{x:6,z:-1,side:1,number:7},{x:8,z:0,side:-1,number:9}],
-    keepers:[{team:1,x:-12.6,z:0},{team:-1,x:12.6,z:0}],
-    ballPosition:{x:13.9,y:0.8,z:1.4},
+    keepers:[{team:1,x:-keeperX,z:0},{team:-1,x:keeperX,z:0}],
+    ballPosition:{x:line+0.3,y:0.8,z:1.4},
     netImpact:{y:0.85,z:1.4,speed:18,delay:0.05},
     pitch,
     ...over,
@@ -2811,10 +2942,10 @@ console.log('Blue keeper checks passed')
   const heroBlueAi=camera.sample(sceneBase({elapsed:1.4,goalSide:-1,scorer:{team:-1,number:9,ownGoal:false}}))
   assert.ok(Math.hypot(heroBlueAi.target.x-8,heroBlueAi.target.z)<0.5,'AI blue scorer framed')
   const heroKeeper=camera.sample(sceneBase({elapsed:1.4,goalSide:-1,scorer:{team:-1,number:1,ownGoal:true}}))
-  assert.ok(Math.hypot(heroKeeper.target.x-12.6,heroKeeper.target.z)<0.7,'keeper scorer framed')
+  assert.ok(Math.hypot(heroKeeper.target.x-keeperX,heroKeeper.target.z)<0.7,'keeper scorer framed')
   const heroFallback=camera.sample(sceneBase({elapsed:1.4,scorer:null}))
   assert.ok(heroFallback.anchor.fallback,'missing scorer uses fallback')
-  assert.ok(Math.abs(heroFallback.anchor.x-(13.6-2.4))<1e-6,'fallback sits in the goalmouth area')
+  assert.ok(Math.abs(heroFallback.anchor.x-(line-2.4))<1e-6,'fallback sits in the goalmouth area')
   assert.ok(Math.hypot(heroFallback.target.x-heroFallback.anchor.x,heroFallback.target.z-heroFallback.anchor.z)<0.5,'fallback camera targets the goalmouth')
   const heroMissing=camera.sample(sceneBase({elapsed:1.4,scorer:{team:1,number:99,ownGoal:false}}))
   assert.ok(heroMissing.anchor.fallback,'unknown scorer number falls back')
@@ -2836,8 +2967,8 @@ console.log('Blue keeper checks passed')
     assert.ok(pose.active,`active at ${t}`)
     assert.ok(finitePose(pose),`finite camera at ${t}`)
     assert.ok(pose.position.y>=0.7&&pose.position.y<=12,`camera above ground at ${t}`)
-    assert.ok(Math.abs(pose.position.x)<=12.8,`camera inside pitch x at ${t} (${pose.position.x})`)
-    assert.ok(Math.abs(pose.position.z)<=7.72,`camera inside pitch z at ${t} (${pose.position.z})`)
+    assert.ok(Math.abs(pose.position.x)<=line-0.8,`camera inside pitch x at ${t} (${pose.position.x})`)
+    assert.ok(Math.abs(pose.position.z)<=pitchHalfWidth-0.88,`camera inside pitch z at ${t} (${pose.position.z})`)
     assert.ok(pose.zoom>=0.8&&pose.zoom<=2.4,`zoom range at ${t}`)
     assert.ok(pose.target.y>=0.1&&pose.target.y<=4.1,`target y at ${t}`)
   }
@@ -2862,12 +2993,12 @@ console.log('Blue keeper checks passed')
   assert.equal(zero.active,false); assert.ok(finitePose(zero))
 
   // Impact framing tracks the real ball once it is inside the goal and frames it near screen centre.
-  const inGoalScene=sceneBase({elapsed:0.3,ballPosition:{x:14.2,y:0.75,z:1.7},netImpact:{y:1.1,z:1.1,speed:16,delay:0.05}})
+  const inGoalScene=sceneBase({elapsed:0.3,ballPosition:{x:line+0.6,y:0.75,z:1.7},netImpact:{y:1.1,z:1.1,speed:16,delay:0.05}})
   const framed=impactPoint(inGoalScene)
-  assert.ok(Math.abs(framed.x-14.2)<1e-6 && Math.abs(framed.y-0.75)<1e-6 && Math.abs(framed.z-1.7)<1e-6,'impact point uses the real ball inside the goal')
+  assert.ok(Math.abs(framed.x-(line+0.6))<1e-6 && Math.abs(framed.y-0.75)<1e-6 && Math.abs(framed.z-1.7)<1e-6,'impact point uses the real ball inside the goal')
   const framedPose=camera.sample(inGoalScene)
   assert.ok(Math.hypot(framedPose.target.x-framed.x,framedPose.target.y-framed.y,framedPose.target.z-framed.z)<1e-6,'impact camera targets the ball/impact point')
-  const flightPose=camera.sample(sceneBase({elapsed:0.3,ballPosition:{x:10,y:0.8,z:2.2},netImpact:{y:1.25,z:-1.1,speed:16,delay:0.05}}))
+  const flightPose=camera.sample(sceneBase({elapsed:0.3,ballPosition:{x:line-3.6,y:0.8,z:2.2},netImpact:{y:1.25,z:-1.1,speed:16,delay:0.05}}))
   assert.ok(Math.abs(flightPose.target.z+1.1)<0.01 && Math.abs(flightPose.target.y-1.25)<0.01,'impact target uses netImpact while the ball is in flight')
   const {PerspectiveCamera,Vector3}=await import('three')
   const desktop=new PerspectiveCamera(44,1280/800,0.1,200)
@@ -2886,17 +3017,17 @@ console.log('Blue keeper checks passed')
   assert.ok(Math.abs(phoneNdc.x)<0.5 && Math.abs(phoneNdc.y)<0.5,'impact focus stays on screen on phone landscape')
 
   // 1v1 uses the small goals: impact/fallback targets stay inside the small goal mouth.
-  const smallPitch={halfLength:13.6,halfWidth:8.6,goalWidth:1.6,goalHeight:1.2,goalDepth:0.9}
-  const smallBall=impactPoint(sceneBase({elapsed:0.3,pitch:smallPitch,ballPosition:{x:14.1,y:0.6,z:0.62},netImpact:{y:0.75,z:0.55,speed:14,delay:0.04}}))
+  const smallPitch={halfLength:line,halfWidth:pitchHalfWidth,goalWidth:1.6,goalHeight:1.2,goalDepth:0.9}
+  const smallBall=impactPoint(sceneBase({elapsed:0.3,pitch:smallPitch,ballPosition:{x:line+0.5,y:0.6,z:0.62},netImpact:{y:0.75,z:0.55,speed:14,delay:0.04}}))
   assert.ok(Math.abs(smallBall.z)<=smallPitch.goalWidth/2+0.2 && smallBall.y<=smallPitch.goalHeight,'1v1 ball impact point stays in the small goal mouth')
-  const smallPredicted=impactPoint(sceneBase({elapsed:0.3,pitch:smallPitch,ballPosition:{x:11,y:0.6,z:2.2},netImpact:{y:2.5,z:1.4,speed:14,delay:0.04}}))
+  const smallPredicted=impactPoint(sceneBase({elapsed:0.3,pitch:smallPitch,ballPosition:{x:line-2.6,y:0.6,z:2.2},netImpact:{y:2.5,z:1.4,speed:14,delay:0.04}}))
   assert.ok(Math.abs(smallPredicted.z)<=smallPitch.goalWidth/2-0.2+1e-9,'predicted 1v1 impact z stays inside the small goal')
   assert.ok(smallPredicted.y<=smallPitch.goalHeight-0.12+1e-9,'predicted 1v1 impact y stays below the small crossbar')
-  const smallImpact=camera.sample(sceneBase({elapsed:0.3,pitch:smallPitch,ballPosition:{x:14.1,y:0.6,z:0.62}}))
+  const smallImpact=camera.sample(sceneBase({elapsed:0.3,pitch:smallPitch,ballPosition:{x:line+0.5,y:0.6,z:0.62}}))
   assert.ok(finitePose(smallImpact) && Math.abs(smallImpact.target.z)<=smallPitch.goalWidth/2+0.2,'1v1 impact camera target inside the small goal')
-  const smallHero=camera.sample(sceneBase({elapsed:1.4,pitch:smallPitch,scorer:null,fieldPlayers:[],ballPosition:{x:14,y:0.6,z:0.4}}))
+  const smallHero=camera.sample(sceneBase({elapsed:1.4,pitch:smallPitch,scorer:null,fieldPlayers:[],ballPosition:{x:line+0.4,y:0.6,z:0.4}}))
   assert.ok(smallHero.anchor.fallback && Math.abs(smallHero.anchor.z)<=smallPitch.goalWidth/2,'1v1 fallback anchor inside the small goal mouth')
-  assert.ok(smallHero.position.y>=0.7 && Math.abs(smallHero.position.x)<=12.8 && Math.abs(smallHero.position.z)<=7.72,'1v1 hero camera stays inside bounds')
+  assert.ok(smallHero.position.y>=0.7 && Math.abs(smallHero.position.x)<=line-0.8 && Math.abs(smallHero.position.z)<=pitchHalfWidth-0.88,'1v1 hero camera stays inside bounds')
 
   // Keepers freeze while play is stopped, so result duration (1.65 s vs 2.8 s) cannot change kickoff.
   {
@@ -3179,7 +3310,7 @@ console.log('Blue keeper checks passed')
     assert.deepEqual(inputManager.getMoveDirection(), DIR(0.5, 0), 'left stick analog direction')
     assert.equal(inputManager.isSprinting(), false)
     let moveState = { position: { x: 0, z: 0 }, velocity: { x: 0, z: 0 }, facing: Math.PI / 2 }
-    for (let i = 0; i < 60; i++) updateMovement(moveState, inputManager.getMoveDirection(), inputManager.isSprinting(), 1 / 60, 13.6, 8.6)
+    for (let i = 0; i < 60; i++) updateMovement(moveState, inputManager.getMoveDirection(), inputManager.isSprinting(), 1 / 60, line, pitchHalfWidth)
     assert.ok(near(Math.hypot(moveState.velocity.x, moveState.velocity.z), 0.5 * 6.4, 0.05), '0.5 stick moves at 3.2 m/s walk')
     pad.axes = [0.1, 0.1]; poll(2020)
     assert.deepEqual(inputManager.getMoveDirection(), DIR(), 'inside dead zone is neutral')
@@ -3191,7 +3322,7 @@ console.log('Blue keeper checks passed')
     pad.axes = [0.6, 0.8]; poll(2040)
     assert.ok(inputManager.isSprinting(), 'magnitude > 0.9 sprints')
     moveState = { position: { x: 0, z: 0 }, velocity: { x: 0, z: 0 }, facing: Math.PI / 2 }
-    for (let i = 0; i < 60; i++) updateMovement(moveState, inputManager.getMoveDirection(), inputManager.isSprinting(), 1 / 60, 13.6, 8.6)
+    for (let i = 0; i < 60; i++) updateMovement(moveState, inputManager.getMoveDirection(), inputManager.isSprinting(), 1 / 60, line, pitchHalfWidth)
     assert.ok(near(Math.hypot(moveState.velocity.x, moveState.velocity.z), 9.2, 0.05), 'full stick moves at 9.2 m/s sprint')
     pad.axes = [2, 0]; poll(2050)
     assert.ok(near(inputManager.getMoveDirection().x, 1, 1e-9) && near(inputManager.getMoveDirection().z, 0, 1e-9), 'analog magnitude clamped to 1')
@@ -3576,13 +3707,135 @@ console.log('Blue keeper checks passed')
   console.log('Special shot checks passed')
 }
 
+// Special shot while moving: held movement and prior velocity must not whiff the kick.
+{
+  const M=await import('./src/game/systems/Match.ts')
+  const {createRig}=await import('./match-sim.mjs')
+  const full=()=>{for(let i=0;i<20;i++)M.recordStrike('tackle',1)}
+  for(const size of [1,2,5]){
+    const rig=createRig({size})
+    const {frame,ball,state,squad}=rig
+    const still=()=>()=>({move:{x:0,z:0},strike:null})
+    for(let i=0;i<600&&M.match.getState().phase.kind!=='restart';i++)frame(still())
+    M.resumePlay(); ball.setEnabled(true)
+    squad?.players.forEach(q=>{q.x=-12;q.cooldown=99})
+    frame(still())
+    // End of a dribble in the attacking half: moving at sprint speed with the ball just ahead.
+    state.position={x:4,z:0}; state.velocity={x:9.2,z:0}; state.facing=Math.PI/2
+    g.playerPosition.set(4,0.66,0); g.playerFacing=Math.PI/2; g.controllingBall=true
+    ball.setTranslation({x:4.7,y:0.18,z:0},true); ball.setLinvel({x:9.2,y:0,z:0},true)
+    g.ballPosition.set(4.7,0.18,0); g.ballVelocity.set(9.2,0,0)
+    full()
+    const specialBefore=g.specialStrikeId
+    let started=false, kicks=0, specialKicks=0, seen=g.strikeId, windupDrift=0
+    for(let i=0;i<150;i++){
+      // Keep the movement key held through the close-up and wind-up; press X on the first frame.
+      frame(()=>({move:{x:1,z:0},strike:null,special:i===0}))
+      if(M.match.getState().special)started=true
+      if(g.strikeId!==seen){
+        seen=g.strikeId
+        if(g.strikeKind==='kick'){kicks++; if(g.specialStrikeId>specialBefore)specialKicks++}
+      }
+      if(started&&!g.ballActionConsumed)windupDrift=Math.max(windupDrift,Math.hypot(state.position.x-4,state.position.z))
+      if(specialKicks)break
+    }
+    assert.ok(started,`${size}v${size}: moving special close-up starts`)
+    assert.equal(kicks,1,`${size}v${size}: moving special shot kicks exactly once`)
+    assert.equal(specialKicks,1,`${size}v${size}: one special strike`)
+    assert.ok(g.specialStrikeId>specialBefore&&g.specialStrikeId===g.strikeId,`${size}v${size}: specialStrikeId advances`)
+    assert.ok(windupDrift<0.05,`${size}v${size}: shooter feet stay planted during the special wind-up (${windupDrift.toFixed(2)} m)`)
+    const v=ball.linvel()
+    assert.ok(Math.hypot(v.x,v.y,v.z)>25,`${size}v${size}: ball receives the special velocity`)
+    assert.equal(g.specialShot,false,`${size}v${size}: special flag clears after the strike`)
+    rig.dispose()
+  }
+  console.log('Moving special shot checks passed')
+}
+
+// Keeper handling: committed catches use the predictor's threshold and always catch or clear decisively.
+{
+  const {Vector3}=await import('three')
+  const {resolveContact}=await import('./src/game/systems/KeeperHandling.ts')
+  const {catchSpeedLimit,keeperAttributes}=await import('./src/game/systems/KeeperConfig.ts')
+  const {SaveChoice}=await import('./src/game/systems/KeeperPrediction.ts')
+  const ratings={...keeperAttributes}
+  const bounds=getFieldBounds(p)
+  const limit=catchSpeedLimit(ratings,1)
+  const below=limit-0.2, above=limit+0.2
+  const fakeBody=(x,team,vx,vy=0,vz=0)=>{
+    let v={x:vx,y:vy,z:vz}
+    const at={x,y:1,z:0}
+    return {
+      translation:()=>at, linvel:()=>({...v}),
+      setLinvel:next=>{v={...next}}, applyImpulse:()=>{}, setAngvel:()=>{}, mass:()=>b.mass,
+    }
+  }
+  const fakeMotion=(selectedAction,{roll=0,lateral=0}={})=>({
+    selectedAction, skill:1, ratings, roll, lateral, catchable:false,
+    view:{opponent:false,lane:0},
+  })
+  const goalX=line-1.5
+  const strike=(team,action,part,{speed,post=0.1,handsZ=0.05,roll=0}={})=>{
+    g[team>0?'homeHands':'awayHands'].set(-team*goalX,1,handsZ)
+    const body=fakeBody(-team*goalX,team,-team*post,0,0)
+    const incoming=new Vector3(-team*speed,0,0)
+    const motion=fakeMotion(action,{roll})
+    const outcome=resolveContact(body,part,team,bounds,incoming,motion)
+    return {outcome,v:body.linvel(),motion}
+  }
+  assert.ok(below>15&&above<17,`Shared catch limit stays in the normal range (${limit.toFixed(2)})`)
+  // Prediction and handling agree at the shared threshold.
+  const path={target:{y:1,time:0.5},onGoal:true,divingReachable:true,allowedHeight:2}
+  const viewAt=speed=>({velocity:new Vector3(-speed,0,0),opponent:false,attacker:10})
+  assert.equal(new SaveChoice().choose(path,viewAt(below),0,ratings,1),'standingCatch','Prediction picks catch below threshold')
+  assert.equal(new SaveChoice().choose(path,viewAt(above),0,ratings,1),'parry','Prediction picks parry above threshold')
+  for(const action of ['standingCatch','lowCatch','jumpCatch']){
+    const low=strike(1,action,'glove',{speed:below})
+    assert.equal(low.outcome,'catch',`${action} just below threshold catches (${below.toFixed(2)}/{limit.toFixed(2)})`)
+    assert.equal(low.motion.catchable,true,`${action} marks the ball catchable below threshold`)
+    // Just above threshold, even after a weak contact response, must clear away from goal, never spill.
+    const high=strike(1,action,'glove',{speed:above,post:0.1})
+    assert.equal(high.outcome,'parry',`${action} just above threshold parries, not spills`)
+    assert.equal(high.motion.catchable,false,`${action} is not catchable above threshold`)
+    assert.ok(high.v.x>0,`${action} clearance goes away from the red goal (x=${high.v.x.toFixed(2)})`)
+    const energy=Math.hypot(high.v.x,high.v.y,high.v.z)
+    assert.ok(energy>above*0.55,`${action} clearance is decisive (${energy.toFixed(2)} m/s)`)
+    assert.ok(high.v.x>energy*0.3,`${action} clearance is not sideways/soft (${high.v.x.toFixed(2)}/${energy.toFixed(2)})`)
+  }
+  // Glove contact at the real reference speed (central chest shot) still catches cleanly.
+  const reference=strike(1,'standingCatch','glove',{speed:Math.hypot(14,5)})
+  assert.equal(reference.outcome,'catch','Normal-speed central shot catches')
+  // Chest/forearm/shoulder contact during a catch commitment clears decisively instead of spilling.
+  for(const [part,handsZ] of [['keeper',0.05],['chest',0.8],['forearm',0.8]]){
+    const r=strike(1,'standingCatch',part,{speed:below,handsZ})
+    assert.equal(r.outcome,'parry',`${part} contact in a catch commitment clears instead of spilling`)
+    assert.ok(r.v.x>0,`${part} clearance goes away from goal`)
+  }
+  // Close chest contact within the catch envelope catches.
+  assert.equal(strike(1,'standingCatch','chest',{speed:below,handsZ:0.35}).outcome,'catch','Fresh close chest contact catches')
+  // Parry on the blue (right) goal redirects to -X (team-relative away from goal) with real energy.
+  const blue=strike(-1,'parry','glove',{speed:22,post:2})
+  assert.equal(blue.outcome,'parry','Blue power parry resolves as parry')
+  assert.ok(blue.v.x<0,'Blue parry goes away from the +X goal')
+  const blueSpeed=Math.hypot(blue.v.x,blue.v.y,blue.v.z)
+  assert.ok(blueSpeed>12&&Math.abs(blue.v.x)>blueSpeed*0.3,'Blue parry is decisive and team-relative')
+  // Block, foot and spread-block behaviour stay intact.
+  assert.equal(strike(1,'spreadBlock','chest',{speed:12}).outcome,'block','Spread block body contact stays a block')
+  assert.equal(strike(1,'spreadBlock','glove',{speed:12}).outcome,'block','Spread block glove contact stays labelled a block')
+  assert.equal(strike(1,'standingCatch','foot',{speed:12}).outcome,'foot','Foot contact stays a foot outcome')
+  const outside=fakeBody(line-1,1,-12,0,0)
+  assert.equal(resolveContact(outside,'glove',1,bounds,new Vector3(-12,0,0),fakeMotion('standingCatch')),'block','Contact outside the area stays a block')
+  g.homeHands.set(0,0,0); g.awayHands.set(0,0,0)
+  console.log('Keeper catch threshold and clearance checks passed', JSON.stringify({limit:Number(limit.toFixed(2)),below:Number(below.toFixed(2)),above:Number(above.toFixed(2))}))
+}
+
 // P1: deterministic player movement precision, bounds, collision, tackle and restart rules.
 {
   const {PLAYER_CONFIG:movePlayer}=await import('./src/game/core/GameConfig.ts')
   const {separatePlayers,defendRestart}=await import('./src/game/systems/MovementSystem.ts')
   const {normalize2D}=await import('./src/shared/utils/math.ts')
   const {CENTER_RADIUS:centerRadius}=await import('./src/game/core/FieldBounds.ts')
-  const field=getFieldBounds(p) // default 28 x 18 m pitch: halfLength 13.6, halfWidth 8.6
+  const field=getFieldBounds(p) // default 40 x 22 m pitch: halfLength 19.6, halfWidth 10.6
   const fresh=(x=0,z=0,facing=0)=>({position:{x,z},velocity:{x:0,z:0},facing})
   const speedOf=s=>Math.hypot(s.velocity.x,s.velocity.z)
   const near=(a,b,eps=1e-6)=>Math.abs(a-b)<=eps
@@ -3788,7 +4041,8 @@ console.log('Blue keeper checks passed')
 
     // AI at its clamp limit (length - 0.36) and human at its clamp: separation stays inside bounds.
     const aiLimit=field.halfLength-0.36, humanLimit=field.halfLength-movePlayer.radius
-    assert.ok(near(aiLimit,13.24,1e-9)&&near(humanLimit,13.18,1e-9),'boundary clamp constants')
+    assert.ok(near(field.halfLength,19.6,1e-9)&&near(field.halfWidth,10.6,1e-9),'default pitch bounds 40 x 22 m')
+    assert.ok(near(aiLimit,19.24,1e-9)&&near(humanLimit,19.18,1e-9),'boundary clamp constants')
     const boundary=fresh(humanLimit,0,0); boundary.velocity.x=5
     separatePlayers(boundary,[{x:aiLimit,z:0}],field)
     withinField(boundary); assert.ok(finiteState(boundary))
@@ -3993,7 +4247,7 @@ console.log('Blue keeper checks passed')
   // Changing animation code must not change simulation timing: a strike happens only at/after the contact frame.
   for(const [kind,contact] of Object.entries(CONTACT_TIME)) for(const [time,struck] of [[contact-0.012,false],[contact,true]]){
     const world=new R.World({x:0,y:-9.81,z:0})
-    world.createCollider(R.ColliderDesc.cuboid(16,0.1,10).setTranslation(0,-0.1,0))
+    world.createCollider(R.ColliderDesc.cuboid(line+4,0.1,pitchHalfWidth+2).setTranslation(0,-0.1,0))
     const ball=world.createRigidBody(R.RigidBodyDesc.dynamic().setTranslation(0,b.radius,0.7).setLinearDamping(b.linearDamping).setAngularDamping(b.angularDamping))
     world.createCollider(R.ColliderDesc.ball(b.radius).setMass(b.mass).setFriction(b.friction).setRestitution(b.restitution),ball)
     g.playerPosition.set(0,0.66,0); g.playerVelocity.set(0,0,0)
@@ -4353,6 +4607,98 @@ console.log('Blue keeper checks passed')
   stop()
 }
 console.log('Off-ball S switch edge checks passed')
+
+// F5-03: Q while the human has the ball calls a red teammate into space; off-ball switching is intact.
+{
+  const {CALL_RUN_CONFIG}=await import('./src/game/systems/SquadRestarts.ts')
+  setMode(0); setMode(5); resumePlay()
+  for(const size of [1,2]){
+    const small=new Squad(size)
+    assert.equal(small.callRunner({x:-2,z:0},bounds),undefined,`${size}v${size} has no teammate to call`)
+    assert.equal(small.callTime,0)
+    assert.equal(small.calledRunner,undefined)
+  }
+  const squad=new Squad(5)
+  const world=new R.World({x:0,y:0,z:0})
+  const ballBody=world.createRigidBody(R.RigidBodyDesc.dynamic().setTranslation(-4,b.radius,0))
+  const reds=squad.players.filter(p=>p.side>0)
+  const blues=squad.players.filter(p=>p.side<0)
+  const [deep,free,marked]=reds // #4, #7, #9
+  Object.assign(marked,{x:-1,z:4,cooldown:0})
+  Object.assign(free,{x:3,z:0,cooldown:0})
+  Object.assign(deep,{x:-6,z:4,cooldown:0})
+  // Two defenders block the marked teammate's forward lanes; the central runner is open.
+  Object.assign(blues[0],{x:3,z:5.5})
+  Object.assign(blues[1],{x:3,z:2.5})
+  Object.assign(blues[2],{x:12,z:0})
+  if(blues[3]) Object.assign(blues[3],{x:-10,z:-8})
+  for(const p of squad.players) if(p.side<0) p.cooldown=9
+  Object.assign(g,{controllingBall:true,strikeKind:null,throughPass:false})
+  g.playerPosition.set(-6,0.66,0); g.playerVelocity.set(0,0,0)
+  g.ballPosition.set(-4,b.radius,0); g.ballVelocity.set(0,0,0)
+  const ball={x:-4,z:0}
+  const number=match.getState().number, handoff=squad.handoff
+  const called=squad.callRunner(ball,bounds)
+  assert.ok(called&&called.side>0,'Q on the ball calls a red teammate')
+  assert.equal(called,free,'The open teammate ahead is chosen over the marked/deep options')
+  assert.equal(match.getState().number,number,'Calling a runner does not switch control')
+  assert.equal(squad.handoff,handoff,'Calling a runner does not hand off the human')
+  assert.equal(squad.callTime,CALL_RUN_CONFIG.duration,'Call lasts its configured time')
+  const target=squad.calledTarget
+  assert.ok(target,'Called runner has a target')
+  assert.ok(target.x>called.x&&target.x<=bounds.halfLength-CALL_RUN_CONFIG.goalMargin+1e-9,'Run target is ahead toward +X and inside the pitch')
+  assert.ok(Math.abs(target.z)<=bounds.halfWidth-CALL_RUN_CONFIG.touchlineMargin+1e-9,'Run target stays off the touchline')
+  // Movement: the called runner sprints toward target, faster than normal support.
+  squad.active=true
+  const start={x:called.x,z:called.z}
+  let sawSprint=false
+  const startGap=Math.hypot(start.x-target.x,start.z-target.z)
+  for(let i=0;i<36;i++){
+    g.ballPosition.set(ball.x,b.radius,ball.z); g.ballVelocity.set(0,0,0)
+    squad.update(ballBody,bounds,1/60)
+    if(called.animation.current==='sprint') sawSprint=true
+  }
+  const moved=Math.hypot(called.x-start.x,called.z-start.z)
+  assert.ok(moved>3,'Called runner covers more ground than normal support pace')
+  assert.ok(Math.hypot(called.x-target.x,called.z-target.z)<startGap,'Called runner moves toward the target')
+  assert.ok(sawSprint,'Called runner uses the sprint animation')
+  // Pass targeting prefers and leads the active called runner.
+  assert.equal(squad.findPass(ball,-Math.PI/2),called,'Pass prefers the called runner')
+  const angle=squad.passTarget(ball,0)
+  const lead=Math.min(CALL_RUN_CONFIG.passLead,Math.max(0,12.4-called.x))
+  assert.ok(Math.abs(angle-Math.atan2(called.x+lead-ball.x,called.z-ball.z))<1e-9,'Pass leads the called runner')
+  assert.equal(squad.receiver,called,'The called runner is the pass receiver')
+  // Expiry clears the call after its lifetime.
+  for(let i=0;i<120;i++){
+    g.ballPosition.set(ball.x,b.radius,ball.z); g.ballVelocity.set(0,0,0)
+    squad.update(ballBody,bounds,1/60)
+  }
+  assert.equal(squad.callTime,0,'Call expires after its duration')
+  assert.equal(squad.calledRunner,undefined,'Expired call leaves no runner')
+  assert.equal(squad.calledTarget,null,'Expired call clears target')
+  assert.notEqual(squad.findPass(ball,-Math.PI/2),undefined,'Normal pass selection still works')
+  // Clamped near the goal line and cleared by restart/reset.
+  for(const p of reds) Object.assign(p,{x:bounds.halfLength-2,z:0,cooldown:0})
+  for(const p of blues) p.cooldown=9
+  const beforeClamp=squad.callRunner({x:bounds.halfLength-2,z:0},bounds)
+  assert.ok(squad.calledTarget.x<=bounds.halfLength-CALL_RUN_CONFIG.goalMargin+1e-9,'Run target clamps before the goal line')
+  assert.ok(squad.calledTarget.x>=beforeClamp.x,'Clamped run target never sends the runner backwards')
+  squad.callRunner(ball,bounds)
+  squad.startRestart({kind:'line',team:1,x:0,z:bounds.halfWidth},bounds)
+  assert.equal(squad.callTime,0,'Restart clears the called run')
+  assert.equal(squad.calledRunner,undefined)
+  squad.callRunner(ball,bounds)
+  squad.reset()
+  assert.equal(squad.callTime,0,'Reset clears the called run')
+  assert.equal(squad.calledRunner,undefined)
+  assert.equal(squad.calledTarget,null)
+  world.free()
+  const chibi=readFileSync('src/game/entities/ChibiPlayer.tsx','utf8')
+  assert.match(chibi,/controllingBall\)\s*squad\?\.callRunner/,'Q on the ball calls the runner')
+  assert.match(chibi,/else squad\?\.switchPlayer/,'Q off the ball still switches player')
+  setMode(0); setMode(5)
+}
+console.log('Q called runner checks passed')
 
 // Match intro serial bumps only for new plays, never for kickoffs, goals, restarts or R in open play.
 {

@@ -1,7 +1,7 @@
 import { strikeBall } from './BallControlSystem'
 import type { Outfielder } from './Outfielder'
 import { inArea, keeperRestart, restartAngle, type Restart } from './Restarts'
-import { SquadRestarts } from './SquadRestarts'
+import { CALL_RUN_CONFIG, SquadRestarts } from './SquadRestarts'
 import type { RapierRigidBody } from '@react-three/rapier'
 import { blueSkill } from './Match'
 import { DIFFICULTY_CONFIG, SMALL_GOAL_AIM } from '../core/GameConfig'
@@ -25,19 +25,21 @@ export function clearance(from: Vec2, to: Vec2, rivals: Vec2[]) {
 export class Squad extends SquadRestarts {
   private wedge = { x: 0, z: 0, time: 0 }
 
-  /** The red teammate who best matches the direction the human faces. */
+  /** The red teammate who best matches the direction the human faces, or the one called by Q. */
   findPass(ball: Vec2, facing: number, distribution = false) {
     let best = -Infinity
     let target: Outfielder | undefined
+    let called: Outfielder | undefined
     for (const p of this.players) {
       const d = distance(p, ball)
       if (p.side < 0 || d < 1.4 || d > 15) continue
       if (distribution && p.x < ball.x + 4.2) continue
+      if (p === this.calledRunner && this.callTime > 0) called = p
       const alignment = ((p.x-ball.x)*Math.sin(facing) + (p.z-ball.z)*Math.cos(facing)) / d
       const score = alignment - d * 0.025
       if (score > best) { best = score; target = p }
     }
-    return target
+    return called ?? target
   }
 
   passTarget(ball: Vec2, facing: number, through = false) {
@@ -45,7 +47,9 @@ export class Squad extends SquadRestarts {
     this.receiveTime = through ? 2.15 : 1.45
     if (!target) return facing
     // Lead the runner towards the far goal and leave room to collect the ball.
-    const lead = through ? Math.max(0, Math.min(3.4, 12.4 - target.x)) : 0
+    const called = target === this.calledRunner && this.callTime > 0
+    const lead = through ? Math.max(0, Math.min(3.4, 12.4 - target.x))
+      : called ? Math.min(CALL_RUN_CONFIG.passLead, Math.max(0, 12.4 - target.x)) : 0
     return Math.atan2(target.x + lead - ball.x, target.z - ball.z)
   }
 
@@ -65,6 +69,10 @@ export class Squad extends SquadRestarts {
 
   update(body: RapierRigidBody, bounds: FieldBounds, dt: number) {
     const ball = body.translation(), v = body.linvel(), human = game.playerPosition
+    if (this.callTime > 0) {
+      this.callTime -= dt
+      if (this.callTime <= 0) this.clearCall()
+    }
     if (this.throwing && this.untouched && !inArea(ball,this.untouched.team,bounds)) this.throwing=false
     this.active ||= game.playerVelocity.lengthSq() > 0.01 || game.strikeKind !== null
     if (!this.active) return
@@ -144,11 +152,18 @@ export class Squad extends SquadRestarts {
         x = ball.x + (length-ball.x)*0.4
         z = ball.z*0.6
       }
+      // A called runner sprints to the chosen space unless it is coming for a high pass.
+      const called = p === this.calledRunner && this.callTime > 0 && this.calledTarget &&
+        !(p === this.receiver && ball.y > 0.55)
+      if (called && this.calledTarget) {
+        x = this.calledTarget.x
+        z = this.calledTarget.z
+      }
       let dx = clamp(x,-length+0.5,length-0.5)-p.x
       let dz = clamp(z,-width+0.4,width-0.4)-p.z
       const gap = Math.hypot(dx,dz)
       const chasingThroughBall = p === this.receiver && p.side === 1 && game.throughPass
-      const pace = Math.min(gap*4, chasingThroughBall ? 7.5 : chase || p === cover ? p.side < 0 ? blueChase : skill.chase : skill.support)
+      const pace = Math.min(gap*4, called ? CALL_RUN_CONFIG.speed : chasingThroughBall ? 7.5 : chase || p === cover ? p.side < 0 ? blueChase : skill.chase : skill.support)
       dx *= pace / Math.max(0.01,gap)
       dz *= pace / Math.max(0.01,gap)
       for (let i=0; i<=this.players.length; i++) {
