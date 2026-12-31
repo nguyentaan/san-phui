@@ -16,6 +16,7 @@ import { Radar } from './Radar'
 import { Gauge } from './Gauge'
 import { FOCUS } from './touch'
 import { PauseMenu } from './PauseMenu'
+import { Scorers } from './Scorers'
 import type { MapConfig } from '../../shared/types/game'
 
 /** A key cap in the help, with its own colour. */
@@ -97,6 +98,7 @@ export function HUD({ mapConfig }: { mapConfig: MapConfig }) {
           <p className="pop low:col-start-1"><span className="strip [--strip:var(--color-ink)] text-4xl"><span className="shout">HẾT GIỜ</span></span></p>
           <p className={`low:col-start-1 mt-1 font-comic text-3xl/10 font-black ${goals > away ? 'text-team-red' : goals < away ? 'text-team-blue' : ''}`}>{champion ? 'VÔ ĐỊCH KHU PHỐ!' : goals > away ? 'ĐỘI ĐỎ THẮNG!' : goals < away ? `${blueTeam} THẮNG!` : 'HÒA!'}</p>
           <p className="low:col-start-1 font-comic text-5xl/14 font-black tabular-nums"><span className="circled"><span className="text-team-red">{goals}</span> – <span className="text-team-blue">{away}</span></span></p>
+          <Scorers className="mx-auto mt-1 max-w-64 low:col-span-2 low:col-start-1 low:row-start-4 low:max-w-none" />
           {summary && <table className="low:col-start-2 low:row-start-1 low:row-span-2 mx-auto mt-2 tabular-nums">
             <thead>
               <tr className="font-comic text-xs font-black">

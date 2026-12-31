@@ -147,7 +147,7 @@ type Phase =
 
 - **Binds:** sound
 - **Prevents:** sound or effects code changing the match.
-- **Rule:** the core emits `kick`, `post`, `goal`, `save`, `tackle`, `special`, `whistle` and `fullTime` from `src/game/core/GameEvents.ts`. Listeners play sound or effects and never call match commands. This needs a list of callbacks, not a library.
+- **Rule:** the core emits `kick`, `post`, `goal`, `save`, `tackle`, `special`, `whistle`, `fullTime` and `tick` from `src/game/core/GameEvents.ts`. Listeners play sound or effects and never call match commands. This needs a list of callbacks, not a library.
 
 ### AD-8: Every input source goes through InputManager
 
@@ -258,6 +258,8 @@ Each step ships alone and leaves the game playable. Step 1 is implemented in v0.
 Since v0.27.3 [match-sim.mjs](../match-sim.mjs) plays whole matches through `BallStep`, so the ball rules are tested. It copies the frame order (physics, contacts, player step, ball step) and the parts of `ChibiPlayer.tsx` that change the match. Change that copy when the component changes, and check `ChibiPlayer.tsx` itself by hand.
 
 Before tuning a level, run `node check-balance.mjs` (options `--size`, `--level`, `--matches`, `--seed`): it prints how often the scripted player wins. Run it again with `--run-in`, a player who never shoots and only dribbles into the goal: it should seldom win.
+
+CI runs `node check-levels.mjs`, which fails when a watched level moves more than 25 points from the win rate recorded in that file; after a meant change, record the new one.
 
 ## Deferred
 
