@@ -1,5 +1,17 @@
 # SÂN PHỦI · Version history
 
+## v0.47.2 - Winnable 5v5 on Khó, scorers at full time and a ten-second countdown
+
+- 5v5 on Khó is winnable again: blue chases at 6.5 instead of 7.4. The scripted red player wins 19 of 80 matches instead of 5 (31 in 0.39.1). A player who only runs at goal also wins more, 14 of 80 instead of 7.
+- Five-shot challenge: the goalkeeper starts at 0.94 instead of 1.05 (`CHALLENGE_CONFIG.keeperStart`), because the taller body of 0.43.0 had cut scoring shots in the first five from 38.0% to 25.4%. It is now 39.4%.
+- The full-time card names who scored, one line per team, with `×2` for repeat scorers and `(phản lưới)` for own goals.
+- A short tick for each of the last ten seconds of a match; the last three are higher and louder. It stops whenever the match clock stops.
+- Phone held upright: the name tag no longer covers the sound button.
+- The chosen level (Dễ, Vừa, Khó) is remembered after a reload.
+- Libraries load from their own file, so after a release that keeps the same libraries, returning players download about 111 KB instead of 1.27 MB (compressed).
+- CI now fails when 3v3 on Vừa or 5v5 on Dễ, Vừa or Khó moves more than 25 points from its recorded win rate (`check-levels.mjs`), and runs the goalkeeper arena at all three levels.
+- Known: 3v3 on Vừa and several other modes are still harder than in 0.39.1 because of the goalkeeper's larger body. This release does not change that.
+
 ## v0.47.0 - Phase 2–4 mocap preview (field + goalkeeper) at 1x real-time
 
 - Generated the first committed derived mocap clips from the licensed Anderson Rohr pack (raw FBX stays outside the repo): field `Dribble_01` (dribble), `Side_Foot_Kick` (pass), `Power_Kick` (shot) and goalkeeper `Goalkeeper_Save_01/02/03`, sampled at 30 fps with 1x real-time playback (each clip trims the source's 1-frame bind/T-pose lead-in while keeping real-time speed; full source duration is recorded). Each clip maps 11 joints onto the shared semi-chibi rig with finite unit-length quaternions, vertical hips bob kept and horizontal root travel stripped.
