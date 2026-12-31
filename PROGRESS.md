@@ -11,7 +11,14 @@
 - Corrected the palms-forward bind-pose anatomy after user feedback: thumbs point outward; index-to-pinky order mirrors correctly. Added a geometry-based outward-thumb regression check to `check-duel.mjs`.
 - Preview: `docs/previews/keeper-hands.png`; reproducible live game-model review at `/docs/previews/keeper-hands.html` through Vite. Measured body + outline: **7,985 triangles**, under 8,000. Existing rig, colliders and simulation are unchanged.
 - Current verification: final build, scoped Oxlint, check-duel (including the outward-thumb regression) and real Chrome browser smoke PASS (errors: `[]`). Earlier keeper-arena easy/normal/hard and keeper-scenes PASS on unchanged keeper simulation. The first browser smoke attempt failed because its injected match hook became undefined; the final re-run passed. Logs: `C:/Users/Dell/AppData/Local/Temp/opencode/hands-{build,duel,browser,scenes}.log`, `hands-arena-{easy,normal,hard}.log`; browser evidence: `hands-browser/summary.json`.
-- Status: **AWAITING USER VISUAL APPROVAL** for HH2-01/HH2-03; automated checks for HH2-02 PASS. Local checkpoint prepared after tests; preview shown before any push. No remote push performed.
+- Status: **USER APPROVED** HH2 preview; local checkpoint `344cd16` committed after tests. No remote push performed; the user requested another preview for the follow-up HH3 changes.
+
+### HH3 — Continuous joints and alternate gloves
+
+- Same branch, version `0.48.0`; Lead-only, no subagents. Criteria: HH3-01…04.
+- Added continuous weighted elbow/knee skin, shoulder-to-torso sleeve blending and wrist/sock overlaps, retaining every existing rig joint and physics anchor. Added explicit coral/mint model cache keys and assigned mint to the away keeper.
+- Added `joint-checks.mjs` for all eight outfield roster models and both keeper variants, weight normalization, six blended transitions, posed-surface finiteness/stretch and triangle limits. Live preview pages cover field/keeper neutral, bent and running poses and the mint colourway.
+- Status: **IN VERIFICATION / AWAITING USER PREVIEW APPROVAL**. Final checks and screenshots pending; no push.
 
 | Field | Value |
 |---|---|

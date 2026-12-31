@@ -1,0 +1,93 @@
+<!doctype html>
+<html lang="vi">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Preview khớp mềm · Sân Phủi</title>
+<style>
+  * { box-sizing: border-box; }
+  body { margin: 0; padding: 20px; background: #e8ece9; color: #273746; font: 15px system-ui; }
+  h1 { font-size: 23px; margin: 0; }
+  p { color: #526271; }
+  main { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; }
+  h2 { font-size: 15px; }
+  canvas { width: 100%; border-radius: 14px; }
+  button { padding: 9px 14px; border: 1px solid #718392; border-radius: 8px; background: #fff; cursor: pointer; }
+  output { display: block; margin-top: 12px; }
+</style>
+<h1>VAI · KHUỶU TAY · ĐẦU GỐI</h1>
+<p>Bề mặt liền mạch, chuyển động mềm theo khớp · model thực trong game</p>
+<button id="pose">Đổi tư thế: đứng / co tay chân / chạy</button>
+<main></main><output></output>
+<script type="module">
+  import * as THREE from 'three'
+  import { buildPlayer, BODY } from '/src/game/entities/player/PlayerRig.ts'
+  import { createPlayerClips } from '/src/game/entities/player/PlayerAnimations.ts'
+  const keeper = new URLSearchParams(location.search).has('keeper')
+  const actor = buildPlayer(keeper ? 'goalkeeper' : 'home', keeper ? 1 : 10)
+  const rest = []
+  actor.traverse(bone => { if (bone.isBone) rest.push([bone, bone.position.clone(), bone.quaternion.clone()]) })
+  const mixer = new THREE.AnimationMixer(actor)
+  const run = mixer.clipAction(createPlayerClips().run)
+  const scene = new THREE.Scene()
+  scene.background = new THREE.Color('#d5dfdf')
+  scene.add(actor, new THREE.HemisphereLight('#fff8ec', '#7d8aa5', 1.5))
+  const key = new THREE.DirectionalLight('#fff1db', 1.8)
+  key.position.set(-3, 5, 4)
+  scene.add(key)
+  const panels = []
+  for (const [label, view] of [['Toàn thân · tư thế co', 'full'], ['Vai và khuỷu tay', 'arm'], ['Đầu gối', 'knee'], ['Bàn tay', 'hand']]) {
+    const section = document.createElement('section')
+    section.innerHTML = `<h2>${label}</h2>`
+    document.querySelector('main').append(section)
+    const renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true })
+    renderer.setPixelRatio(Math.min(devicePixelRatio, 2))
+    section.append(renderer.domElement)
+    panels.push({ section, renderer, view, camera: new THREE.PerspectiveCamera(32, 1, 0.01, 30) })
+  }
+  let pose = 1
+  function render() {
+    mixer.stopAllAction()
+    for (const [bone, position, quaternion] of rest) {
+      bone.position.copy(position)
+      bone.quaternion.copy(quaternion)
+    }
+    const bent = pose === 1
+    for (const [side, sign] of [['Left', -1], ['Right', 1]]) {
+      actor.getObjectByName(`${side}Arm`).rotation.set(0, 0, sign * (bent ? 0.8 : 0.1))
+      actor.getObjectByName(`${side}Forearm`).rotation.x = bent ? -1.6 : 0
+      actor.getObjectByName(`${side}Thigh`).rotation.x = bent ? -0.65 : 0
+      actor.getObjectByName(`${side}Shin`).rotation.x = bent ? 1.5 : 0
+    }
+    if (pose === 2) { run.reset().play(); mixer.setTime(0.18) }
+    actor.updateMatrixWorld(true)
+    for (const { section, renderer, view, camera } of panels) {
+      const width = section.clientWidth, height = Math.max(280, Math.min(560, innerHeight - 230))
+      renderer.setSize(width, height)
+      camera.aspect = width / height
+      camera.zoom = view === 'full' ? 1 : Math.min(1, camera.aspect / 0.6)
+      if (view === 'full') {
+        camera.position.set(2.4, 1.3, 4.4)
+        camera.lookAt(0, 0.9, 0)
+      } else if (view === 'hand') {
+        camera.zoom = Math.min(1.6, camera.aspect / 0.42)
+        const bone = actor.getObjectByName('RightForearm')
+        const target = bone.localToWorld(new THREE.Vector3(0, -BODY.field.hand - 0.005, keeper ? 0.015 : 0.012))
+        camera.position.copy(target).add(new THREE.Vector3(-0.3, 0.08, 0.34))
+        camera.lookAt(target)
+      } else {
+        const bone = actor.getObjectByName(view === 'arm' ? 'LeftForearm' : 'LeftShin')
+        const target = bone.localToWorld(new THREE.Vector3(0, 0, 0))
+        camera.position.copy(target).add(new THREE.Vector3(view === 'arm' ? -0.9 : -0.65, 0.05, view === 'arm' ? 0.9 : 0.55))
+        camera.lookAt(target)
+      }
+      camera.updateProjectionMatrix()
+      renderer.render(scene, camera)
+    }
+    document.querySelector('h2').textContent = `Toàn thân · ${['đứng thẳng', 'co tay / co gối', 'chạy'][pose]}`
+  }
+  document.querySelector('#pose').onclick = () => { pose = (pose + 1) % 3; render() }
+  document.querySelector('output').textContent = `${keeper ? 'Thủ môn' : 'Cầu thủ'} · bấm nút để kiểm tra ba tư thế`
+  addEventListener('resize', render)
+  render()
+</script>
+</html>

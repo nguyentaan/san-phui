@@ -24,7 +24,7 @@ export function Goalkeeper({ x, pitch }: { x: number; pitch: PitchConfig }) {
   const motion = useMemo(() => Object.assign(new KeeperMotion(), {
     line:halfLength, halfWidth, height:pitch.goalHeight,
   }), [halfLength,halfWidth,pitch.goalHeight])
-  const rig = useMemo(() => createKeeper(), [])
+  const rig = useMemo(() => createKeeper(team === 1 ? 'coral' : 'mint'), [team])
   // Hidden in the close-up of a special shot, so no one stands before the lens.
   const closeUp = useStore(match, state => !!state.special)
   useEffect(() => () => disposeSkeletons(rig.root), [rig])

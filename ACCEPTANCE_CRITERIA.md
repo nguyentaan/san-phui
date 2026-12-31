@@ -18,6 +18,13 @@ This file is the verification contract for every requirement in `GOAL.md`. QA mu
 - HH2-02 (A + R): keep existing rig joints, glove centre and physics unchanged; keeper body plus outline stays under 8,000 triangles; build, lint, check-duel, keeper arena and keeper scenes pass.
 - HH2-03 (M): show the user preview images and wait for their visual approval before pushing the local commit to the PR branch.
 
+### HH3 — Continuous joints and a second keeper glove
+
+- HH3-01 (A + M): shoulder sleeves, elbows and knees deform continuously in neutral, running and bent-limb poses on field players and keepers, without detached parts or exposed joint caps; provide full-body and close-up pose previews.
+- HH3-02 (A + R): two unbranded glove colourways appear on opposing keepers, have separate cached materials/geometry as needed, and retain identical skeletons/collider anchors. Coral remains the default; mint/navy is the alternate.
+- HH3-03 (A): skin weights remain finite, normalized and use existing bones only; each affected joint has a blended transition; body plus outline remains within 8,000 triangles per tested player; build, scoped lint, check-duel, keeper arena/scenes and browser smoke pass.
+- HH3-04 (M): commit the approved HH2 checkpoint, then show HH3 previews and wait for approval before pushing.
+
 | ID | Criterion | Evidence |
 |---|---|---|
 | G-01 | `npm run build` exits 0 with no TypeScript errors (`tsc -b` strict unused checks included). Large-chunk Vite warning is allowed. | A |

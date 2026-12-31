@@ -29,15 +29,16 @@ function lookOf(team: PlayerTeam, number: number) {
 const SHIRT_U = [0, 32, 36, 40, 44, 48, 88, 128, 168, 208, 212, 216, 220, 224, 256]
 const BOUNDS = new THREE.Sphere(new THREE.Vector3(0, 0.9, 0), 1.7)
 const built = new Map<string, THREE.Group>()
+export type KeeperGloveStyle = 'coral' | 'mint'
 
 /**
  * One build per team, number and colour. Each caller gets a clone with its own bones that shares geometry, materials
  * and textures, so never change or dispose those. Only the clone's skeleton is its own.
  */
-export function buildPlayer(team: PlayerTeam, number: number, jerseyColor?: string) {
-  const key = `${team} ${number} ${jerseyColor}`
+export function buildPlayer(team: PlayerTeam, number: number, jerseyColor?: string, gloveStyle: KeeperGloveStyle = 'coral') {
+  const key = `${team} ${number} ${jerseyColor} ${gloveStyle}`
   let model = built.get(key)
-  if (!model) built.set(key, model = build(team, number, jerseyColor))
+  if (!model) built.set(key, model = build(team, number, jerseyColor, gloveStyle))
   const copy = clone(model) as THREE.Group
   const [body, line] = copy.children.filter(child => child instanceof THREE.SkinnedMesh)
   // One skeleton for both meshes, so the bones are uploaded once.
@@ -205,10 +206,10 @@ export function smoothNormals(geometry: THREE.BufferGeometry) {
   return new THREE.BufferAttribute(smooth, 3)
 }
 
-interface Part { at?: number[]; scale?: number[]; turn?: number[] | THREE.Quaternion; rect?: number[]; ink?: boolean; bare?: (v: THREE.Vector3) => boolean; paint?: (v: THREE.Vector3, color: THREE.Color) => void }
+interface Part { at?: number[]; scale?: number[]; turn?: number[] | THREE.Quaternion; rect?: number[]; ink?: boolean; bare?: (v: THREE.Vector3) => boolean; paint?: (v: THREE.Vector3, color: THREE.Color) => void; blend?: { joint: THREE.Bone; weight: (v: THREE.Vector3) => number } }
 
-/** A bone rig with every part baked into one skinned mesh, one bone per vertex, plus its ink line. */
-function build(team: PlayerTeam, number: number, jerseyColor?: string) {
+/** One skinned mesh plus ink; soft joint transitions share weights between neighbouring bones. */
+function build(team: PlayerTeam, number: number, jerseyColor: string | undefined, gloveStyle: KeeperGloveStyle) {
   const root = new THREE.Group()
   root.name = 'FootballPlayer'
   const kit = kits[team], shirt = jerseyColor ?? kit.jersey, trim = kit.trim
@@ -225,7 +226,7 @@ function build(team: PlayerTeam, number: number, jerseyColor?: string) {
   const parts: THREE.BufferGeometry[] = [], lines: number[][] = []
   const matrix = new THREE.Matrix4(), turn = new THREE.Quaternion()
   /** Places a part in its bone's space and bakes it, at rest, into the shared mesh. The geometry is used up. */
-  function add(joint: THREE.Bone, geometry: THREE.BufferGeometry, color: string, { at = [0, 0, 0], scale = [1, 1, 1], turn: rotation = [0, 0, 0], rect, ink: line = true, bare, paint }: Part = {}) {
+  function add(joint: THREE.Bone, geometry: THREE.BufferGeometry, color: string, { at = [0, 0, 0], scale = [1, 1, 1], turn: rotation = [0, 0, 0], rect, ink: line = true, bare, paint, blend }: Part = {}) {
     if (rotation instanceof THREE.Quaternion) turn.copy(rotation)
     else turn.setFromEuler(new THREE.Euler().fromArray([rotation[0], rotation[1], rotation[2]]))
     geometry.applyMatrix4(matrix.compose(new THREE.Vector3().fromArray(at), turn, new THREE.Vector3().fromArray(scale)))
@@ -251,12 +252,15 @@ function build(team: PlayerTeam, number: number, jerseyColor?: string) {
       return !bare(middle)
     })
     joint.updateWorldMatrix(true, false)
-    geometry.applyMatrix4(joint.matrixWorld)
     const index = new Uint16Array(count * 4), weight = new Float32Array(count * 4)
     for (let i = 0; i < count; i++) {
+      const second = blend ? THREE.MathUtils.clamp(blend.weight(corner.fromBufferAttribute(position, i)), 0, 1) : 0
       index[i * 4] = bones.indexOf(joint)
-      weight[i * 4] = 1
+      index[i * 4 + 1] = blend ? bones.indexOf(blend.joint) : 0
+      weight[i * 4] = 1 - second
+      weight[i * 4 + 1] = second
     }
+    geometry.applyMatrix4(joint.matrixWorld)
     geometry.setAttribute('skinIndex', new THREE.BufferAttribute(index, 4))
     geometry.setAttribute('skinWeight', new THREE.BufferAttribute(weight, 4))
     parts.push(geometry)
@@ -402,14 +406,14 @@ function build(team: PlayerTeam, number: number, jerseyColor?: string) {
         }
       }
     } else if (style === 'curly') {
-      // A crown of round curls.
-      for (let i = 0; i < 26; i++) {
-        const y = 1 - (i + 0.5) / 26 * 0.95, around = i * 2.4, r = Math.sqrt(1 - y * y)
+      // A crown of round curls (slightly larger and fewer so the hand/joint budget holds).
+      for (let i = 0; i < 21; i++) {
+        const y = 1 - (i + 0.5) / 21 * 0.95, around = i * 2.4, r = Math.sqrt(1 - y * y)
         const v = new THREE.Vector3(Math.sin(around) * r, y, Math.cos(around) * r)
         if (v.z > 0.3 && v.y < 0.66) continue
-        add(turner, ball(6, 4), color, { at: headShape(v, 1.14).toArray(), scale: [0.058, 0.056, 0.058], paint: (p, c) => { if (sheen(p)) c.copy(shine) } })
+        add(turner, ball(6, 4), color, { at: headShape(v, 1.14).toArray(), scale: [0.064, 0.062, 0.064], paint: (p, c) => { if (sheen(p)) c.copy(shine) } })
       }
-      for (const [x, y] of [[-0.085, 0.092], [0, 0.11], [0.085, 0.09]]) add(turner, ball(7, 5), color, { at: [x, 0.175 + y, 0.155], scale: [0.05, 0.043, 0.04] })
+      for (const [x, y] of [[-0.085, 0.092], [0, 0.11], [0.085, 0.09]]) add(turner, ball(6, 4), color, { at: [x, 0.175 + y, 0.155], scale: [0.05, 0.043, 0.04] })
     } else if (style === 'wolf') {
       // Blue 9: a shaggy cut with a crossed fringe and teal tips.
       lock(-0.6, 1.05, [0.065, 0.005, 0.195], 0.07, { lift: 0.075, tips: TEAL })
@@ -425,7 +429,7 @@ function build(team: PlayerTeam, number: number, jerseyColor?: string) {
     } else {
       // The keeper's cap, peak to the front, over shaggy hair.
       add(turner, shape(new THREE.SphereGeometry(1, 18, 6, 0, Math.PI * 2, 0, 1.08), v => headShape(v, 1.13)), kit.jersey, { paint: (v, c) => { if (v.y - HEAD_CENTER.y < 0.115) c.set(SHORTS) } })
-      add(turner, ball(14, 6), kit.jersey, { at: [0, 0.272, 0.185], scale: [0.105, 0.013, 0.105], turn: [0.16, 0, 0] })
+      add(turner, ball(11, 5), kit.jersey, { at: [0, 0.272, 0.185], scale: [0.105, 0.013, 0.105], turn: [0.16, 0, 0] })
       for (const s of [-1, 1]) {
         lock(s * 1.4, 0.5, [s * 0.175, -0.09, 0.02], 0.045, { lift: 0.03 })
         lock(s * 2.3, 0.35, [s * 0.165, -0.11, -0.14], 0.09)
@@ -450,23 +454,35 @@ function build(team: PlayerTeam, number: number, jerseyColor?: string) {
     const side = s < 0 ? 'Left' : 'Right'
     const arm = bone(spine, `${side}Arm`, s * size.shoulder[0], size.shoulder[1])
     const elbow = size.elbow
-    // The sleeve slopes down and out from the shoulder seam: its closed top is lowest away from the body.
-    const sleeve = shape(lathe([[0.066, -0.168], [0.062, -0.08], [0.06, -0.035], [0.05, -0.008], [0.028, 0.008], [0, 0.012]]), v => {
-      if (v.y > -0.05) v.y -= s * v.x * 0.55
+    // The sleeve rises into the torso's shoulder slope and closes at the collar line, with its top weighted to
+    // the spine so raising the arm lets the shoulder flow out of the shirt instead of opening a gap.
+    const sleeve = shape(lathe([[0.066, -0.168], [0.065, -0.09], [0.069, -0.04], [0.066, 0.004], [0.05, 0.042], [0, 0.07]]), v => {
+      const rise = THREE.MathUtils.smoothstep(v.y, -0.075, 0.045)
+      v.y -= s * v.x * 0.42
+      v.x -= s * 0.062 * rise
     })
-    add(arm, sleeve, shirt, { at: [-s * 0.008, 0, 0], bare: v => v.y > -0.085 && s * v.x < 0.02 })
+    add(arm, sleeve, shirt, {
+      at: [-s * 0.008, 0, 0], bare: v => v.y > -0.088 && s * v.x < 0.03,
+      blend: { joint: spine, weight: v => THREE.MathUtils.smoothstep(v.y, -0.1, 0.022) },
+    })
     if (number === 10 && s < 0) add(arm, lathe([[0.069, -0.125], [0.069, -0.085]]), WHITE, { ink: false })
     add(arm, lathe([[0.068, -0.176], [0.068, -0.158]], 8), trim)
-    add(arm, lathe([[0.033, -elbow], [0.041, -elbow + 0.07], [0.044, -0.14]], 8), look.skin)
     const forearm = bone(arm, `${side}Forearm`, 0, -elbow)
     const wrist = size.hand - 0.04
-    // Forearm muscle tapers from a fuller belly below the elbow to a slimmer wrist.
-    add(forearm, lathe([[0.024, -wrist], [0.033, -wrist * 0.62], [0.042, -wrist * 0.32], [0.035, -0.012], [0, 0.012]], 8), look.skin, { bare: v => v.y > 0 })
+    // A single skin surface crosses the elbow; shared rings bend instead of exposing two tube ends.
+    add(arm, lathe([
+      [0.024, -elbow - wrist], [0.033, -elbow - wrist * 0.62], [0.042, -elbow - 0.065],
+      [0.037, -elbow], [0.041, -elbow + 0.045], [0.044, -0.17], [0.044, -0.14],
+    ], 8), look.skin, {
+      bare: v => v.y > -0.17 || v.y < -elbow - wrist + 0.014,
+      blend: { joint: forearm, weight: v => 1 - THREE.MathUtils.smoothstep(v.y, -elbow - 0.065, -elbow + 0.045) },
+    })
     if (keeper) {
       // The keeper kit's glove rides the same field forearm; all offsets are relative to the shared hand centre.
       // Rounded anime glove: buried finger roots and continuous curved digits avoid detached knuckles.
       const glove = KEEPER_GLOVE.y, gz = KEEPER_GLOVE.z
-      const coral = '#FF896C', navy = '#354688', latex = '#FFF1CF'
+      const coral = gloveStyle === 'mint' ? '#71D9C2' : '#FF896C'
+      const navy = gloveStyle === 'mint' ? '#23485F' : '#354688', latex = '#FFF1CF'
       // Original unbranded colour blocking: latex palm, fabric gussets and padded coral backhand.
       const glovePaint = (v: THREE.Vector3, color: THREE.Color, centreZ: number) => {
         color.set(v.z > centreZ + 0.006 ? latex : v.z < centreZ - 0.008 ? coral : navy)
@@ -495,7 +511,7 @@ function build(team: PlayerTeam, number: number, jerseyColor?: string) {
       // Index to pinky, mirrored on the thumb side; the middle finger is longest.
       for (const [i, length] of [0.098, 0.11, 0.102, 0.079].entries()) {
         const x = s * (0.042 - i * 0.028), rootY = glove - 0.018 + (i === 3 ? 0.008 : 0)
-        add(forearm, shape(ball(8, 5), v => {
+        add(forearm, shape(ball(7, 5), v => {
           const along = 0.016 * (1 - v.y) + (v.y < 0 ? length - 0.032 : 0)
           const t = along / length
           v.set(x + v.x * (i === 3 ? 0.014 : 0.016) + s * (1.5 - i) * 0.003 * t,
@@ -530,26 +546,43 @@ function build(team: PlayerTeam, number: number, jerseyColor?: string) {
       // Strapping on two players: a wristband.
       if (s > 0 && number === (team === 'home' ? 7 : 9)) add(forearm, lathe([[0.031, -wrist], [0.038, -wrist + 0.06]]), WHITE)
       const y = -size.hand
-      // Relaxed open hand: palm, four slightly curled two-segment fingers spread across the
-      // palm (index nearest the thumb at +Z, pinky at -Z) and a two-segment thumb angled forward.
-      add(forearm, ball(6, 4), look.skin, { at: [0, y + 0.01, 0.003], scale: [0.027, 0.03, 0.038], bare: v => v.y > y + 0.022 })
-      for (const z of [-0.026, -0.009, 0.009, 0.026]) {
-        const pinky = z < -0.02, index = z > 0.02
-        const length = pinky ? 0.032 : index ? 0.04 : 0.044
-        add(forearm, ball(5, 3), look.skin, { at: [-s * 0.003, y - 0.028 - length * 0.3, z * 0.92], scale: [0.0088, length * 0.52, 0.0078], turn: [0, 0, -s * 0.16] })
-        add(forearm, ball(5, 3), look.skin, { at: [-s * 0.011, y - 0.066 - length * 0.2, z], scale: [0.0078, length * 0.44, 0.0070], turn: [0, 0, -s * 0.34] })
+      // Relaxed human hand hanging by the thigh: a rounded palm facing the body, four continuous gently
+      // curled fingers rooted inside it (index to the front, +Z) and a soft opposed thumb angled forward.
+      add(forearm, shape(ball(8, 6), v => {
+        v.x = Math.sign(v.x) * Math.abs(v.x) ** 0.85
+        v.y = Math.sign(v.y) * Math.abs(v.y) ** 0.85
+        v.z *= 1 - 0.22 * Math.max(0, v.y)
+      }), look.skin, { at: [0, y + 0.014, 0.004], scale: [0.021, 0.044, 0.037], bare: v => v.y > y + 0.018 })
+      for (const [i, length] of [0.063, 0.071, 0.066, 0.052].entries()) {
+        const z = 0.028 - i * 0.019, rootY = y - 0.004 - (i === 3 ? -0.006 : Math.abs(i - 1.5) * 0.004)
+        add(forearm, shape(ball(6, 4), v => {
+          const along = 0.017 * (1 - v.y) + (v.y < 0 ? length - 0.034 : 0)
+          const t = along / length
+          const radius = i === 3 ? 0.0078 : 0.0088
+          v.set(v.x * radius - s * 0.014 * t * t, rootY - along,
+            z + v.z * radius * 0.94 + (0.028 - z) * 0.14 * t)
+        }), look.skin, { bare: v => v.y > rootY - 0.026 })
       }
-      add(forearm, ball(5, 3), look.skin, { at: [-s * 0.01, y + 0.006, 0.032], scale: [0.012, 0.022, 0.011], turn: [-0.55, 0, -s * 0.25] })
-      add(forearm, ball(5, 3), look.skin, { at: [-s * 0.018, y - 0.02, 0.048], scale: [0.010, 0.018, 0.0095], turn: [-0.75, 0, -s * 0.3] })
+      add(forearm, shape(ball(6, 4), v => {
+        const t = (1 - v.y) / 2
+        v.set(v.x * 0.0112 - s * (0.003 + 0.012 * t), y + 0.024 - 0.052 * t,
+          0.032 + 0.018 * t + v.z * 0.0112 + 0.006 * t * t)
+      }), look.skin, { bare: v => v.y > y - 0.004 })
     }
     const thigh = bone(hips, `${side}Thigh`, s * size.hip, -0.03)
     const knee = size.knee, hem = -knee * 0.74
     add(thigh, lathe([[0.112, hem], [0.092, -knee * 0.3], [0.07, 0.01], [0, 0.045]], 10), SHORTS)
-    add(thigh, lathe([[0.044, -knee], [0.054, -knee * 0.82], [0.07, hem + 0.015]], 8), look.skin)
     const shin = bone(thigh, `${side}Shin`, 0, -knee)
-    add(shin, ball(6, 4), look.skin, { scale: [0.046, 0.05, 0.047] })
-    add(shin, lathe([[0.033, -calf], [0.041, -calf * 0.68], [0.059, -calf * 0.34], [0.05, -0.06]], 8), shirt, { at: [0, 0, -0.004] })
-    add(shin, lathe([[0.062, -0.09], [0.06, -0.058]], 8), trim, { at: [0, 0, -0.004] })
+    add(thigh, lathe([
+      [0.046, -knee - 0.08], [0.061, -knee - 0.052], [0.048, -knee],
+      [0.054, -knee + 0.045], [0.07, hem + 0.015],
+    ], 8), look.skin, {
+      bare: v => v.y < -knee - 0.058 || v.y > hem,
+      blend: { joint: shin, weight: v => 1 - THREE.MathUtils.smoothstep(v.y, -knee - 0.04, -knee + 0.045) },
+    })
+    // The sock stays below the knee blend zone, so it never pokes through the bent knee skin.
+    add(shin, lathe([[0.033, -calf], [0.041, -calf * 0.68], [0.06, -calf * 0.34], [0.056, -0.12], [0.05, -0.062]], 8), shirt, { at: [0, 0, -0.004] })
+    add(shin, lathe([[0.061, -0.125], [0.059, -0.07]], 8), trim, { at: [0, 0, -0.004] })
     // Slim boots on a clear pale sole that rests exactly on the ground.
     add(shin, ball(10, 7), kit.boots, { at: [0, -size.sole + 0.062, 0.038], scale: [0.06, 0.05, 0.12] })
     add(shin, lathe([[0.037, -0.03], [0.04, 0.045]]), kit.boots, { at: [0, -calf, -0.004] })

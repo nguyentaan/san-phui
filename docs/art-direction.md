@@ -45,6 +45,8 @@ The turf is a much used neighbourhood pitch ([Turf.ts](../src/game/scene/environ
 - Poses have a clear line of action: staggered ready stance, forward-leaning sprint, deep wind-up and full follow-through, low slide.
 - The keeper's spine, arm and leg joints drive physics, so restyle the meshes and leave the joints (`BODY.keeper`).
 - Keeper gloves use a rounded, wrist-tapered cream latex palm, coral padded backhand, blue-violet gussets/cuff and simple protective ribs. Four continuous gently curved fingers have distinct lengths; thumbs face outward in the palms-forward bind pose. Finger roots overlap inside the palm with internal outline seams suppressed. No logos, lettering or brand stripes. Keep the anime silhouette and the existing glove collider centre.
+- The home keeper uses coral/blue-violet gloves; the away keeper uses mint/navy with the same cream latex palm. Colourway is explicit in the cached model key, never a mutation of shared materials.
+- Shoulders blend sleeve vertices between torso and arm; elbow and knee skin is a continuous surface with normalized two-bone weights over a short transition. Wrists overlap the palm and lower knees tuck into the sock cuffs. Avoid exposed tube caps, separate kneecap balls and black internal outline rings; keep the existing skeleton and physics anchors.
 
 ## Names and labels
 

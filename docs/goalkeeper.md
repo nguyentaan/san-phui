@@ -4,6 +4,8 @@ Both teams have a goalkeeper in 2v2 through 5v5. Shooting practice and the chall
 
 ## Simulation and rendering
 
+Visual glove variants are selected in `Goalkeeper.tsx`: coral for the home keeper and mint/navy for the away keeper. `createKeeper` defaults to coral for existing callers; both variants use identical skeletons, glove centres and collider proxies. Shoulder/elbow/knee skin blending is render-only.
+
 Each keeper owns a `KeeperMotion` instance. Before each Rapier step, `Goalkeeper.tsx` advances it by the physics timestep, poses the shared field-player skeleton and moves the kinematic collision shapes to the resulting joint positions. `GameRuntime` shares the ball, player observations, keeper positions and hand anchors with the ball rules. React renders the scene while the simulation keeps its timers and movement in mutable objects.
 
 While play is stopped (`result` or `fullTime`), `Goalkeeper.tsx` and `match-sim.mjs` skip `KeeperMotion.update`, so keeper state, pose, position, fatigue and timers stay frozen for the whole result (2.8 s in matches, 1.65 s in practice/challenge). On the first frame of every kickoff restart, `KeeperMotion.resetForKickoff()` sets a canonical ready stance/position directly (state `READY`, depth 1, lateral 0, lock/reach/action pose cleared) without logging an invalid transition. This keeps kickoff conditions identical regardless of celebration length or a pre-goal dive, and keeps the headless and browser paths aligned.

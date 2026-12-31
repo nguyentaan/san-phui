@@ -22,7 +22,9 @@
   import * as THREE from 'three'
   import { buildPlayer, KEEPER_GLOVE } from '/src/game/entities/player/PlayerRig.ts'
 
-  const actor = buildPlayer('goalkeeper', 1)
+  const style = new URLSearchParams(location.search).get('style') === 'mint' ? 'mint' : 'coral'
+  if (style === 'mint') document.querySelector('p').textContent = 'Biến thể 2 · xanh bạc hà · xanh navy · lòng găng kem — không logo'
+  const actor = buildPlayer('goalkeeper', 1, undefined, style)
   actor.getObjectByName('LeftArm').rotation.z = -0.28
   actor.getObjectByName('RightArm').rotation.z = 0.28
   actor.updateMatrixWorld(true)

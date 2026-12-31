@@ -1,6 +1,6 @@
 import type { KeeperMotion } from '../../systems/KeeperMotion'
 import { Quaternion, Vector3 } from 'three'
-import { BODY, KEEPER_GLOVE, buildPlayer } from './PlayerRig'
+import { BODY, KEEPER_GLOVE, buildPlayer, type KeeperGloveStyle } from './PlayerRig'
 import { createFace } from './Face'
 import { PLAYER_ASSET_CONFIG } from '../../core/AssetConfig'
 
@@ -15,8 +15,8 @@ const thighY = -body.knee * 0.6
 const shinY = -body.sole * (0.09 / 0.35)
 const footY = -(body.sole - 0.075)
 
-export function createKeeper() {
-  const root = buildPlayer('goalkeeper', 1)
+export function createKeeper(gloveStyle: KeeperGloveStyle = 'coral') {
+  const root = buildPlayer('goalkeeper', 1, undefined, gloveStyle)
   root.scale.setScalar(scale)
   const joint = (name: string) => root.getObjectByName(name)!
   const hips = joint('Hips')

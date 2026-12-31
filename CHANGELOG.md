@@ -1,5 +1,12 @@
 # SÂN PHỦI · Version history
 
+## v0.48.0 - Soft player joints and alternate keeper gloves
+
+- Replace separate elbow tubes and knee spheres with continuous skin surfaces weighted across existing neighbouring bones. Anchor rounded sleeve shoulders partly to the torso; overlap the wrist/palm and sock junctions and suppress buried outline seams.
+- Add an unbranded mint/navy goalkeeper glove colourway alongside the approved coral/blue-violet design. Home keeper wears coral; away keeper wears mint. Separate model cache keys preserve each colourway without changing rig joints, glove anchors, colliders or animation timing.
+- Add `joint-checks.mjs` to verify ten roster/colourway models, normalized skin weights, six blended joint transitions, finite posed surfaces at 0–120 degrees, deformation edge stretch, colourway cache isolation and the 8,000-triangle budget.
+- Review actual game meshes at `/docs/previews/soft-joints.html` (neutral, bent and running poses; `?keeper=1`) and `/docs/previews/keeper-hands.html?style=mint`. User preview approval is required before push.
+
 ## v0.47.2 - Softer anime goalkeeper hands
 
 - Replace disconnected low-segment glove knuckles with continuous rounded fingers rooted inside the palm, individually sized index/middle/ring/pinky and a curved opposing thumb.
