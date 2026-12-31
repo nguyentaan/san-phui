@@ -122,7 +122,7 @@ export function TouchMatch() {
           {restart.reason && <span className="block text-team-red">{REASONS[restart.reason]}</span>}
           <span className="font-comic text-base font-black">{restart.team === 1 ? (keeperControl ? `ĐỎ ${playerTag(1, 1)}` : 'ĐỎ') : 'XANH'} · {RESTARTS[restart.kind]}</span>
           <span className="block text-xs">{restart.team === 1
-            ? keeperControl ? 'Cần di chuyển thủ môn · S chuyền · D ném xa' : 'Đẩy cần chọn hướng, giữ nút rồi thả'
+            ? keeperControl ? 'Kéo cần để di chuyển · Chuyền hoặc NÉM XA' : 'Đẩy cần chọn hướng, giữ nút rồi thả'
             : 'Đẩy cần để chọn vị trí'}</span>
           {/* Only the kickoff that opens a match. */}
           {restart.kind === 'kickoff' && !played && !goals && !away && clock === 180 && <span className="block text-xs font-medium landscape:hidden">Xoay ngang máy để dễ đá hơn</span>}
