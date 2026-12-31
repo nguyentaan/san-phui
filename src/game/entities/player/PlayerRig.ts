@@ -12,12 +12,15 @@ const skins = ['#F6C08F', '#E29E6C', '#C9835A', '#FFD0A2']
 const hairs = ['#171719', '#30231D', '#231E1B', '#38271E']
 const eyes = ['#5B3018', '#3E2416', '#6B4022', '#2F2A45']
 
-type Hair = 'buzz' | 'crop' | 'undercut' | 'twoFringe' | 'sidepart'
-/** Simple everyday cuts: đầu cua (buzz), short cut (crop), undercut, hai mái (twoFringe), rẽ ngôi (sidepart). */
-const styles: Hair[] = ['buzz', 'crop', 'undercut', 'twoFringe', 'sidepart']
-const slot: Record<number, number> = { 1: 0, 4: 1, 7: 2, 9: 3, 10: 4 }
+type Hair = 'buzz' | 'quiff' | 'fringe' | 'sidepart'
+/**
+ * Four simple everyday cuts from the product-owner references: a uniform buzz, a textured
+ * quiff/crop brushed up, a short forward fringe, and a neat side part. All keep faded sides.
+ */
+const styles: Hair[] = ['buzz', 'quiff', 'fringe', 'sidepart']
+const slot: Record<number, number> = { 1: 0, 4: 1, 7: 2, 9: 3, 10: 0 }
 function lookOf(team: PlayerTeam, number: number) {
-  // Spread all five cuts, skins, hair colours and eye colours across every squad, including the keeper.
+  // Spread every cut, skin, hair colour and eye colour across both squads, including the keeper.
   const seed = (slot[number] ?? number) + (team === 'away' ? 1 : team === 'goalkeeper' ? 2 : 0)
   return { hair: styles[seed % styles.length], skin: skins[seed % skins.length], color: hairs[seed % hairs.length], eye: eyes[seed % eyes.length] }
 }
@@ -242,47 +245,74 @@ function build(team: PlayerTeam, number: number, jerseyColor: string | undefined
 
   function hairdo() {
     const style = look.hair
-    const tint = new THREE.Color(look.color).lerp(new THREE.Color('#796352'), 0.12)
-    // One close-fitting scalp surface, with a clean temple taper and short nape.
-    // The cuts differ in hairline, fade and crown volume, never in hanging locks or spikes.
-    const front = style === 'crop' ? 0.52 : style === 'buzz' ? 0.61 : style === 'undercut' ? 0.64 : style === 'twoFringe' ? 0.58 : 0.66
-    add(turner, shape(new THREE.SphereGeometry(1, 24, 9, 0, Math.PI * 2, 0, Math.PI / 2), (v, i) => {
-      const row = Math.floor(i / 25) / 9
-      const angle = Math.atan2(v.z, v.x), ahead = Math.sin(angle)
-      const hairline = ahead > 0
-        ? 0.12 + (front - 0.12) * Math.min(1, ahead * 1.45)
-        : 0.12 - 0.63 * Math.min(1, -ahead * 1.4)
-      const theta = row * Math.acos(hairline)
+    const tint = new THREE.Color(look.color).lerp(new THREE.Color('#8A7761'), 0.26)
+    const faded = new THREE.Color(look.color).lerp(new THREE.Color(look.skin), 0.4)
+    // One smooth, continuous hair surface (dense grid) sculpted per cut: no separate lumps or seams.
+    const W = 30, H = 12
+    const hairline = {
+      buzz: { front: 0.6, side: 0.16, nape: -0.56 },
+      quiff: { front: 0.55, side: 0.17, nape: -0.52 },
+      fringe: { front: 0.44, side: 0.17, nape: -0.52 },
+      sidepart: { front: 0.59, side: 0.16, nape: -0.52 },
+    }[style]
+    add(turner, shape(new THREE.SphereGeometry(1, W, H, 0, Math.PI * 2, 0, Math.PI / 2), (v, i) => {
+      const row = Math.floor(i / (W + 1)) / H
+      const angle = Math.atan2(v.z, v.x), ahead = Math.sin(angle), across = Math.abs(Math.cos(angle))
+      // A fringe dips lower over the middle of the forehead and rises toward the temples.
+      const front = style === 'fringe' ? hairline.front + 0.17 * across * across : hairline.front
+      const line = ahead >= 0
+        ? hairline.side + (front - hairline.side) * THREE.MathUtils.smoothstep(ahead, 0, 0.85)
+        : hairline.side + (hairline.nape - hairline.side) * THREE.MathUtils.smoothstep(-ahead, 0, 0.85)
+      const theta = row * Math.acos(line)
       v.set(Math.cos(angle) * Math.sin(theta), Math.cos(theta), Math.sin(angle) * Math.sin(theta))
-      const crown = Math.max(0, 1 - row * row)
-      const volume = style === 'buzz' ? 1.025
-        : style === 'undercut' ? 1.012 + 0.052 * crown
-        : style === 'crop' ? 1.04
-        : style === 'twoFringe' ? 1.048
-        : 1.055
-      headShape(v, row === 1 ? 1.006 : volume)
-      if (style === 'sidepart') { v.y += crown * 0.017; v.x += crown * 0.009 }
-      else if (style === 'crop') v.y += crown * 0.006
-      else if (style === 'undercut') { v.y += crown * 0.022; v.z += crown * 0.003 }
-      else if (style === 'twoFringe') v.y += crown * 0.011
-    }), look.color, { paint: (v, color) => {
-      if (v.y > HEAD_CENTER.y + HEAD.y * 0.72) color.lerp(tint, 0.4)
-      // Narrow parts/fades are vertex colour on the same scalp mesh, so the mesh stays cheap.
-      if (style === 'sidepart' && v.x > -0.055 && v.x < -0.035 && v.z > 0.015) color.multiplyScalar(0.7)
-      if (style === 'undercut' && v.y < HEAD_CENTER.y + HEAD.y * 0.55) color.multiplyScalar(0.72)
-      if (style === 'twoFringe' && v.x > -0.016 && v.x < 0.016 && v.z > 0.02) color.multiplyScalar(0.76)
-    } })
-    if (style === 'twoFringe') {
-      // Two short rounded fringe lobes parted in the middle: the simple "hai mái" cut.
-      for (const s of [-1, 1]) {
-        add(turner, ball(8, 5), look.color, {
-          at: [s * 0.06, 0.292, 0.128],
-          scale: [0.058, 0.044, 0.038],
-          turn: [0.18, s * 0.12, s * 0.2],
-          paint: (v, color) => { if (v.y > 0.3) color.lerp(tint, 0.3) },
-        })
+      const crown = Math.max(0, 1 - row * row), up = v.y, nearEdge = THREE.MathUtils.smoothstep(row, 0.55, 1)
+      let volume = 1.03, dx = 0, dy = 0, dz = 0
+      if (style === 'buzz') {
+        volume += 0.008 * crown
+      } else if (style === 'quiff') {
+        // Brushed up and forward: a rounded roll swells over the front-top and slopes back softly.
+        // `ahead` fades to 0 at the crown pole so the top stays smooth with no pinch or dent.
+        const a = ahead * (1 - THREE.MathUtils.smoothstep(up, 0.88, 1))
+        const lift = THREE.MathUtils.smoothstep(a, -0.05, 0.62) * (1 - 0.4 * THREE.MathUtils.smoothstep(a, 0.68, 1))
+          * THREE.MathUtils.smoothstep(up, 0.15, 0.92)
+        volume += 0.085 * lift
+        dy += 0.032 * lift
+        dz += 0.02 * lift
+        dx -= 0.006 * lift * a
+      } else if (style === 'fringe') {
+        // A short fringe that falls forward over the forehead, swept a little to one side.
+        const lip = THREE.MathUtils.smoothstep(ahead, 0.4, 0.95) * nearEdge
+        volume += 0.022 * crown + 0.018 * lip
+        dz += 0.02 * lip
+        dy -= 0.008 * lip
+        dx += 0.012 * lip * (1 - across)
+      } else {
+        // A neat side part: the top rolls up and across, the part side lies flatter.
+        const roll = THREE.MathUtils.smoothstep(up, 0.25, 0.92) * THREE.MathUtils.smoothstep(row, 0.0, 0.8)
+        volume += 0.045 * roll * (0.65 + 0.35 * Math.cos(angle))
+        dy += 0.016 * roll
+        dx -= 0.014 * roll
+        dz += 0.008 * roll * Math.max(0, ahead)
       }
-    }
+      headShape(v, volume)
+      v.x += dx; v.y += dy; v.z += dz
+    }), look.color, { paint: (v, color) => {
+      // Faded sides and nape: the short hair blends gently into the skin just above the hairline.
+      const low = 1 - THREE.MathUtils.smoothstep(v.y, HEAD_CENTER.y - 0.03, HEAD_CENTER.y + HEAD.y * 0.34)
+      const side = THREE.MathUtils.smoothstep(Math.abs(v.x), HEAD.x * 0.38, HEAD.x * 0.86)
+      color.lerp(faded, THREE.MathUtils.clamp(low * side * 1.1, 0, 1) * (style === 'buzz' ? 0.95 : 0.82))
+      // Soft sheen band over the crown and a darker undertone toward the hairline.
+      if (v.y > HEAD_CENTER.y + HEAD.y * 0.74) color.lerp(tint, 0.3)
+      // Painted strand grooves that follow each cut's sweep (soft vertex-colour detail, no extra geometry).
+      const sweep = style === 'quiff' ? 2.2 : style === 'fringe' ? -1.4 : -2.6
+      const yaw = Math.atan2(v.x, v.z) + sweep * (v.y - HEAD_CENTER.y) / HEAD.y
+      const stripe = Math.round(yaw / (Math.PI * 2 / W))
+      const height = (v.y - HEAD_CENTER.y) / HEAD.y
+      if (style !== 'buzz' && height > 0.3 && height < 0.82 && (stripe & 1) === 0) color.multiplyScalar(0.93)
+      // A narrow dark part groove for the side part, running from the hairline back over the crown.
+      const part = Math.atan2(v.x + 0.045, v.z)
+      if (style === 'sidepart' && Math.abs(part + 0.42) < 0.12 && v.y > HEAD_CENTER.y + HEAD.y * 0.55) color.multiplyScalar(0.55)
+    } })
   }
 
   const calf = size.sole - 0.06

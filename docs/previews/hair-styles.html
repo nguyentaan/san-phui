@@ -1,0 +1,111 @@
+<!doctype html>
+<html lang="vi">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Preview 4 kiểu tóc · Sân Phủi</title>
+<style>
+  * { box-sizing: border-box; }
+  body { margin: 0; padding: 18px 20px; background: #e8ece9; color: #273746; font: 14px system-ui; }
+  h1 { font-size: 22px; margin: 0; }
+  p { color: #526271; margin: 6px 0 12px; }
+  main { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; }
+  h2 { font-size: 13px; margin: 8px 0 4px; color: #3d4d5a; font-weight: 600; }
+  figure { margin: 0; }
+  figcaption { text-align: center; margin-top: 5px; font-size: 12px; color: #3d4d5a; }
+  .wide { grid-column: span 2; }
+  canvas { width: 100%; border-radius: 12px; display: block; }
+  output { display: block; margin-top: 12px; color: #526271; }
+</style>
+<h1>TÓC CẦU THỦ · 4 KIỂU ĐƠN GIẢN</h1>
+<p>Theo ảnh mẫu: buzz · crop dựng · mái ngắn · rẽ ngôi — hai bên fade ngắn, không spike, không tóc dài</p>
+<main id="grid"></main>
+<output></output>
+<script type="module">
+  import * as THREE from 'three'
+  import { buildPlayer } from '/src/game/entities/player/PlayerRig.ts'
+
+  const cuts = [[1, 'Buzz · đầu cua'], [4, 'Crop dựng · vuốt lên'], [7, 'Mái ngắn · vuốt trán'], [9, 'Rẽ ngôi · chải ngang']]
+  const addLights = scene => {
+    scene.background = new THREE.Color('#d7e0dd')
+    scene.add(new THREE.HemisphereLight('#fff8ec', '#7d8aa5', 1.6))
+    const key = new THREE.DirectionalLight('#fff1db', 1.9)
+    key.position.set(-2.5, 4.5, 4)
+    const fill = new THREE.DirectionalLight('#dfebff', 1.2)
+    fill.position.set(3, 2.5, -3)
+    scene.add(key, fill)
+  }
+
+  // Home #1, #4, #7, #9 map to buzz, quiff, fringe and sidepart.
+  const heads = new THREE.Scene()
+  addLights(heads)
+  const actors = cuts.map(([number]) => {
+    const actor = buildPlayer('home', number)
+    heads.add(actor)
+    return actor
+  })
+
+  const bodies = new THREE.Scene()
+  addLights(bodies)
+  for (const [team, number] of [['goalkeeper', 1], ['home', 4]]) {
+    const actor = buildPlayer(team, number)
+    bodies.add(actor)
+  }
+
+  const grid = document.querySelector('#grid')
+  const panel = (label, wide) => {
+    const figure = document.createElement('figure')
+    figure.className = wide ? 'wide' : ''
+    figure.innerHTML = `<canvas></canvas><figcaption>${label}</figcaption>`
+    grid.append(figure)
+    const renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true })
+    renderer.setPixelRatio(Math.min(devicePixelRatio, 2))
+    figure.querySelector('canvas').replaceWith(renderer.domElement)
+    return { renderer, figure }
+  }
+
+  const panels = []
+  cuts.forEach(([, label], i) => {
+    const front = panel(`Chính diện · ${label}`)
+    panels.push({ ...front, kind: 'head', actor: actors[i], turn: 0 })
+  })
+  cuts.forEach(([, label], i) => {
+    const side = panel(`Nghiêng · ${label}`)
+    panels.push({ ...side, kind: 'head', actor: actors[i], turn: Math.PI / 2 })
+  })
+  for (const [i, [team, number]] of [['goalkeeper', 1], ['home', 4]].entries()) {
+    const view = panel(`Toàn thân · ${team === 'goalkeeper' ? 'Thủ môn' : 'Cầu thủ'} #${number}`, true)
+    panels.push({ ...view, kind: 'body', actorIndex: i })
+  }
+
+  function draw() {
+    for (const p of panels) {
+      const canvas = p.renderer.domElement
+      const width = p.figure.clientWidth || 200
+      const h = Math.round(width * (p.kind === 'body' ? 0.62 : 1.0))
+      p.renderer.setSize(width, h, false)
+      canvas.style.width = '100%'
+      canvas.style.height = `${h}px`
+      const camera = new THREE.PerspectiveCamera(30, width / h, 0.05, 40)
+      if (p.kind === 'head') {
+        actors.forEach(actor => { actor.visible = actor === p.actor })
+        p.actor.rotation.y = p.turn
+        camera.position.set(0, 1.62, 0.9)
+        camera.lookAt(0, 1.59, 0.01)
+        p.renderer.render(heads, camera)
+      } else {
+        camera.position.set(0, 1.04, 3.9)
+        camera.lookAt(0, 0.88, 0)
+        p.renderer.render(bodies, camera)
+      }
+    }
+  }
+  const counts = actors.map(actor => {
+    let triangles = 0
+    actor.traverse(object => { if (object.isSkinnedMesh) triangles += object.geometry.index.count / 3 })
+    return triangles
+  })
+  document.querySelector('output').textContent = `Tam giác mỗi cầu thủ: ${counts.map((n, i) => `#${cuts[i][0]} ${n}`).join(' · ')} (thân + nét viền, trần 8.000)`
+  addEventListener('resize', draw)
+  draw()
+</script>
+</html>

@@ -1,5 +1,13 @@
 # SÂN PHỦI · Version history
 
+## v0.48.2 - Four simple footballer haircuts (buzz, crop, fringe, side part)
+
+- Replaced the four-cut hair set with the product-owner references: `buzz` (uniform clipper cut), `quiff` (short textured crop brushed up and forward), `fringe` (short forward fringe swept slightly to one side) and `sidepart` (rolled top combed across with a dark parting groove). Every cut keeps short faded sides and a short nape; no spikes, long locks or cap.
+- Hair is now one smooth, continuous sculpted surface per player (30 × 12 grid) instead of separate blobs: the silhouette, hairline and volume are shaped per cut with smooth blends, the sides fade to the skin just above the hairline, the crown carries a soft sheen and painted strand grooves give texture without extra geometry.
+- Spread across both squads and the keeper in `lookOf`: home #1/#10 buzz, #4 quiff, #7 fringe, #9 side part; away shifts by one cut; the keeper wears the short fringe cut. Triangle budgets unchanged from the rosters: outfield 7,113–7,157 and keeper 7,819 (body + outline, limit 8,000).
+- Review sheet: `/docs/previews/hair-styles.html` with front and side close-ups of all four cuts plus full-body keeper/outfield previews. Pending product-owner visual approval before commit.
+
+## v0.48.1 - Soft anime hands, keeper gloves and continuous joints on the simplified-hair model
 ## v0.48.1 - Soft anime hands, keeper gloves and continuous joints on the simplified-hair model
 
 - Merge `feature/street-football-feedback-v046` (everyday-player base with the five simple short cuts: buzz, crop, undercut, hai mái, rẽ ngôi) into `feature/human-hands`, and re-apply the hand/glove/joint art on that new base: the old complex spikes, curls, mane, topknot and keeper cap are no longer used.

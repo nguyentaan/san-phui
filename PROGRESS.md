@@ -18,7 +18,14 @@
 - Same branch, version `0.48.0`; Lead-only, no subagents. Criteria: HH3-01…04.
 - Added continuous weighted elbow/knee skin, shoulder-to-torso sleeve blending and wrist/sock overlaps, retaining every existing rig joint and physics anchor. Added explicit coral/mint model cache keys and assigned mint to the away keeper.
 - Added `joint-checks.mjs` for all eight outfield roster models and both keeper variants, weight normalization, six blended transitions, posed-surface finiteness/stretch and triangle limits. Live preview pages cover field/keeper neutral, bent and running poses and the mint colourway.
-- Status: **IN VERIFICATION / AWAITING USER PREVIEW APPROVAL**. Final checks and screenshots pending; no push.
+- Status: **USER APPROVED** the changes on the simplified-hair model; merged `feature/street-football-feedback-v046` into `feature/human-hands` (commits `d7e1d68`, `0d04f34`, version `0.48.1`). No push yet.
+
+### HH4 — Four simple haircuts (2026-12-31)
+
+- Same branch, version `0.48.2`. Lead-only implementation and checks; user asked for previews before commit.
+- Replaced the old hair set with four cuts from the product-owner references: `buzz`, `quiff` (short crop brushed up), `fringe` (short forward fringe), `sidepart` (rolled top with part groove). All have faded short sides and short nape. The hair is one smooth sculpted 30 × 12 surface per player with vertex-painted fade, sheen and strand grooves.
+- Roster: home #1/#10 buzz, #4 quiff, #7 fringe, #9 sidepart; away shifts by one cut; keeper wears the fringe cut. Triangles: outfield 7,113–7,157, keeper 7,819 (body + outline, limit 8,000) per `joint-checks.mjs`.
+- Preview: `docs/previews/hair-styles.html` (+ saved PNG once approved). Status: **AWAITING USER VISUAL APPROVAL**; uncommitted pending approval; no push.
 
 | Field | Value |
 |---|---|
