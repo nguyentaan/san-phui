@@ -104,6 +104,12 @@ export function ChibiPlayer({ spawn, pitch, squad }: { squad?: Squad; spawn: Vec
       inputManager.discard('KeyS')
       squad?.switchPlayer(gameRuntime.ballPosition)
     }
+    // Near-ball assist: hands control to the red teammate best placed for a nearby loose ball.
+    // Still ticks its cooldown while ineligible; `canSwitch` keeps it out of actions and charges.
+    if (squad) squad.updateSwitchAssist(gameRuntime.ballPosition, gameRuntime.playerPosition, dt, canSwitch && !gameRuntime.controllingBall)
+    gameRuntime.switchAssistTarget = squad?.switchAssistTargetNumber ?? 0
+    gameRuntime.switchAssistCooldown = squad?.switchCooldown ?? 0
+    gameRuntime.switchAssistCount = squad?.assistSwitchCount ?? 0
     const charge = inputManager.readCharge()
     // Curl and low shots beat the keeper at almost any power, and a touch screen has neither.
     const input = challenge ? { ...charge, style: 'normal' as const } : charge
