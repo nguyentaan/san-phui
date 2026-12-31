@@ -12,6 +12,12 @@
 - **CH1 — everyday player look:** all players and the keeper use one close-fitting short-hair system in five cuts — buzz (đầu cua), crop, undercut, twoFringe (hai mái) and sidepart (rẽ ngôi) — with natural black/dark-brown colours, temple taper/short nape and no tall spikes, knots, long locks, cap or dyed silhouettes; adult-proportioned restrained faces (small almond eyes, relaxed brows, visible nose bridge). `BODY.field` skeleton/proportions, keeper colliders, animation contracts and the procedural/no-asset budget are unchanged.
 - Review follow-up on the merged branch: scaled team-AI formation/decision ranges to the 40×22 m pitch (F5-04 AI contract, `PITCH_AI_CONFIG`: formation share 1, AI shot range share 0.7, opponent chase share 0.4 and support share 0.25; opponent carry share 0 so deterministic tackle-step geometry stays at the tuned baseline), restoring `check-duel.mjs`'s "only running at goal won ≤ 4 of 8" 3v3 gate without loosening it; adapted the moving-special-shot fixture to F5-02 (1v1/2v2 centre drop starts in `playing`, 3v3+ starts in a kickoff `restart`); docs (`docs/architecture.md`, `docs/goalkeeper.md`, `docs/art-direction.md`, `PROGRESS.md`) updated for the F5 contracts and no-timeout restarts. All automated Node gates and balance checks recorded in the PR review evidence; browser smoke was attempted but is NOT VERIFIED/BLOCKED (captured lobby/intro/keeper/pause/reduced screenshots then stalled in CDP wait without summary output; QA to rerun in a quiet workspace). Targeted balance on the 40×22 m pitch (normal, 20 seeds from seed 1): 3v3/4v4/5v5 run-in 20/20/40% (pre-fix 95% on 3v3, 70% on 5v5; all ≤50%), scripted 5v5 normal 75% (pre-fix 85%); check-duel's 3v3 run-in gate passes (4 of 8 wins allowed, 4 observed).
 
+## v0.47.3 - Human-like player hands, keeper glove fingers and forearm taper
+
+- Reworked player hands in `PlayerRig.ts` from simple mitten blobs into readable relaxed hands: palm, four separate slightly curled two-segment fingers (index/middle/ring/pinky with individual proportions), a two-segment thumb angled forward and a tapered wrist/forearm profile. Keeps existing skin tones, outlines, wristband and kit identity; all vertices still single-bone skinned to the existing 19-bone rig with no new bones.
+- Rebuilt goalkeeper gloves with a padded palm/backhand, orange palm pad, four distinct two-segment white fingers, a two-segment thumb and a wrist strap, matching the reference glove silhouette more closely than the previous mitten blob.
+- Geometry stays procedural and low-poly within the existing 8k triangle budget (home #10: 7415 tris, goalkeeper #1: 7587 tris); `npm run build` passes and T-pose/preview checks show natural arms/hands. Version synced to **0.47.3** in `package.json`, `package-lock.json` and `index.html`.
+
 ## v0.47.2 - Winnable 5v5 on Khó, scorers at full time and a ten-second countdown
 
 - 5v5 on Khó is winnable again: blue chases at 6.5 instead of 7.4. The scripted red player wins 19 of 80 matches instead of 5 (31 in 0.39.1). A player who only runs at goal also wins more, 14 of 80 instead of 7.
@@ -191,7 +197,6 @@ Built on upstream **v0.37.1** (notebook/comic panels, Grandstander lettering, sp
   | Scripted 5v5 normal | 70% (65% in F2/F3) | 75% (4.8–2.4) `e3e349f3` | +5 pp vs 70% / +10 pp vs F2–F3 |
 
   All run-in rows stay at or below the 50% G-05 ceiling and within 15 percentage points of the F3 baseline; the scripted 5v5 normal player remains inside 0–100% and within 15 pp of both recorded baselines.
-
 
 ## v0.37.1 · New share picture and clear end cards
 

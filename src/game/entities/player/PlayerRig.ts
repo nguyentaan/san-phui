@@ -296,22 +296,39 @@ function build(team: PlayerTeam, number: number, jerseyColor?: string) {
     add(arm, lathe([[0.038, -elbow], [0.051, -elbow + 0.07], [0.052, -0.14]], 8), look.skin)
     const forearm = bone(arm, `${side}Forearm`, 0, -elbow)
     const wrist = size.hand - 0.04
-    add(forearm, lathe([[0.028, -wrist], [0.046, -wrist * 0.4], [0.036, 0], [0, 0.012]], 8), look.skin, { bare: v => v.y > 0 })
+    // Forearm muscle tapers from a fuller belly below the elbow to a slimmer wrist.
+    add(forearm, lathe([[0.026, -wrist], [0.036, -wrist * 0.62], [0.046, -wrist * 0.32], [0.037, -0.012], [0, 0.012]], 8), look.skin, { bare: v => v.y > 0 })
     if (keeper) {
       // The keeper kit's glove rides the same field forearm; all offsets are relative to the shared hand centre.
-      const glove = KEEPER_GLOVE.y
-      add(forearm, tube(0.06, 0.052, 0.07), SHORTS, { at: [0, glove + 0.077, 0.005] })
-      add(forearm, ball(10, 7), WHITE, { at: [0, glove, KEEPER_GLOVE.z], scale: [0.095, 0.115, 0.07], paint: (v, c) => { if (v.z > 0.06) c.set('#FF8A3D') } })
-      for (let i = -1; i <= 1; i++) add(forearm, ball(5, 4), WHITE, { at: [i * 0.056, glove - 0.093 + Math.abs(i) * 0.016, 0.022], scale: [0.031, 0.052, 0.036] })
-      add(forearm, ball(7, 5), WHITE, { at: [-s * 0.092, glove + 0.032, 0.03], scale: [0.03, 0.062, 0.033], turn: [0, 0, -s * 0.6] })
+      // Human-like glove: padded palm/backhand, four separate two-segment fingers, an articulated
+      // two-segment thumb and a wrist strap (low-poly so the 8k triangle budget stays intact).
+      const glove = KEEPER_GLOVE.y, gz = KEEPER_GLOVE.z
+      add(forearm, tube(0.058, 0.05, 0.062, 8), SHORTS, { at: [0, glove + 0.074, 0.004] })
+      add(forearm, ball(7, 5), WHITE, { at: [0, glove + 0.006, gz], scale: [0.082, 0.068, 0.046] })
+      add(forearm, ball(5, 3), '#FF8A3D', { at: [0, glove + 0.006, gz + 0.041], scale: [0.052, 0.043, 0.012], ink: false })
+      for (const x of [-0.061, -0.021, 0.021, 0.06]) {
+        const pinky = Math.sign(x) === s, index = Math.sign(x) === -s
+        const length = pinky ? 0.036 : index ? 0.044 : 0.047
+        add(forearm, ball(5, 3), WHITE, { at: [x, glove - 0.078 - length * 0.3, gz + 0.006], scale: [0.0205, length * 0.55, 0.022], turn: [-0.12, 0, x * 1.3] })
+        add(forearm, ball(5, 3), WHITE, { at: [x * 0.94, glove - 0.124 - length * 0.14, gz + 0.018], scale: [0.0175, length * 0.44, 0.019], turn: [-0.18, 0, x * 1.6] })
+      }
+      add(forearm, ball(5, 3), WHITE, { at: [-s * 0.072, glove + 0.004, gz + 0.026], scale: [0.023, 0.04, 0.025], turn: [-0.32, 0, -s * 0.85] })
+      add(forearm, ball(5, 3), WHITE, { at: [-s * 0.1, glove - 0.036, gz + 0.04], scale: [0.0195, 0.032, 0.021], turn: [-0.42, 0, -s * 0.75] })
     } else {
       // Strapping on two players: a wristband.
       if (s > 0 && number === (team === 'home' ? 7 : 9)) add(forearm, lathe([[0.031, -wrist], [0.038, -wrist + 0.06]]), WHITE)
       const y = -size.hand
-      // A loose fist: the palm, fingers curled in towards the body and a thumb in front.
-      add(forearm, ball(8, 6), look.skin, { at: [0, y, 0.004], scale: [0.027, 0.048, 0.04], bare: v => v.y > y + 0.02 })
-      add(forearm, ball(7, 5), look.skin, { at: [-s * 0.011, y - 0.045, 0.004], scale: [0.024, 0.027, 0.036], turn: [0, 0, -s * 0.35] })
-      add(forearm, ball(5, 4), look.skin, { at: [-s * 0.014, y - 0.022, 0.045], scale: [0.015, 0.036, 0.016], turn: [-0.35, 0, -s * 0.3] })
+      // Relaxed open hand: palm, four slightly curled two-segment fingers spread across the
+      // palm (index nearest the thumb at +Z, pinky at -Z) and a two-segment thumb angled forward.
+      add(forearm, ball(6, 4), look.skin, { at: [0, y + 0.01, 0.003], scale: [0.027, 0.03, 0.038], bare: v => v.y > y + 0.022 })
+      for (const z of [-0.026, -0.009, 0.009, 0.026]) {
+        const pinky = z < -0.02, index = z > 0.02
+        const length = pinky ? 0.032 : index ? 0.04 : 0.044
+        add(forearm, ball(5, 3), look.skin, { at: [-s * 0.003, y - 0.028 - length * 0.3, z * 0.92], scale: [0.0088, length * 0.52, 0.0078], turn: [0, 0, -s * 0.16] })
+        add(forearm, ball(5, 3), look.skin, { at: [-s * 0.011, y - 0.066 - length * 0.2, z], scale: [0.0078, length * 0.44, 0.0070], turn: [0, 0, -s * 0.34] })
+      }
+      add(forearm, ball(5, 3), look.skin, { at: [-s * 0.01, y + 0.006, 0.032], scale: [0.012, 0.022, 0.011], turn: [-0.55, 0, -s * 0.25] })
+      add(forearm, ball(5, 3), look.skin, { at: [-s * 0.018, y - 0.02, 0.048], scale: [0.010, 0.018, 0.0095], turn: [-0.75, 0, -s * 0.3] })
     }
     const thigh = bone(hips, `${side}Thigh`, s * size.hip, -0.03)
     const knee = size.knee, hem = -knee * 0.58
