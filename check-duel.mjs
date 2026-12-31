@@ -1628,8 +1628,17 @@ console.log('Neighbourhood cup checks passed')
   assert.equal(twins[0].skeleton,twins[1].skeleton)
   assert.ok(twins[0].skeleton.bones.every(bone=>second.getObjectByName(bone.name)===bone))
   assert.ok(twins.every(mesh=>mesh.boundingSphere.radius>1.5))
-  for (const root of [first,buildPlayer('goalkeeper',1)])
-    assert.ok(parts(root).reduce((n,{geometry:g})=>n+(g.index??g.attributes.position).count/3,0)<=8000)
+  // Every look (all eight anime hair styles plus the keeper cap) must stay within the 8,000-triangle player budget.
+  const budgetPlayers = [
+    ['home',8,first],['home',10,buildPlayer('home',10)],['home',4,buildPlayer('home',4)],
+    ['home',7,buildPlayer('home',7)],['home',9,buildPlayer('home',9)],['away',10,buildPlayer('away',10)],
+    ['away',4,buildPlayer('away',4)],['away',7,buildPlayer('away',7)],['away',9,buildPlayer('away',9)],
+    ['goalkeeper',1,buildPlayer('goalkeeper',1)],
+  ]
+  for (const [team,number,root] of budgetPlayers) {
+    const triangles=parts(root).reduce((n,{geometry:g})=>n+(g.index??g.attributes.position).count/3,0)
+    assert.ok(triangles<=8000,`${team} #${number} stays within the 8,000-triangle budget (${triangles})`)
+  }
   const thigh=root=>root.getObjectByName('LeftThigh').quaternion
   const shin=root=>root.getObjectByName('LeftShin').quaternion
   const rest=thigh(second).clone(), restShin=shin(second).clone()
@@ -1713,7 +1722,7 @@ console.log('Face and clip checks passed')
   const { ACTION_DURATION } = await import('./src/game/entities/player/PlayerAnimations.ts')
   const { POWER_SHOT_THRESHOLD, STRIKE_CONTACT } = await import('./src/game/core/GameConfig.ts')
   const { MOCAP_JOINTS } = await import('./src/game/entities/player/mocap/MocapTypes.ts')
-  const { createPowerKickClip, usesPowerKick, selectPowerKick, playbackSource, POWER_KICK_SOURCE } =
+  const { createPowerKickClip, usesPowerKick, selectPowerKick, selectRestartPowerKick, playbackSource, POWER_KICK_SOURCE } =
     await import('./src/game/entities/player/mocap/PowerKickClip.ts')
   const shot = (await import('./src/game/entities/player/mocap/clips/Power_Kick_Shot.ts')).default
   const { AnimationMixer, Quaternion, LoopOnce } = await import('three')
@@ -1810,6 +1819,14 @@ console.log('Face and clip checks passed')
   assert.equal(selectPowerKick('pass', 1), false, 'pass stays procedural')
   assert.equal(selectPowerKick(null, 1), false)
   assert.equal(selectPowerKick('kick', 1, true), false, 'special X close-up excluded')
+  // Restart path: keeper-held restarts are distribution throws/punts, never power kicks; direct
+  // charged restart shots keep the same threshold.
+  assert.equal(selectRestartPowerKick('kick', 0.9, true), false, 'keeper-held restart never selects power-kick mocap')
+  assert.equal(selectRestartPowerKick('kick', 1, true), false, 'keeper punt/throw at full power stays procedural')
+  assert.equal(selectRestartPowerKick('pass', 0.9, false), false, 'pass restart stays procedural')
+  assert.equal(selectRestartPowerKick('kick', 0.649, false), false, 'direct restart below threshold stays procedural')
+  assert.equal(selectRestartPowerKick('kick', 0.65, false), true, 'direct charged restart at threshold uses mocap')
+  assert.equal(selectRestartPowerKick(null, 1, false), false, 'no action never selects power-kick mocap')
   assert.equal(playbackSource('kick', true), POWER_KICK_SOURCE)
   assert.equal(playbackSource('kick', false), 'procedural')
   assert.equal(playbackSource('kick', undefined), 'procedural')
@@ -1824,6 +1841,8 @@ console.log('Face and clip checks passed')
   const chibi = readFileSync('src/game/entities/ChibiPlayer.tsx', 'utf8')
   assert.match(chibi, /selectPowerKick\(strike, gameRuntime\.shotPower\)/, 'charged release selects mocap at the threshold')
   assert.match(chibi, /special: true, powerKick: false/, 'special close-up is excluded from mocap power kick')
+  assert.match(chibi, /selectRestartPowerKick\(gameRuntime\.action, gameRuntime\.shotPower, keeperHold\)/, 'restart path excludes keeper-held restarts from power-kick mocap')
+  assert.match(chibi, /const keeperHold = red && squad\.hasKeepers && \(restart\.kind === 'keeper' \|\| restart\.kind === 'clearance'\)/, 'keeperHold covers keeper and clearance restarts')
   assert.match(chibi, /powerKick\.current = false/, 'powerKick flag is cleared on reset/restart/special')
   const playerModel = readFileSync('src/game/entities/player/PlayerModel.tsx', 'utf8')
   assert.match(playerModel, /playbackSource\(wanted, powerKick\?\.current, hero\)/, 'PlayerModel picks mocap via the shared selector')
@@ -4888,7 +4907,8 @@ console.log('Off-ball S switch edge checks passed')
   // Pass targeting prefers and leads the active called runner.
   assert.equal(squad.findPass(ball,-Math.PI/2),called,'Pass prefers the called runner')
   const angle=squad.passTarget(ball,0)
-  const lead=Math.min(CALL_RUN_CONFIG.passLead,Math.max(0,12.4-called.x))
+  const goalLine=bounds.halfLength-CALL_RUN_CONFIG.goalMargin
+  const lead=Math.min(CALL_RUN_CONFIG.passLead,Math.max(0,goalLine-called.x))
   assert.ok(Math.abs(angle-Math.atan2(called.x+lead-ball.x,called.z-ball.z))<1e-9,'Pass leads the called runner')
   assert.equal(squad.receiver,called,'The called runner is the pass receiver')
   // Expiry clears the call after its lifetime.
@@ -4922,6 +4942,58 @@ console.log('Off-ball S switch edge checks passed')
   setMode(0); setMode(5)
 }
 console.log('Q called runner checks passed')
+
+// Pass lead follows the active pitch bounds: through/called passes still lead in the final third,
+// and the lead stops at the goal margin line instead of the old 28x18 pitch cap (12.4 m).
+{
+  const {CALL_RUN_CONFIG}=await import('./src/game/systems/SquadRestarts.ts')
+  const goalLine=bounds.halfLength-CALL_RUN_CONFIG.goalMargin
+  assert.ok(goalLine>16&&goalLine<bounds.halfLength,'Pitch-relative lead cap sits near the goal line on 40x22')
+  const expected=(x,z,lead)=>Math.atan2(x+lead-10,z)
+  const leadAngle=(x,z,through=false,called=false,field)=>{
+    const squad=new Squad(5)
+    const [deep,free,nine]=squad.players.filter(p=>p.side>0)
+    const ball={x:10,z:0}
+    Object.assign(deep,{x:-10,z:6,cooldown:9})
+    Object.assign(free,{x:-10,z:-6,cooldown:9})
+    Object.assign(nine,{x,z,cooldown:9})
+    for(const p of squad.players) if(p.side<0) Object.assign(p,{x:-15,z:0,cooldown:9})
+    if(called){ squad.calledRunner=nine; squad.callTime=1 }
+    return squad.passTarget(ball,Math.PI/2,through,field)
+  }
+  // Final third (x=15 on the 40x22 pitch): the old hardcoded cap gave no lead at all.
+  assert.ok(Math.abs(leadAngle(15,2,false,true)-expected(15,2,CALL_RUN_CONFIG.passLead))<1e-9,'Called runner in the final third gets the full 1.8 m lead')
+  assert.ok(Math.abs(leadAngle(14,2,true)-expected(14,2,3.4))<1e-9,'Through pass in the final third gets the full 3.4 m lead')
+  assert.ok(Math.abs(leadAngle(16,2,true)-expected(16,2,goalLine-16))<1e-9,'Through pass lead shrinks near the goal margin line')
+  // At or beyond the goal margin line no lead is added.
+  assert.ok(Math.abs(leadAngle(goalLine,2,false,true)-expected(goalLine,2,0))<1e-9,'Called-run lead stops at the goal margin line')
+  assert.ok(Math.abs(leadAngle(goalLine+1,2,true)-expected(goalLine+1,2,0))<1e-9,'Through-ball lead never crosses the goal margin line')
+  // The formula reproduces the old 28x18 behaviour (halfLength 13.6 - 1.2 = 12.4 m).
+  const oldField=getFieldBounds({...p,length:28,width:18})
+  assert.ok(Math.abs(oldField.halfLength-CALL_RUN_CONFIG.goalMargin-12.4)<1e-9,'Old 28x18 bounds give the old 12.4 m cap')
+  assert.ok(Math.abs(leadAngle(15,2,false,true,oldField)-expected(15,2,0))<1e-9,'Old bounds cap the called-run lead at 12.4 m')
+  // Default passTarget bounds follow the active pitch stored by Squad.update during open play.
+  const squad=new Squad(5)
+  const world=new R.World({x:0,y:0,z:0})
+  const ballBody=world.createRigidBody(R.RigidBodyDesc.dynamic().setTranslation(10,b.radius,0))
+  const [deep,free,nine]=squad.players.filter(p=>p.side>0)
+  const place=()=>{
+    for(const p of squad.players) Object.assign(p,{cooldown:9})
+    Object.assign(deep,{x:-10,z:6}); Object.assign(free,{x:-10,z:-6}); Object.assign(nine,{x:15,z:2})
+  }
+  place(); squad.calledRunner=nine; squad.callTime=5; squad.active=true
+  Object.assign(g,{controllingBall:false,strikeKind:null})
+  g.playerPosition.set(-10,0,0); g.playerVelocity.set(0,0,0)
+  squad.update(ballBody,oldField,1/60)
+  place() // support drift during update does not affect which bounds passTarget uses
+  assert.ok(Math.abs(squad.passTarget({x:10,z:0},Math.PI/2)-expected(15,2,0))<1e-9,'Open play on old bounds uses the old cap')
+  squad.update(ballBody,bounds,1/60)
+  place()
+  assert.ok(Math.abs(squad.passTarget({x:10,z:0},Math.PI/2)-expected(15,2,CALL_RUN_CONFIG.passLead))<1e-9,'Squad.update refreshes the pitch bounds used by passTarget')
+  world.free()
+  setMode(0); setMode(5)
+}
+console.log('Pitch-relative pass lead checks passed')
 
 // Match intro serial bumps only for new plays, never for kickoffs, goals, restarts or R in open play.
 {

@@ -68,7 +68,8 @@ export class SquadRestarts {
   protected releaseDelay = 0
   get holdingStep() { return this.releaseDelay > 0 }
 
-  private field: FieldBounds = getFieldBounds(DEFAULT_PITCH)
+  /** Active pitch bounds; open play refreshes it from `Squad.update` so pass leads stay pitch-relative. */
+  protected field: FieldBounds = getFieldBounds(DEFAULT_PITCH)
   takeHandoff() {
     const next = this.handoff
     this.handoff = null
@@ -148,7 +149,7 @@ export class SquadRestarts {
   }
 
   /** Q on the ball: call the best red teammate to make a run into space toward +X. */
-  callRunner(ball: Vec2, field: FieldBounds = getFieldBounds(DEFAULT_PITCH)): Outfielder | undefined {
+  callRunner(ball: Vec2, field: FieldBounds = this.field): Outfielder | undefined {
     const mates = this.players.filter(p => p.side > 0)
     if (!mates.length) return undefined
     const rivals = this.players.filter(p => p.side < 0)

@@ -22,6 +22,14 @@ export function selectPowerKick(strike: 'kick' | 'pass' | 'tackle' | null, power
   return strike === 'kick' && !special && usesPowerKick(power)
 }
 
+/**
+ * Restart-path selection: direct charged restart shots use the same threshold, but keeper-held
+ * restarts (distribution throws/punts, `keeperRestart`) are passes and never use the power-kick mocap.
+ */
+export function selectRestartPowerKick(action: PlayerAnimation | null, power: number, keeperHold: boolean): boolean {
+  return !keeperHold && action === 'kick' && selectPowerKick('kick', power)
+}
+
 /** Playback source for the current animation request; only a charged kick leaves procedural clips. */
 export function playbackSource(wanted: PlayerAnimation | string, powerKick: boolean | undefined, hero = false): PlaybackSource {
   return wanted === 'kick' && !hero && powerKick === true ? POWER_KICK_SOURCE : 'procedural'

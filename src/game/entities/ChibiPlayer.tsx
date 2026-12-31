@@ -19,7 +19,7 @@ import type { PlayerAnimation, PlayerAnimationState } from '../../shared/types/a
 import { PlayerModel } from './player/PlayerModel'
 import { NameTag } from './NameTag'
 import { ACTION_DURATION } from './player/PlayerAnimations'
-import { selectPowerKick } from './player/mocap/PowerKickClip'
+import { selectPowerKick, selectRestartPowerKick } from './player/mocap/PowerKickClip'
 import type { PlayerMotionSample } from './player/LocomotionStateMachine'
 
 const BODY_CENTER_Y = PLAYER_CONFIG.height / 2
@@ -192,8 +192,9 @@ export function ChibiPlayer({ spawn, pitch, squad }: { squad?: Squad; spawn: Vec
       const moving = restartSpeed > 0.35
       groundSpeed.current = restartSpeed
       animation.current = gameRuntime.action ?? (moving ? sprinting ? 'sprint' : 'run' : 'idle')
-      // Direct charged restart shots use the same power threshold as open-play charged shots.
-      powerKick.current = gameRuntime.action === 'kick' && selectPowerKick('kick', gameRuntime.shotPower)
+      // Direct charged restart shots use the same power threshold as open-play charged shots;
+      // keeper-held restarts are distribution throws/punts, never a power-kick mocap shot.
+      powerKick.current = selectRestartPowerKick(gameRuntime.action, gameRuntime.shotPower, keeperHold)
       gameRuntime.powerKick = powerKick.current
       publishMotion(state.velocity.x, state.velocity.z, state.facing, dt, direction.x, direction.z)
       gameRuntime.playerPosition.set(state.position.x, BODY_CENTER_Y, state.position.z)

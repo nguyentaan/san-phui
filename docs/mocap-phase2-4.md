@@ -88,6 +88,14 @@ matching `STRIKE_CONTACT.kick` and the existing `ACTION_DURATION.kick = 0.65 s` 
   clears it on action end, reset/restart, result, handoff and the special X close-up. Passes, tackles,
   low/cross styles below 0.65 and the special close-up stay procedural. Ball physics, impulses,
   `ACTION_DURATION`, `STRIKE_CONTACT`, `STRIKE_TIMING` and the 0.25 s contact are unchanged.
+- **Restart path.** The restart branch uses `selectRestartPowerKick(action, shotPower, keeperHold)`:
+  keeper-held restarts (`keeperRestart(r)`: `keeper` or `clearance` with `squad.hasKeepers`) are
+  distribution throws/punts that `BallStep`/`SquadRestarts` already strike as `pass`, so they never set
+  `powerKick` / `gameRuntime.powerKick` or request `Power_Kick_Shot`. Direct charged restart shots
+  (corner, 3v3–5v5 kickoff) set the flag via the same 0.65 threshold, but the restart branch resumes
+  play the same frame like the existing procedural restart kick, so the restart kick action itself is
+  only visible for one frame (pre-existing limitation; no stuck state). Open-play charged shots play
+  the full 0.65 s mocap segment.
 - **Live playback.** `PlayerModel` keeps a dedicated one-shot action for the derived clip created by
   `mocap/PowerKickClip.ts` → `mocap/MocapBuilder.ts`; only the 21-sample segment module
   (`clips/Power_Kick_Shot.ts`) is bundled into the match chunk (the full preview catalog stays lazy
