@@ -717,17 +717,33 @@ for(const size of [1,5]){
   g.playerPosition.set(-3,0,1)
   const nine=squad.players.find(p=>p.side>0 && p.number===9)
   const spot=nine && {x:nine.x,z:nine.z}
+  // A receiving teammate's live playback/motion is captured into the handoff so the human can continue it.
+  if (nine) {
+    Object.assign(nine.playbackRef.current, { clip: 'run', time: 0.3, duration: 0.58, timeScale: 1, loop: true })
+    Object.assign(nine.motion, { speed: 6.2, localRight: 0, localForward: 1, acceleration: 0, turnRate: 0 })
+  }
   squad.switchPlayer({x:-3,z:6})
-  const next=squad.takeHandoff()
   if(size===1){
+    const next=squad.takeHandoff()
     assert.equal(next,null)
     assert.equal(match.getState().number,10)
     continue
   }
+  // The swap pairs the outgoing bot with the human handoff: its gameplay position moves now, but its
+  // rendered spot/rotation stay held until the player step consumes the handoff, so both avatars
+  // change rendered positions in the same frame (no missing receiver / overlapping avatars frame).
+  assert.equal(nine.snapPending, true, 'swapped-out bot holds its rendered spot until the handoff is consumed')
+  assert.deepEqual({x:nine.x,z:nine.z},{x:-3,z:1}, 'swapped-out bot gameplay position already at the old human spot')
+  const next=squad.takeHandoff()
+  assert.equal(nine.snapPending, false, 'consuming the handoff releases the outgoing bot in the same frame as the human move')
   assert.equal(match.getState().number,9)
   assert.deepEqual({x:next.x,z:next.z},spot)
   assert.equal(nine.number,10)
   assert.deepEqual({x:nine.x,z:nine.z},{x:-3,z:1})
+  assert.ok(next.playback && next.playback.clip === 'run' && next.playback.time === 0.3 && next.playback.duration === 0.58, 'handoff carries the receiver playback snapshot')
+  assert.ok(next.motion && next.motion.speed === 6.2 && next.motion.localForward === 1, 'handoff carries the receiver motion sample')
+  assert.ok(next.playback !== nine.playback && next.motion !== nine.motion, 'handoff snapshots are copies')
+  assert.equal(nine.snap, true, 'the swapped-out body snaps to the old human spot instead of sliding')
   g.playerPosition.set(next.x,0,next.z)
   squad.switchPlayer({x:-9,z:0})
   assert.equal(match.getState().number,4)
@@ -2554,6 +2570,175 @@ assert.ok(!/(Match|Restarts)'/.test(readFileSync('src/game/entities/Football.tsx
   })
 }
 console.log('Headless switch-assist integration passed')
+
+// SETPIECE-PASS: red throw-ins and corners must release into red play instead of letting the
+// taker's own body deflect the ball into a false double touch or an opponent restart.
+{
+  const {PLAYER_CONFIG}=await import('./src/game/core/GameConfig.ts')
+  const stay={move:{x:0,z:0},strike:null}
+  const segDist=(p,a,to)=>{
+    const dx=to.x-a.x,dz=to.z-a.z,l2=Math.max(0.0001,dx*dx+dz*dz)
+    const t=Math.max(0,Math.min(1,((p.x-a.x)*dx+(p.z-a.z)*dz)/l2))
+    return Math.hypot(a.x+dx*t-p.x,a.z+dz*t-p.z)
+  }
+  /** Stage a real red line/corner restart through BallStep and fast-forward its setup. */
+  const prepareRestart=(rig,size,kind,side,arrow)=>{
+    const {frame,ball,squad,bounds:field}=rig
+    const tag=`${size}v${size} ${kind} side ${side}`
+    frame(()=>stay)
+    let guard=0
+    while(match.getState().phase.kind!=='playing'&&guard++<120){
+      const ph=match.getState().phase
+      frame(()=>ph.kind==='restart'&&ph.restart.team===1?{move:{x:0,z:0},strike:'pass'}:stay)
+    }
+    assert.equal(match.getState().phase.kind,'playing',`${tag}: reaches open play`)
+    for(let i=0;i<20;i++) frame(()=>stay)
+    if(kind==='corner'){
+      ball.setTranslation({x:field.halfLength-0.05,y:b.radius,z:side*3},true)
+      ball.setLinvel({x:5,y:0,z:0},true)
+    }else{
+      ball.setTranslation({x:-3,y:b.radius,z:side*(field.halfWidth-0.05)},true)
+      ball.setLinvel({x:0,y:0,z:side*5},true)
+    }
+    for(let i=0;i<40;i++){
+      squad.lastTeam=-1
+      frame(()=>stay)
+      if(match.getState().phase.kind==='restart') break
+    }
+    const staged=match.getState().phase
+    assert.equal(staged.kind,'restart',`${tag}: ball out creates a restart`)
+    assert.equal(staged.restart.kind,kind,`${tag}: restart kind`)
+    assert.equal(staged.restart.team,1,`${tag}: restart belongs to red`)
+    const r=staged.restart
+    // Fast-forward the restart movement so the ring is chosen from real set-piece positions.
+    squad.moveForRestart(r,field,10)
+    const setup={move:arrow,strike:null}
+    for(let i=0;i<6;i++) frame(()=>setup)
+    squad.moveForRestart(r,field,10)
+    frame(()=>setup)
+    const human={x:g.playerPosition.x,z:g.playerPosition.z}
+    assert.ok(Math.abs(human.x)<=field.halfLength-PLAYER_CONFIG.radius+1e-6&&
+      Math.abs(human.z)<=field.halfWidth-PLAYER_CONFIG.radius+1e-6,`${tag}: taker handoff stays inside the pitch`)
+    const gap=Math.hypot(human.x-r.x,human.z-r.z)
+    const minGap=PLAYER_CONFIG.radius+b.radius
+    assert.ok(gap>minGap,`${tag}: taker stands clear of the ball (${gap.toFixed(2)} m > ${minGap.toFixed(2)} m)`)
+    return {frame,ball,squad,field,r,human,mate:squad.restartMate,tag,minGap}
+  }
+  const runSetPiecePass=(size,kind,mode,arrow,side=1,power=null)=>{
+    return withSeed(1,()=>{
+      const rig=createRig({size,difficulty:'normal'})
+      const {frame,ball,squad}=rig
+      try{
+        const {r,human,mate,tag,minGap}=prepareRestart(rig,size,kind,side,arrow)
+        const press={move:arrow,strike:mode==='kick'?'kick':'pass',lofted:mode==='loft',through:mode==='through'}
+        assert.equal(squad.violation,null,`${tag} ${mode}: no violation before the kick`)
+        if(mode!=='kick'&&size>=3) assert.ok(mate,`${tag} ${mode}: ringed teammate selected`)
+        if(mode!=='kick'&&mate&&!arrow.x&&!arrow.z){
+          const target={x:mate.x+(mode==='through'?2.6:0),z:mate.z}
+          assert.ok(segDist(human,{x:r.x,z:r.z},target)>minGap,`${tag} ${mode}: clear lane to the ringed mate`)
+        }
+        const mateNumber=mate?.number??0
+        frame(()=>{
+          if(power!==null) g.passPower=power
+          return press
+        })
+        assert.equal(match.getState().phase.kind,'playing',`${tag} ${mode}: release resumes play`)
+        assert.equal(squad.violation,null,`${tag} ${mode}: no violation on release`)
+        const v=ball.linvel(),horizontal=Math.hypot(v.x,v.z)
+        if(mode==='kick'){
+          assert.ok(horizontal>10,`${tag} D: kick launches (${horizontal.toFixed(2)} m/s)`)
+          if(arrow.x||arrow.z){
+            const angle=Math.atan2(arrow.x,arrow.z)
+            assert.ok(Math.abs(Math.sin(angle)*v.z-Math.cos(angle)*v.x)/horizontal<0.02,`${tag} D: kick follows the arrow`)
+          }
+          for(let i=0;i<20;i++){
+            frame(()=>stay)
+            assert.equal(match.getState().phase.kind,'playing',`${tag} D: stays in play`)
+            assert.equal(squad.violation,null,`${tag} D: no violation after release`)
+          }
+          return true
+        }
+        assert.ok(squad.untouched,`${tag} ${mode}: untouched set after release`)
+        assert.equal(squad.kicker,match.getState().number,`${tag} ${mode}: human taker is the kicker`)
+        if(mate){
+          const angle=Math.atan2(mate.x-r.x+(mode==='through'?2.6:0),mate.z-r.z)
+          assert.ok(Math.abs(Math.sin(angle)*v.z-Math.cos(angle)*v.x)/horizontal<0.02,
+            `${tag} ${mode}: pass aims at the ringed teammate`)
+        }
+        // Corner through passes with 3/4 outfielders can be cut out by blue; still require a clean release.
+        const strict=size>=3&&!(kind==='corner'&&mode==='through'&&size<5)
+        let received=false
+        const frames=size>=3?180:100
+        for(let i=0;i<(strict?frames:60);i++){
+          frame(()=>stay)
+          assert.equal(squad.violation,null,`${tag} ${mode}: no false double touch`)
+          const ph=match.getState().phase
+          if(ph.kind==='restart') assert.fail(`${tag} ${mode}: unexpected restart ${JSON.stringify(ph.restart)}`)
+          if(strict&&g.controllingBall){ received=true; break }
+        }
+        if(strict){
+          assert.ok(received,`${tag} ${mode}: ringed red teammate receives the pass`)
+          if(squad.assistSwitchCount===0) assert.equal(match.getState().number,mateNumber,`${tag} ${mode}: ringed teammate takes control`)
+          else assert.ok(g.controllingBall&&squad.lastTeam===1&&match.getState().phase.kind==='playing',`${tag} ${mode}: near-ball assist keeps red control`)
+          assert.equal(squad.lastTeam,1,`${tag} ${mode}: possession stays red`)
+          assert.equal(squad.untouched,null,`${tag} ${mode}: untouched clears on reception`)
+        }else if(size<3){
+          assert.equal(match.getState().phase.kind,'playing',`${tag} ${mode}: lone taker tap stays in play`)
+        }
+        return true
+      }finally{
+        inputManager.clearHeld(); rig.dispose()
+      }
+    })
+  }
+  const runDoubleTouch=(kind)=>{
+    return withSeed(1,()=>{
+      const rig=createRig({size:5,difficulty:'normal'})
+      const {frame,ball,squad,bounds:field}=rig
+      const tag=`5v5 ${kind} double touch`
+      try{
+        prepareRestart(rig,5,kind,1,{x:0,z:0})
+        frame(()=>({move:{x:0,z:0},strike:'pass'}))
+        assert.equal(match.getState().phase.kind,'playing',`${tag}: pass releases`)
+        assert.equal(squad.violation,null,`${tag}: clean pass has no violation`)
+        assert.equal(Math.abs(squad.kicker),match.getState().number,`${tag}: human is the kicker`)
+        // The taker genuinely plays the ball again before any teammate touches it.
+        squad.recordTouch(match.getState().number,ball.translation(),field)
+        assert.equal(squad.violation?.reason,'twice',`${tag}: second taker touch is a twice violation`)
+        frame(()=>stay)
+        const ph=match.getState().phase
+        assert.equal(ph.kind,'restart',`${tag}: the violation stops play`)
+        assert.equal(ph.restart.reason,'twice',`${tag}: restart reason stays twice`)
+        assert.equal(ph.restart.kind,'indirect',`${tag}: indirect restart is awarded`)
+        assert.equal(ph.restart.team,-1,`${tag}: opponent gets the restart`)
+      }finally{
+        inputManager.clearHeld(); rig.dispose()
+      }
+    })
+  }
+  const arrows=[{x:0,z:0},{x:1,z:0},{x:-1,z:0},{x:0,z:-1},{x:0,z:1}]
+  let setPieceCases=0
+  for(const kind of ['line','corner']) for(const mode of ['pass','loft','through']){
+    for(const size of [3,4,5]) for(const arrow of arrows){
+      runSetPiecePass(size,kind,mode,arrow); setPieceCases++
+    }
+    for(const size of [1,2]){ runSetPiecePass(size,kind,mode,arrows[0]); setPieceCases++ }
+  }
+  // Both touchlines: opposite side keeps the same safe placement and release.
+  for(const kind of ['line','corner']) for(const size of [3,4,5]){
+    runSetPiecePass(size,kind,'pass',{x:0,z:0},-1); setPieceCases++
+  }
+  // D follows the arrow on a throw-in (aimed along the line or into the pitch) without self-deflection.
+  for(const [side,arrow] of [[1,{x:1,z:0}],[1,{x:-1,z:0}],[1,{x:0,z:-1}],[-1,{x:-1,z:0}],[-1,{x:0,z:1}]]){
+    runSetPiecePass(5,'line','kick',arrow,side); setPieceCases++
+  }
+  // Low-power passes fly below the open-play dribble speed cap, so the taker must stay guarded and shielded.
+  for(const kind of ['line','corner']) for(const arrow of arrows){
+    runSetPiecePass(5,kind,'pass',arrow,1,0.02); setPieceCases++
+  }
+  for(const kind of ['line','corner']) runDoubleTouch(kind)
+  console.log('Red set-piece pass release checks passed',setPieceCases,'cases')
+}
 
 // F5-01: dead-ball restarts never auto-time-out or flip possession; blue AI still takes its restart.
 {
@@ -5185,7 +5370,7 @@ console.log('Blue keeper checks passed')
   const A = await import('./src/game/entities/player/PlayerAnimations.ts')
   const { LocomotionStateMachine } = await import('./src/game/entities/player/LocomotionStateMachine.ts')
   const { FootPlantIK } = await import('./src/game/entities/player/FootPlantIK.ts')
-  const { GAITS, LOCOMOTION_DURATION, cycleReferenceSpeed, cycleTimeScale, authoredStanceSpeed, isPlantLockFeasible } = await import('./src/game/entities/player/LocomotionConfig.ts')
+  const { GAITS, LOCOMOTION_DURATION, LOCOMOTION_THRESHOLDS, cycleReferenceSpeed, cycleTimeScale, authoredStanceSpeed, isPlantLockFeasible, transitionFade } = await import('./src/game/entities/player/LocomotionConfig.ts')
   const { eventsBetween, nextEventTime, hasBallContact, REQUIRED_MARKERS } = await import('./src/game/entities/player/AnimationEvents.ts')
   const { AnimationMixer, Vector3, LoopOnce } = await import('three')
   const clips = A.createPlayerClips()
@@ -5350,6 +5535,31 @@ console.log('Blue keeper checks passed')
     assert.notEqual(run({ speed: 2.5, localRight: 0.9, localForward: 0.3, turnRate: 6 }).clip, 'turnRight90', 'cooldown blocks an immediate second pivot')
     run({ speed: 2.5, localRight: 0, localForward: 1, turnRate: 0 }, 1 / 60, 18)
     assert.equal(run({ speed: 2.5, localRight: 0.9, localForward: 0.3, turnRate: 6 }).clip, 'turnRight90', 'pivot is available again after cooldown')
+    // Control handoff seeds the receiver's clip/momentum: an in-flight brake continues and a runner brakes
+    // instead of snapping to the ready stance (no stutter when receiving the ball).
+    sm.reset(); sm.seedHandoff('stop', 0.2, 0.4)
+    let handoffOut = run({ speed: 0, acceleration: -20 })
+    assert.equal(handoffOut.clip, 'stop', 'handoff resumes the receiver stop one-shot')
+    assert.equal(handoffOut.oneShot, true)
+    sm.reset(); sm.seedHandoff('run', 0.3, 6.2)
+    handoffOut = run({ speed: 0, acceleration: -120 })
+    assert.equal(handoffOut.clip, 'stop', 'handoff from a runner brakes instead of snapping to ready')
+    assert.equal(handoffOut.oneShot, true)
+    // A held one-shot returns fade 0 from the machine; PlayerModel's fallback still gives the stop
+    // clip its normal crossfade when the previous frame showed the seeded cyclic clip.
+    assert.equal(handoffOut.fade, LOCOMOTION_THRESHOLDS.fade.stop, 'handoff brake starts with the stop crossfade')
+    const held = run({ speed: 0, acceleration: -120 })
+    assert.equal(held.clip, 'stop')
+    assert.equal(held.fade, 0)
+    assert.equal(held.fade > 0 ? held.fade : transitionFade(held.clip), LOCOMOTION_THRESHOLDS.fade.stop, 'held brake keeps a real crossfade after a cyclic seed')
+    assert.equal(transitionFade('stop'), LOCOMOTION_THRESHOLDS.fade.stop, 'stop crossfade')
+    assert.equal(transitionFade('turnRight90'), LOCOMOTION_THRESHOLDS.fade.turn, 'pivot crossfade')
+    assert.equal(transitionFade('run'), LOCOMOTION_THRESHOLDS.fade.locomotion, 'gait crossfade')
+    assert.equal(transitionFade('kick'), LOCOMOTION_THRESHOLDS.fade.action, 'action crossfade')
+    sm.reset(); sm.seedHandoff('athleticReady', 0.5, 0.3)
+    handoffOut = run({ speed: 0, acceleration: 0 })
+    assert.equal(handoffOut.clip, 'athleticReady', 'handoff from a nearly stopped receiver settles to ready')
+    assert.equal(handoffOut.oneShot, false)
     console.log('Animation Phase 1 state/event/clip checks passed', JSON.stringify(metrics))
   }
   // Foot plant lock + two-bone IK: matched stride holds the stance shoe to ~1 mm on the real rig,
@@ -5405,6 +5615,102 @@ console.log('Blue keeper checks passed')
     assert.ok(lockedMismatch.max < 0.08, `IK cadence mismatch stays bounded without pelvis snap: ${lockedMismatch.max.toFixed(4)} m`)
     assert.ok(lockedMismatch.max < freeMismatch.drift * 0.75, `IK reduces mismatch drift: ${lockedMismatch.max.toFixed(4)} vs ${freeMismatch.drift.toFixed(4)} m`)
     console.log('Animation Phase 1 foot IK checks passed', JSON.stringify({ lockedMax: +locked.max.toFixed(4), lockedFrames: locked.count, matchedFreeDrift: +matchedNoIk.drift.toFixed(3), mismatchFreeDrift: +freeMismatch.drift.toFixed(3), mismatchMax: +lockedMismatch.max.toFixed(4) }))
+  }
+  // Handoff/teleport safety: pass reception, Q switch and restart placement move the rig root in
+  // one step. World-space plant locks recorded at the old spot must be dropped so the legs are not
+  // dragged up toward it (the "legs fly up when my team receives the ball" report).
+  {
+    const dt = 1 / 60
+    const soleY = (root, side) => {
+      root.updateMatrixWorld(true)
+      const shin = root.getObjectByName(side + 'Shin')
+      let min = Infinity
+      for (const z of [0.045, 0.045 - 0.13, 0.045 + 0.125]) {
+        const y = new Vector3(0, -0.43, z).applyMatrix4(shin.matrixWorld).y
+        if (y < min) min = y
+      }
+      return min
+    }
+    const distanceToRoot = (root, lock) => Math.hypot(lock.x - root.position.x, lock.z - root.position.z)
+    // (a) A teleport mid-clip drops the old lock and re-anchors the feet beside the new root.
+    {
+      const root = buildPlayer('home', 10)
+      const mixer = new AnimationMixer(root)
+      const action = mixer.clipAction(clips.stop)
+      action.setLoop(LoopOnce, 1); action.clampWhenFinished = true; action.play()
+      const ik = new FootPlantIK(root)
+      for (let i = 0; i < 6; i++) { mixer.update(dt); ik.update('stop', dt, true, action.time) }
+      root.updateMatrixWorld(true)
+      const plantedL = ik.lockTarget('left'), plantedR = ik.lockTarget('right')
+      assert.ok(plantedL && plantedR, 'stop clip plants both feet before the handoff')
+      assert.ok(distanceToRoot(root, plantedL) < 0.3, 'pre-handoff lock sits at the rig')
+      root.position.set(5.2, 0, -3.4)
+      mixer.update(dt)
+      ik.update('stop', dt, true, action.time)
+      assert.ok(soleY(root, 'Left') < 0.08 && soleY(root, 'Right') < 0.08, 'teleport frame keeps both feet on the turf')
+      for (const side of ['left', 'right']) {
+        const lock = ik.lockTarget(side)
+        if (lock) assert.ok(distanceToRoot(root, lock) < 0.9, `${side} lock is re-anchored beside the new root: ${distanceToRoot(root, lock).toFixed(2)} m`)
+      }
+      let maxFoot = 0, minHips = Infinity
+      for (let i = 0; i < 18; i++) {
+        mixer.update(dt)
+        ik.update('stop', dt, true, action.time)
+        root.updateMatrixWorld(true)
+        maxFoot = Math.max(maxFoot, soleY(root, 'Left'), soleY(root, 'Right'))
+        minHips = Math.min(minHips, root.getObjectByName('Hips').position.y)
+      }
+      assert.ok(maxFoot < 0.1, `no leg lifts toward the old position after the teleport: ${maxFoot.toFixed(3)} m`)
+      assert.ok(minHips > 0.78, `pelvis is not dragged down by a stale lock: ${minHips.toFixed(3)} m`)
+      mixer.stopAllAction(); disposeSkeletons(root)
+    }
+    // (b) A freshly built controller (handoff / Q switch / number swap) ignores its first, possibly
+    // stale root transform and still plants cleanly after the rig snaps to the receiver's spot.
+    {
+      const root = buildPlayer('home', 10)
+      const mixer = new AnimationMixer(root)
+      const action = mixer.clipAction(clips.turnRight90)
+      action.setLoop(LoopOnce, 1); action.clampWhenFinished = true; action.play()
+      const ik = new FootPlantIK(root)
+      root.position.set(-3.1, 0, -5.7)
+      root.updateMatrixWorld(true)
+      mixer.update(dt)
+      ik.update('turnRight90', dt, true, action.time)
+      assert.equal(ik.lockTarget('left'), null, 'fresh controller does not lock to a possibly stale first transform')
+      root.position.set(-7.76, 0, -1.82)
+      let maxSupport = 0, maxStretch = 0, plantedFrames = 0
+      for (let i = 0; i < 24; i++) {
+        mixer.update(dt)
+        ik.update('turnRight90', dt, true, action.time)
+        root.updateMatrixWorld(true)
+        maxSupport = Math.max(maxSupport, soleY(root, 'Left'))
+        const lock = ik.lockTarget('left')
+        if (lock) { plantedFrames++; maxStretch = Math.max(maxStretch, distanceToRoot(root, lock)) }
+      }
+      assert.ok(plantedFrames > 10, `pivot support foot still plants after the snap: ${plantedFrames} frames`)
+      assert.ok(maxSupport < 0.1, `pivot support foot stays grounded after the snap: ${maxSupport.toFixed(3)} m`)
+      assert.ok(maxStretch < 0.9, `pivot lock stays beside the rig: ${maxStretch.toFixed(2)} m`)
+      mixer.stopAllAction(); disposeSkeletons(root)
+    }
+    // (c) Defense in depth: a far stale lock is re-anchored instead of stretching the leg.
+    {
+      const root = buildPlayer('home', 10)
+      const mixer = new AnimationMixer(root)
+      const action = mixer.clipAction(clips.stop); action.play()
+      const ik = new FootPlantIK(root)
+      for (let i = 0; i < 5; i++) { mixer.update(dt); ik.update('stop', dt, true, action.time) }
+      const lock = ik.lockTarget('left')
+      assert.ok(lock, 'foot planted for the stale-lock guard check')
+      lock.set(root.position.x + 3, 0, root.position.z - 2)
+      mixer.update(dt)
+      ik.update('stop', dt, true, action.time)
+      root.updateMatrixWorld(true)
+      const fresh = ik.lockTarget('left')
+      assert.ok(fresh && distanceToRoot(root, fresh) < 0.9, 'far stale lock is re-anchored to the current sole')
+      assert.ok(soleY(root, 'Left') < 0.08, 're-anchored foot stays on the turf')
+      mixer.stopAllAction(); disposeSkeletons(root)
+    }
+    console.log('Foot IK handoff/teleport safety checks passed')
   }
 }
 
