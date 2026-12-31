@@ -9,6 +9,7 @@ import { gameRuntime as game } from '../core/GameRuntime'
 import { DEFAULT_PITCH, PLAYER_CONFIG, TACKLE_CONFIG } from '../core/GameConfig'
 import { getFieldBounds, type FieldBounds } from '../core/FieldBounds'
 import type { Vec2 } from '../../shared/types/game'
+import type { PlayerMotionSample, PlayerPlaybackSnapshot } from '../../shared/types/animation'
 import { clamp, distance } from '../../shared/utils/math'
 
 /** Q while the human has the ball sends a red teammate into space toward the opponent goal. */
@@ -51,7 +52,7 @@ export class SquadRestarts {
   lastTeam = 1
   /** Signed shirt number of the last player to touch the ball (`team * number`), 0 when unknown. */
   lastTouchId = 0
-  handoff: (Vec2 & { facing: number }) | null = null
+  handoff: (Vec2 & { facing: number; playback?: PlayerPlaybackSnapshot; motion?: PlayerMotionSample }) | null = null
   protected taker?: Outfielder
   protected kickoffSupport?: Outfielder
   /** The teammate ringed for a red kick-in or corner, and passed to by S, A and W. */
@@ -74,6 +75,9 @@ export class SquadRestarts {
     const next = this.handoff
     this.handoff = null
     if (!next) return next
+    // The human's handoff is consumed in this frame's player step; release the held swapped-out
+    // avatar too so both bodies render their new spots in the same frame.
+    for (const p of this.players) p.snapPending = false
     // The human taker must always be placed legally inside the pitch, even for a corner or throw-in.
     next.x = clamp(next.x, -this.field.halfLength + PLAYER_CONFIG.radius, this.field.halfLength - PLAYER_CONFIG.radius)
     next.z = clamp(next.z, -this.field.halfWidth + PLAYER_CONFIG.radius, this.field.halfWidth - PLAYER_CONFIG.radius)
@@ -90,9 +94,13 @@ export class SquadRestarts {
     this.lastTouchId=id
   }
 
+  /** Capture the outgoing avatar's playback/motion, then swap control to the receiving teammate. */
   protected swap(p: Outfielder, at: Vec2, facing: number) {
     this.clearCall()
     const old = match.getState().number
+    // Snapshot before the receiver turns into the old human's AI body and starts over.
+    const playback = { ...p.playback }
+    const motion = { ...p.motion }
     setControlled(p.number)
     p.number = old
     p.x = game.playerPosition.x
@@ -100,7 +108,9 @@ export class SquadRestarts {
     p.facing = game.playerFacing
     p.cooldown = 0.55
     p.animation.current = 'idle'
-    this.handoff = { x: at.x, z: at.z, facing }
+    p.snap = true
+    p.snapPending = true
+    this.handoff = { x: at.x, z: at.z, facing, playback, motion }
     this.receiver = undefined
     this.locked = 0.27
   }

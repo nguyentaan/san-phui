@@ -173,6 +173,16 @@ export function cycleTimeScale(clip: CycleLocomotionClip, speed: number): number
   return Math.min(LOCOMOTION_SYNC.max, Math.max(LOCOMOTION_SYNC.min, ratio))
 }
 
+/** Crossfade for a same-controller clip change that arrives without a machine transition fade. */
+export function transitionFade(clip: string): number {
+  if (clip === 'stop') return LOCOMOTION_THRESHOLDS.fade.stop
+  if (clip.startsWith('turn')) return LOCOMOTION_THRESHOLDS.fade.turn
+  if (clip === 'kick' || clip === 'pass') return LOCOMOTION_THRESHOLDS.fade.action
+  if (clip === 'accelerate') return LOCOMOTION_THRESHOLDS.fade.accelerate
+  if ((CYCLE_LOCOMOTION as readonly string[]).includes(clip)) return LOCOMOTION_THRESHOLDS.fade.locomotion
+  return LOCOMOTION_THRESHOLDS.fade.recover
+}
+
 /** State-machine thresholds, in metres per second / radians per second. */
 export const LOCOMOTION_THRESHOLDS = {
   moving: 0.15,

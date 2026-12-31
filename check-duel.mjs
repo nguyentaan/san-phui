@@ -714,17 +714,33 @@ for(const size of [1,5]){
   g.playerPosition.set(-3,0,1)
   const nine=squad.players.find(p=>p.side>0 && p.number===9)
   const spot=nine && {x:nine.x,z:nine.z}
+  // A receiving teammate's live playback/motion is captured into the handoff so the human can continue it.
+  if (nine) {
+    Object.assign(nine.playbackRef.current, { clip: 'run', time: 0.3, duration: 0.58, timeScale: 1, loop: true })
+    Object.assign(nine.motion, { speed: 6.2, localRight: 0, localForward: 1, acceleration: 0, turnRate: 0 })
+  }
   squad.switchPlayer({x:-3,z:6})
-  const next=squad.takeHandoff()
   if(size===1){
+    const next=squad.takeHandoff()
     assert.equal(next,null)
     assert.equal(match.getState().number,10)
     continue
   }
+  // The swap pairs the outgoing bot with the human handoff: its gameplay position moves now, but its
+  // rendered spot/rotation stay held until the player step consumes the handoff, so both avatars
+  // change rendered positions in the same frame (no missing receiver / overlapping avatars frame).
+  assert.equal(nine.snapPending, true, 'swapped-out bot holds its rendered spot until the handoff is consumed')
+  assert.deepEqual({x:nine.x,z:nine.z},{x:-3,z:1}, 'swapped-out bot gameplay position already at the old human spot')
+  const next=squad.takeHandoff()
+  assert.equal(nine.snapPending, false, 'consuming the handoff releases the outgoing bot in the same frame as the human move')
   assert.equal(match.getState().number,9)
   assert.deepEqual({x:next.x,z:next.z},spot)
   assert.equal(nine.number,10)
   assert.deepEqual({x:nine.x,z:nine.z},{x:-3,z:1})
+  assert.ok(next.playback && next.playback.clip === 'run' && next.playback.time === 0.3 && next.playback.duration === 0.58, 'handoff carries the receiver playback snapshot')
+  assert.ok(next.motion && next.motion.speed === 6.2 && next.motion.localForward === 1, 'handoff carries the receiver motion sample')
+  assert.ok(next.playback !== nine.playback && next.motion !== nine.motion, 'handoff snapshots are copies')
+  assert.equal(nine.snap, true, 'the swapped-out body snaps to the old human spot instead of sliding')
   g.playerPosition.set(next.x,0,next.z)
   squad.switchPlayer({x:-9,z:0})
   assert.equal(match.getState().number,4)
@@ -4617,7 +4633,7 @@ console.log('Blue keeper checks passed')
   const A = await import('./src/game/entities/player/PlayerAnimations.ts')
   const { LocomotionStateMachine } = await import('./src/game/entities/player/LocomotionStateMachine.ts')
   const { FootPlantIK } = await import('./src/game/entities/player/FootPlantIK.ts')
-  const { GAITS, LOCOMOTION_DURATION, cycleReferenceSpeed, cycleTimeScale, authoredStanceSpeed, isPlantLockFeasible } = await import('./src/game/entities/player/LocomotionConfig.ts')
+  const { GAITS, LOCOMOTION_DURATION, LOCOMOTION_THRESHOLDS, cycleReferenceSpeed, cycleTimeScale, authoredStanceSpeed, isPlantLockFeasible, transitionFade } = await import('./src/game/entities/player/LocomotionConfig.ts')
   const { eventsBetween, nextEventTime, hasBallContact, REQUIRED_MARKERS } = await import('./src/game/entities/player/AnimationEvents.ts')
   const { AnimationMixer, Vector3, LoopOnce } = await import('three')
   const clips = A.createPlayerClips()
@@ -4782,6 +4798,31 @@ console.log('Blue keeper checks passed')
     assert.notEqual(run({ speed: 2.5, localRight: 0.9, localForward: 0.3, turnRate: 6 }).clip, 'turnRight90', 'cooldown blocks an immediate second pivot')
     run({ speed: 2.5, localRight: 0, localForward: 1, turnRate: 0 }, 1 / 60, 18)
     assert.equal(run({ speed: 2.5, localRight: 0.9, localForward: 0.3, turnRate: 6 }).clip, 'turnRight90', 'pivot is available again after cooldown')
+    // Control handoff seeds the receiver's clip/momentum: an in-flight brake continues and a runner brakes
+    // instead of snapping to the ready stance (no stutter when receiving the ball).
+    sm.reset(); sm.seedHandoff('stop', 0.2, 0.4)
+    let handoffOut = run({ speed: 0, acceleration: -20 })
+    assert.equal(handoffOut.clip, 'stop', 'handoff resumes the receiver stop one-shot')
+    assert.equal(handoffOut.oneShot, true)
+    sm.reset(); sm.seedHandoff('run', 0.3, 6.2)
+    handoffOut = run({ speed: 0, acceleration: -120 })
+    assert.equal(handoffOut.clip, 'stop', 'handoff from a runner brakes instead of snapping to ready')
+    assert.equal(handoffOut.oneShot, true)
+    // A held one-shot returns fade 0 from the machine; PlayerModel's fallback still gives the stop
+    // clip its normal crossfade when the previous frame showed the seeded cyclic clip.
+    assert.equal(handoffOut.fade, LOCOMOTION_THRESHOLDS.fade.stop, 'handoff brake starts with the stop crossfade')
+    const held = run({ speed: 0, acceleration: -120 })
+    assert.equal(held.clip, 'stop')
+    assert.equal(held.fade, 0)
+    assert.equal(held.fade > 0 ? held.fade : transitionFade(held.clip), LOCOMOTION_THRESHOLDS.fade.stop, 'held brake keeps a real crossfade after a cyclic seed')
+    assert.equal(transitionFade('stop'), LOCOMOTION_THRESHOLDS.fade.stop, 'stop crossfade')
+    assert.equal(transitionFade('turnRight90'), LOCOMOTION_THRESHOLDS.fade.turn, 'pivot crossfade')
+    assert.equal(transitionFade('run'), LOCOMOTION_THRESHOLDS.fade.locomotion, 'gait crossfade')
+    assert.equal(transitionFade('kick'), LOCOMOTION_THRESHOLDS.fade.action, 'action crossfade')
+    sm.reset(); sm.seedHandoff('athleticReady', 0.5, 0.3)
+    handoffOut = run({ speed: 0, acceleration: 0 })
+    assert.equal(handoffOut.clip, 'athleticReady', 'handoff from a nearly stopped receiver settles to ready')
+    assert.equal(handoffOut.oneShot, false)
     console.log('Animation Phase 1 state/event/clip checks passed', JSON.stringify(metrics))
   }
   // Foot plant lock + two-bone IK: matched stride holds the stance shoe to ~1 mm on the real rig,
@@ -4837,6 +4878,102 @@ console.log('Blue keeper checks passed')
     assert.ok(lockedMismatch.max < 0.08, `IK cadence mismatch stays bounded without pelvis snap: ${lockedMismatch.max.toFixed(4)} m`)
     assert.ok(lockedMismatch.max < freeMismatch.drift * 0.75, `IK reduces mismatch drift: ${lockedMismatch.max.toFixed(4)} vs ${freeMismatch.drift.toFixed(4)} m`)
     console.log('Animation Phase 1 foot IK checks passed', JSON.stringify({ lockedMax: +locked.max.toFixed(4), lockedFrames: locked.count, matchedFreeDrift: +matchedNoIk.drift.toFixed(3), mismatchFreeDrift: +freeMismatch.drift.toFixed(3), mismatchMax: +lockedMismatch.max.toFixed(4) }))
+  }
+  // Handoff/teleport safety: pass reception, Q switch and restart placement move the rig root in
+  // one step. World-space plant locks recorded at the old spot must be dropped so the legs are not
+  // dragged up toward it (the "legs fly up when my team receives the ball" report).
+  {
+    const dt = 1 / 60
+    const soleY = (root, side) => {
+      root.updateMatrixWorld(true)
+      const shin = root.getObjectByName(side + 'Shin')
+      let min = Infinity
+      for (const z of [0.045, 0.045 - 0.13, 0.045 + 0.125]) {
+        const y = new Vector3(0, -0.43, z).applyMatrix4(shin.matrixWorld).y
+        if (y < min) min = y
+      }
+      return min
+    }
+    const distanceToRoot = (root, lock) => Math.hypot(lock.x - root.position.x, lock.z - root.position.z)
+    // (a) A teleport mid-clip drops the old lock and re-anchors the feet beside the new root.
+    {
+      const root = buildPlayer('home', 10)
+      const mixer = new AnimationMixer(root)
+      const action = mixer.clipAction(clips.stop)
+      action.setLoop(LoopOnce, 1); action.clampWhenFinished = true; action.play()
+      const ik = new FootPlantIK(root)
+      for (let i = 0; i < 6; i++) { mixer.update(dt); ik.update('stop', dt, true, action.time) }
+      root.updateMatrixWorld(true)
+      const plantedL = ik.lockTarget('left'), plantedR = ik.lockTarget('right')
+      assert.ok(plantedL && plantedR, 'stop clip plants both feet before the handoff')
+      assert.ok(distanceToRoot(root, plantedL) < 0.3, 'pre-handoff lock sits at the rig')
+      root.position.set(5.2, 0, -3.4)
+      mixer.update(dt)
+      ik.update('stop', dt, true, action.time)
+      assert.ok(soleY(root, 'Left') < 0.08 && soleY(root, 'Right') < 0.08, 'teleport frame keeps both feet on the turf')
+      for (const side of ['left', 'right']) {
+        const lock = ik.lockTarget(side)
+        if (lock) assert.ok(distanceToRoot(root, lock) < 0.9, `${side} lock is re-anchored beside the new root: ${distanceToRoot(root, lock).toFixed(2)} m`)
+      }
+      let maxFoot = 0, minHips = Infinity
+      for (let i = 0; i < 18; i++) {
+        mixer.update(dt)
+        ik.update('stop', dt, true, action.time)
+        root.updateMatrixWorld(true)
+        maxFoot = Math.max(maxFoot, soleY(root, 'Left'), soleY(root, 'Right'))
+        minHips = Math.min(minHips, root.getObjectByName('Hips').position.y)
+      }
+      assert.ok(maxFoot < 0.1, `no leg lifts toward the old position after the teleport: ${maxFoot.toFixed(3)} m`)
+      assert.ok(minHips > 0.78, `pelvis is not dragged down by a stale lock: ${minHips.toFixed(3)} m`)
+      mixer.stopAllAction(); disposeSkeletons(root)
+    }
+    // (b) A freshly built controller (handoff / Q switch / number swap) ignores its first, possibly
+    // stale root transform and still plants cleanly after the rig snaps to the receiver's spot.
+    {
+      const root = buildPlayer('home', 10)
+      const mixer = new AnimationMixer(root)
+      const action = mixer.clipAction(clips.turnRight90)
+      action.setLoop(LoopOnce, 1); action.clampWhenFinished = true; action.play()
+      const ik = new FootPlantIK(root)
+      root.position.set(-3.1, 0, -5.7)
+      root.updateMatrixWorld(true)
+      mixer.update(dt)
+      ik.update('turnRight90', dt, true, action.time)
+      assert.equal(ik.lockTarget('left'), null, 'fresh controller does not lock to a possibly stale first transform')
+      root.position.set(-7.76, 0, -1.82)
+      let maxSupport = 0, maxStretch = 0, plantedFrames = 0
+      for (let i = 0; i < 24; i++) {
+        mixer.update(dt)
+        ik.update('turnRight90', dt, true, action.time)
+        root.updateMatrixWorld(true)
+        maxSupport = Math.max(maxSupport, soleY(root, 'Left'))
+        const lock = ik.lockTarget('left')
+        if (lock) { plantedFrames++; maxStretch = Math.max(maxStretch, distanceToRoot(root, lock)) }
+      }
+      assert.ok(plantedFrames > 10, `pivot support foot still plants after the snap: ${plantedFrames} frames`)
+      assert.ok(maxSupport < 0.1, `pivot support foot stays grounded after the snap: ${maxSupport.toFixed(3)} m`)
+      assert.ok(maxStretch < 0.9, `pivot lock stays beside the rig: ${maxStretch.toFixed(2)} m`)
+      mixer.stopAllAction(); disposeSkeletons(root)
+    }
+    // (c) Defense in depth: a far stale lock is re-anchored instead of stretching the leg.
+    {
+      const root = buildPlayer('home', 10)
+      const mixer = new AnimationMixer(root)
+      const action = mixer.clipAction(clips.stop); action.play()
+      const ik = new FootPlantIK(root)
+      for (let i = 0; i < 5; i++) { mixer.update(dt); ik.update('stop', dt, true, action.time) }
+      const lock = ik.lockTarget('left')
+      assert.ok(lock, 'foot planted for the stale-lock guard check')
+      lock.set(root.position.x + 3, 0, root.position.z - 2)
+      mixer.update(dt)
+      ik.update('stop', dt, true, action.time)
+      root.updateMatrixWorld(true)
+      const fresh = ik.lockTarget('left')
+      assert.ok(fresh && distanceToRoot(root, fresh) < 0.9, 'far stale lock is re-anchored to the current sole')
+      assert.ok(soleY(root, 'Left') < 0.08, 're-anchored foot stays on the turf')
+      mixer.stopAllAction(); disposeSkeletons(root)
+    }
+    console.log('Foot IK handoff/teleport safety checks passed')
   }
 }
 

@@ -15,6 +15,16 @@ const PLANT_EXIT = 0.048
 const MAX_REACH_MARGIN = 0.001
 /** Never sink the whole body more than this in one frame; an unreachable lock accepts a little slide instead of a pop. */
 const MAX_PELVIS_DROP = 0.04
+/**
+ * Largest horizontal root travel a normal gameplay frame can produce (sprint 9.2 m/s, tackle slide
+ * 10 m/s) plus a margin for separation pushes. A bigger single-update move is a teleport (pass
+ * reception handoff, Q switch, restart placement), so world-space plant locks from the old spot
+ * must be dropped instead of dragging the legs back toward it.
+ */
+const TELEPORT_SPEED = 11
+const TELEPORT_MARGIN = 0.08
+/** Farther than this from the rig root, a remembered plant lock cannot belong to a planted foot. */
+const MAX_LOCK_DISTANCE = 0.85
 
 type FootSide = 'left' | 'right'
 
@@ -37,6 +47,11 @@ export class FootPlantIK {
   private readonly l2 = SOLE_LOCAL.length()
   private clip = ''
   private pelvisDropBudget = 0
+  private readonly rootWorld = new THREE.Vector3()
+  private readonly lastRoot = new THREE.Vector3()
+  private hasLastRoot = false
+  private rootX = 0
+  private rootZ = 0
 
   // Scratch objects reused every frame (no per-frame allocations).
   private readonly sole = new THREE.Vector3()
@@ -83,6 +98,22 @@ export class FootPlantIK {
   /** Call after AnimationMixer.update and before scene rendering. */
   update(clip: string, dt: number, active = true, clipTime = 0, lockAllowed = true) {
     if (!active || !(dt > 0)) return
+    // Read the root from this frame's transforms, not the previous render's cached world matrices.
+    this.root.getWorldPosition(this.rootWorld)
+    this.rootX = this.rootWorld.x
+    this.rootZ = this.rootWorld.z
+    if (!this.hasLastRoot) {
+      // A freshly built controller (handoff, Q switch, model rebuild) can still see a stale parent
+      // transform on its first update; only start plant locks from the next, coherent frame.
+      this.lastRoot.copy(this.rootWorld)
+      this.hasLastRoot = true
+      return
+    }
+    const moved = Math.hypot(this.rootWorld.x - this.lastRoot.x, this.rootWorld.z - this.lastRoot.z)
+    const maxStep = TELEPORT_SPEED * dt + TELEPORT_MARGIN
+    this.lastRoot.copy(this.rootWorld)
+    // A teleport moved the rig: drop world-space locks recorded at the old position.
+    if (moved > maxStep) this.reset()
     if (!IK_CLIPS.has(clip) || !lockAllowed) {
       this.reset()
       return
@@ -97,7 +128,7 @@ export class FootPlantIK {
     this.root.updateMatrixWorld(true)
     this.root.getWorldQuaternion(this.rootQ)
     // Ground height is the character root's own y; PlayerModel roots sit on the pitch.
-    const groundY = this.root.getWorldPosition(this.a).y
+    const groundY = this.rootWorld.y
     const gait = GAITS[clip as CycleLocomotionClip]
     const phase = gait ? ((clipTime % gait.duration) + gait.duration) % gait.duration / gait.duration : 0
     // Shared by both legs for this frame so double support cannot double the 4 cm pelvis cap.
@@ -142,6 +173,15 @@ export class FootPlantIK {
       return
     }
     let lock = this.locks[side]
+    if (lock) {
+      // A lock farther than a step from the rig is stale (teleport or large shove): re-anchor it at
+      // the current sole instead of stretching the leg toward the old spot.
+      const dx = lock.x - this.rootX, dz = lock.z - this.rootZ
+      if (dx * dx + dz * dz > MAX_LOCK_DISTANCE * MAX_LOCK_DISTANCE) {
+        this.locks[side] = null
+        lock = null
+      }
+    }
     if (!lock) {
       this.worldSole(side, this.sole)
       lock = this.sole.clone()

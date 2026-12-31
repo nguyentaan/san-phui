@@ -3,15 +3,15 @@ import { useRef, useEffect, useMemo } from 'react'
 import { useFrame } from '@react-three/fiber'
 import { useStore } from 'zustand'
 import * as THREE from 'three'
-import type { PlayerAnimationState } from '../../../shared/types/animation'
+import type { PlayerAnimationState, PlayerMotionSample, PlayerPlaybackSnapshot } from '../../../shared/types/animation'
 import { match } from '../../systems/Match'
 import {
   CLIP_EVENTS, LOOPING_CLIPS, createPlayerClips, createAdditiveClips, strideTimeScale,
   additiveLeanWeight, STRIDE_SYNC, type ClipName, type StrideClip,
 } from './PlayerAnimations'
 import { createFace, expressionFor, mood } from './Face'
-import { LocomotionStateMachine, EMPTY_MOTION_SAMPLE, type LocomotionInput, type PlayerMotionSample } from './LocomotionStateMachine'
-import { CYCLE_LOCOMOTION, GAITS, LOCOMOTION_CLIPS, LOCOMOTION_SYNC, LOCOMOTION_THRESHOLDS, isPlantLockFeasible, type CycleLocomotionClip } from './LocomotionConfig'
+import { LocomotionStateMachine, EMPTY_MOTION_SAMPLE, type LocomotionInput } from './LocomotionStateMachine'
+import { CYCLE_LOCOMOTION, GAITS, LOCOMOTION_CLIPS, LOCOMOTION_SYNC, LOCOMOTION_THRESHOLDS, isPlantLockFeasible, transitionFade, type CycleLocomotionClip } from './LocomotionConfig'
 import { FootPlantIK } from './FootPlantIK'
 import { createPowerKickClip, playbackSource, POWER_KICK_SOURCE } from './mocap/PowerKickClip'
 
@@ -23,6 +23,18 @@ export interface PlayerSpeed { readonly current: number }
 export interface PlayerMotionRef { current: PlayerMotionSample }
 /** Set while a charged shot action is a power shot (>= POWER_SHOT_THRESHOLD); read-only to animation. */
 export interface PlayerPowerKickRef { readonly current: boolean }
+/**
+ * Incoming playback of the teammate whose control the human just took over (pass reception or Q
+ * switch). Read once when the human's model/controller is rebuilt so the new avatar continues the
+ * receiver's clip and phase instead of flashing a rest pose and snapping to idle.
+ */
+export interface PlayerHandoffSeed {
+  clip: string | null
+  time: number
+  timeScale: number
+  /** Measured ground speed of the outgoing avatar, seeded into the locomotion machine for braking. */
+  speed: number
+}
 
 const clips = createPlayerClips()
 const additive = createAdditiveClips()
@@ -40,8 +52,11 @@ const celebrations: ClipName[] = ['celebrate', 'celebrate2', 'celebrate3']
 const styleActions = new Set<ClipName>(['kick', 'pass'])
 
 export function PlayerModel({
-  team = 'home', number = 10, jerseyColor, scale = 1, animation, speed, motion, powerKick, debugKey,
-}: PlayerAppearance & { animation: PlayerAnimationState; speed?: PlayerSpeed; motion?: PlayerMotionRef; powerKick?: PlayerPowerKickRef; debugKey?: string }) {
+  team = 'home', number = 10, jerseyColor, scale = 1, animation, speed, motion, powerKick, playbackRef, handoffRef, debugKey,
+}: PlayerAppearance & {
+  animation: PlayerAnimationState; speed?: PlayerSpeed; motion?: PlayerMotionRef; powerKick?: PlayerPowerKickRef
+  playbackRef?: { current: PlayerPlaybackSnapshot }; handoffRef?: { current: PlayerHandoffSeed | null }; debugKey?: string
+}) {
   const root = useMemo(() => buildPlayer(team, number, jerseyColor), [team, number, jerseyColor])
   const controller = useMemo(() => {
     const mixer = new THREE.AnimationMixer(root)
@@ -63,12 +78,12 @@ export function PlayerModel({
   const active = useRef<PlaybackKey | null>(null)
   const leanOn = useRef(false)
   const leanStrength = useRef(0)
+  /** Controller instance `active` belongs to: a root/number rebuild is a new mixer that must start cleanly. */
+  const activeController = useRef<typeof controller | null>(null)
+  const lastPlayback = useRef<PlayerPlaybackSnapshot>({ clip: null, time: 0, duration: 1, timeScale: 1, loop: true })
   const hidden = useStore(match, state => !!state.special && !(team === 'home' && state.special.number === number))
   useEffect(() => () => {
-    // A new shirt number builds a new mixer, which has to start its animation again.
-    active.current = null
-    leanOn.current = false
-    leanStrength.current = 0
+    // Dispose only this model's own mixer/rig; the shared playback refs are reset on controller change.
     controller.machine.reset()
     controller.footIK.reset()
     controller.mixer.stopAllAction()
@@ -80,11 +95,25 @@ export function PlayerModel({
     // In the close-up only the shooter is on screen, in the ready stance with a fighting face.
     const hero = team === 'home' && state.special?.number === number
     const step = state.paused || (state.special && !hero) ? 0 : Math.min(dt, 0.05)
+    const controllerChanged = activeController.current !== controller
+    if (controllerChanged) {
+      // A new number/mixer (handoff, Q switch) starts from a clean action state in this same frame:
+      // do not inherit the old controller's key (that skipped starting an action and flashed the
+      // bind pose for a frame) and do not let the old cleanup effect reset it afterwards.
+      activeController.current = controller
+      active.current = null
+      leanOn.current = false
+      leanStrength.current = 0
+    }
     const feeling = team === 'goalkeeper' ? null : mood(state, team === 'home' ? 1 : -1)
     const rawSpeed = speed?.current ?? 0
     const groundSpeed = Number.isFinite(rawSpeed) ? Math.max(0, rawSpeed) : 0
     const wanted: PlayerAnimationState['current'] = hero ? 'idle' : animation.current
     const action = !LOCOMOTION_REQUESTS.has(wanted)
+    // A handoff seed is only consumed by the first update of a rebuilt controller.
+    const seed = controllerChanged && !action && !hero ? handoffRef?.current ?? null : null
+    const seedClip = seed && seed.clip && Object.hasOwn(controller.actions, seed.clip) ? seed.clip as ClipName : null
+    if (controllerChanged && handoffRef?.current) handoffRef.current = null
     let clip: ClipName
     let key: PlaybackKey
     let clipTimeScale = 1
@@ -105,12 +134,21 @@ export function PlayerModel({
       input.turnRate = Number.isFinite(sample.turnRate) ? sample.turnRate : 0
       input.calm = state.phase.kind === 'result' || state.phase.kind === 'fullTime'
       input.hero = hero
+      // Brake from the receiver's incoming speed/clip instead of snapping straight to the ready stance.
+      if (seed && seedClip) controller.machine.seedHandoff(seed.clip, seed.time, seed.speed)
       const out = controller.machine.update(input, step)
       // A beaten idle side still slumps, as before.
       clip = out.clip === 'idle' && wanted === 'idle' && !hero && feeling === 'dismay' ? 'dejected' : out.clip
       key = clip
       clipTimeScale = out.timeScale
       fade = out.fade
+      if (seed && seedClip) {
+        // First frame after a handoff: keep playing the outgoing avatar's clip/time so the model
+        // swap (FieldBot -> human) is visually continuous; the machine takes over next frame.
+        clip = seedClip
+        key = clip
+        clipTimeScale = Number.isFinite(seed.timeScale) && seed.timeScale > 0 ? seed.timeScale : 1
+      }
     }
     if (active.current !== key) {
       const previous = active.current
@@ -121,7 +159,22 @@ export function PlayerModel({
       next.setLoop(loop ? THREE.LoopRepeat : THREE.LoopOnce, loop ? Infinity : 1)
       next.clampWhenFinished = !loop
       next.reset()
-      if (loop) {
+      let start: number | null = null
+      let startTimeScale: number | null = null
+      if (controllerChanged && seed && seedClip && key === seedClip) {
+        start = seed.time
+        startTimeScale = clipTimeScale
+      } else if (controllerChanged && lastPlayback.current.clip === clip) {
+        // Same logical clip on a freshly built model: carry its phase instead of popping to the start.
+        const old = lastPlayback.current
+        start = loop && old.loop && old.duration > 0 ? (old.time / old.duration) * next.getClip().duration : old.time
+        startTimeScale = old.timeScale
+      }
+      if (start !== null && Number.isFinite(start)) {
+        const duration = next.getClip().duration
+        start = loop ? ((start % duration) + duration) % duration : Math.min(Math.max(start, 0), duration)
+        Object.assign(next, { time: start })
+      } else if (loop) {
         const phaseOffset = (number * 0.37 + (team === 'away' ? 0.2 : 0)) % next.getClip().duration
         Object.assign(next, { time: phaseOffset })
         // Carry normalized stride phase across cyclic speed-band changes.
@@ -131,12 +184,21 @@ export function PlayerModel({
         }
       }
       // Mocap Power_Kick_Shot stays at 1x with no stride/phase sync; IK is not applied to actions.
-      if (key !== 'kick:power' && isStride(clip)) Object.assign(next, { timeScale: clipTimeScale })
-      else next.timeScale = 1
-      next.fadeIn(fade).play()
-      if (previous && previous !== key) {
-        const old = previous === 'kick:power' ? controller.powerKick : controller.actions[previousClip!]
-        old.fadeOut(fade)
+      if (key !== 'kick:power' && isStride(clip)) Object.assign(next, { timeScale: startTimeScale ?? clipTimeScale })
+      else next.timeScale = startTimeScale ?? 1
+      if (controllerChanged) {
+        // Fresh model/controller: pose it at full weight in this frame instead of fading in from bind pose.
+        next.weight = 1
+        next.play()
+      } else {
+        // The machine can hold a one-shot with fade 0 after a handoff seed showed a different clip
+        // for one frame; use the clip's normal crossfade instead of cutting/fading over 0 s.
+        const crossfade = fade > 0 ? fade : transitionFade(clip)
+        next.fadeIn(crossfade).play()
+        if (previous && previous !== key) {
+          const old = previous === 'kick:power' ? controller.powerKick : controller.actions[previousClip!]
+          old.fadeOut(crossfade)
+        }
       }
       active.current = key
       controller.footIK.reset()
@@ -175,6 +237,25 @@ export function PlayerModel({
     const lockAllowed = !gait || isPlantLockFeasible(gait, groundSpeed, current.timeScale, wasLocked)
     controller.footIK.update(activeClip, step, !hero, current.time, lockAllowed)
     controller.face(hero ? 'effort' : expressionFor(wanted, feeling), step, hero)
+    // Publish the live playback for a possible handoff (FieldBot -> human) and for same-clip phase continuity.
+    const activeLoop = activeKey === 'kick:power' ? false : LOOPING_CLIPS.has(activeClip)
+    const playbackTime = current.time
+    const playbackDuration = current.getClip().duration
+    const playbackTimeScale = current.timeScale
+    const last = lastPlayback.current
+    last.clip = activeClip
+    last.time = playbackTime
+    last.duration = playbackDuration
+    last.timeScale = playbackTimeScale
+    last.loop = activeLoop
+    if (playbackRef) {
+      const pb = playbackRef.current
+      pb.clip = activeClip
+      pb.time = playbackTime
+      pb.duration = playbackDuration
+      pb.timeScale = playbackTimeScale
+      pb.loop = activeLoop
+    }
     // Expose a read-only debug summary on the root for the animation debug tooling/tests.
     const animationState = {
       clip: activeClip,
