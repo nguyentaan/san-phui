@@ -1,5 +1,12 @@
 # SÂN PHỦI · Version history
 
+## v0.51.0 - Near-ball player switching assist
+
+- Added `SWITCH_ASSIST_CONFIG` in `GameConfig.ts` (`radius 6.5 m`, `hysteresis 1.2 m`, `dwell 0.15 s`, `cooldown 1.5 s`, `receiverBonus 1.5 m`) and `SquadRestarts.updateSwitchAssist(ball, human, dt, allowed)`, called from `ChibiPlayer`'s player step behind the existing `canSwitch && !controllingBall` guard.
+- When play is open, the human does not control the ball and a red AI teammate within 6.5 m is at least 1.2 m closer to the ball than the controlled player, the assist switches control to that teammate after a stable 0.15 s dwell. It reuses the same rematch/restart control-reassignment path (`SquadRestarts.switchPlayer` → `swap` → `Match.setControlled`, with the handoff consumed by `ChibiPlayer`) without resetting score, clock or phase. Any control change (manual Q/S/touch switch, auto assist, restart handoff, AI pickup) starts a 1.5 s cooldown; manual switches always win; `nearestMate` prefers a pass receiver in flight.
+- Guards: no auto-switch while the human controls the ball, is charging/in an action, during restart/kickoff/keeper-hold/`holdingStep`, pending handoff, pause, result/fullTime, active Q called run, or in 1v1/2v2 (`alone`). Rematch (`resetPlay`/`startMatch`) resets the controlled number to 10 and `Squad.reset()` clears dormant assist state. Read-only telemetry `switchAssistTarget`, `switchAssistCooldown`, `switchAssistCount` is exposed on `GameRuntime`.
+- Tests: `check-duel.mjs` adds near-ball switching assist checks (switch + handoff, hysteresis, cooldown, flicker/dwell, ball-control/action/phase/pause/keeper-hold/holding-step/called-runner/handoff guards, 1v1/2v2 no-op, receiver-preferred manual switch, rematch/reset path, ChibiPlayer wiring); existing Q/S/keeper/rematch/run-in suites stay green. Verification: `npm run build`, scoped `oxlint`, `node motion-checks.mjs`, `node check-duel.mjs`, `node check-levels.mjs` exit 0; browser probe confirmed staged #10 → #9 auto switch and cooldown → #4 switch with 0 console errors. Version synced to **0.51.0** in `package.json`, both `package-lock.json` root entries and `index.html`.
+
 ## v0.50.0 - Character model v2 from feature/human-hands (simple haircuts, soft joints, wrist gloves)
 
 - Integrates the character model built on `feature/human-hands` (local v0.48.1–v0.48.3 art commits, folded into main's v0.50.0 because main had already released v0.48.0–v0.49.1) onto the current 40x22 m / F5 / mocap gameplay tree. All main fixes and the newer v0.49.1 browser-check harness are kept.
