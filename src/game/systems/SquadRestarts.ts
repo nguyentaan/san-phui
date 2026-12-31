@@ -6,7 +6,7 @@ import type { Restart } from './Restarts'
 import { CENTRE_DROP, inArea, indirect, keeperRestart, restartAngle } from './Restarts'
 import type { RapierRigidBody } from '@react-three/rapier'
 import { gameRuntime as game } from '../core/GameRuntime'
-import { DEFAULT_PITCH, PLAYER_CONFIG, TACKLE_CONFIG } from '../core/GameConfig'
+import { DEFAULT_PITCH, PLAYER_CONFIG, SWITCH_ASSIST_CONFIG, TACKLE_CONFIG } from '../core/GameConfig'
 import { getFieldBounds, type FieldBounds } from '../core/FieldBounds'
 import type { Vec2 } from '../../shared/types/game'
 import { clamp, distance } from '../../shared/utils/math'
@@ -61,6 +61,13 @@ export class SquadRestarts {
   calledTarget: Vec2 | null = null
   /** Seconds left on the active called run. */
   callTime = 0
+  /** Seconds left before the near-ball assist may move control again; set by every control change. */
+  switchCooldown = 0
+  /** Automatic near-ball switches since the last reset (telemetry/tests). */
+  assistSwitchCount = 0
+  /** Candidate the assist is waiting to settle on, and how long it has stayed the best choice. */
+  private assistTarget?: Outfielder
+  private assistDwell = 0
   untouched: Restart | null = null
   violation: Restart | null = null
   protected kicker = 0
@@ -92,6 +99,9 @@ export class SquadRestarts {
 
   protected swap(p: Outfielder, at: Vec2, facing: number) {
     this.clearCall()
+    // Any control change starts the near-ball assist cooldown, so it never overrules a fresh switch.
+    this.switchCooldown = SWITCH_ASSIST_CONFIG.cooldown
+    this.clearAssistDwell()
     const old = match.getState().number
     setControlled(p.number)
     p.number = old
@@ -105,23 +115,80 @@ export class SquadRestarts {
     this.locked = 0.27
   }
 
+  /**
+   * The red teammate best placed to collect the ball: nearest to it, with a pass receiver
+   * preferred when one is set. Used by both manual switching and the near-ball assist.
+   */
   nearestMate(ball: Vec2) {
     let nearest: Outfielder | undefined
+    let best = Infinity
+    const bonus = this.receiveTime > 0 ? SWITCH_ASSIST_CONFIG.receiverBonus : 0
     for (const p of this.players) {
-      if (p.side > 0 && (!nearest || distance(p,ball) < distance(nearest,ball))) nearest = p
+      if (p.side <= 0) continue
+      const score = distance(p, ball) - (p === this.receiver ? bonus : 0)
+      if (score < best) { best = score; nearest = p }
     }
     return nearest
   }
 
-  /** Hand control to the teammate nearest the ball. */
+  /** Hand control to the teammate nearest the ball. Returns the newly controlled shirt number. */
   switchPlayer(ball: Vec2) {
     const next = this.nearestMate(ball)
-    if (!next) return
+    if (!next) return undefined
+    const number = next.number
     const { locked, receiver } = this
     this.swap(next,{x:next.x,z:next.z},next.facing)
     // Switching must not interrupt what blue is doing.
     this.locked = locked
     if (receiver?.side === -1) this.receiver = receiver
+    return number
+  }
+
+  /** Shirt number of the teammate the near-ball assist is currently watching, 0 when none. */
+  get switchAssistTargetNumber() {
+    return this.assistTarget?.number ?? 0
+  }
+
+  private clearAssistDwell() {
+    this.assistTarget = undefined
+    this.assistDwell = 0
+  }
+
+  /**
+   * Near-ball switching assist. While play is open and the human is off the ball, hand control to
+   * the red teammate best placed to collect a nearby loose ball. Deterministic: needs the same
+   * candidate to stay clearly closer than the human for `dwell` seconds and respects `cooldown`.
+   * `allowed` lets the caller veto during actions/charges that already guard manual switching.
+   */
+  updateSwitchAssist(ball: Vec2, human: Vec2, dt: number, allowed = true): number | undefined {
+    const cfg = SWITCH_ASSIST_CONFIG
+    const { phase, paused } = match.getState()
+    if (phase.kind !== 'playing') { this.clearAssistDwell(); return undefined }
+    if (paused) return undefined
+    this.switchCooldown = Math.max(0, this.switchCooldown - dt)
+    // 1v1/2v2 have no red teammate; keeper holds are restarts; a called run or pending handoff wins.
+    if (!allowed || game.controllingBall || this.holdingStep || this.handoff ||
+        this.callTime > 0 || this.alone) {
+      this.clearAssistDwell()
+      return undefined
+    }
+    const best = this.nearestMate(ball)
+    if (!best) { this.clearAssistDwell(); return undefined }
+    const mateDistance = distance(best, ball)
+    const humanDistance = distance(human, ball)
+    if (mateDistance > cfg.radius || humanDistance - mateDistance < cfg.hysteresis || this.switchCooldown > 0) {
+      this.clearAssistDwell()
+      return undefined
+    }
+    if (this.assistTarget !== best) {
+      this.assistTarget = best
+      this.assistDwell = 0
+    }
+    this.assistDwell += dt
+    if (this.assistDwell < cfg.dwell) return undefined
+    const switched = this.switchPlayer(ball)
+    if (switched !== undefined) this.assistSwitchCount++
+    return switched
   }
 
   /** End the Q called run. */
@@ -184,6 +251,7 @@ export class SquadRestarts {
   startRestart(r: Restart, field: FieldBounds = getFieldBounds(DEFAULT_PITCH)) {
     this.field = field
     this.clearCall()
+    this.clearAssistDwell()
     this.releaseDelay = 0
     game.charging = false
     game.passPower = 0.5
@@ -420,5 +488,8 @@ export class SquadRestarts {
     this.lastTouchId = 0
     this.locked = this.receiveTime = 0
     this.receiver = undefined
+    this.switchCooldown = 0
+    this.assistSwitchCount = 0
+    this.clearAssistDwell()
   }
 }
