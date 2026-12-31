@@ -20,6 +20,9 @@ const {createKeeper}=await import('./src/game/entities/player/KeeperRig.ts')
 const {KeeperMotion}=await import('./src/game/systems/KeeperMotion.ts')
 const rig=createKeeper()
 await R.init()
+// Import the headless match harness before any check mutates gameRuntime, so its `fresh` runtime
+// snapshot matches the pristine state used by standalone check-balance/check-levels runs.
+const {createRig,playMatch,withSeed,DT}=await import('./match-sim.mjs')
 const pitchBounds=getFieldBounds(p)
 const line=pitchBounds.halfLength
 const pitchHalfWidth=pitchBounds.halfWidth
@@ -2354,7 +2357,6 @@ console.log('Passes reach the ringed teammate')
 // Whole matches through BallStep, with a scripted red player and fixed seeds.
 const {readFileSync}=await import('node:fs')
 assert.ok(!/(Match|Restarts)'/.test(readFileSync('src/game/entities/Football.tsx','utf8')),'Match rules stay out of Football.tsx')
-const {createRig,playMatch,withSeed,DT}=await import('./match-sim.mjs')
 
 // Headless harness integration: match-sim's playerStep mirrors ChibiPlayer's near-ball assist,
 // so a loose ball near a red mate really switches control through the harness (not just unit tests).
@@ -2388,11 +2390,13 @@ const {createRig,playMatch,withSeed,DT}=await import('./match-sim.mjs')
       assert.equal(match.getState().number, 9, 'Headless assist switches control to the nearby red teammate')
       assert.equal(g.switchAssistCount, 1, 'Headless assist mirrors the telemetry count')
       assert.ok(g.switchAssistCooldown > 0, 'Headless assist mirrors the telemetry cooldown')
-      assert.ok(squad.handoff && Math.abs(squad.handoff.x - 8) < 1e-9 && Math.abs(squad.handoff.z) < 1e-9,
-        'Assist sets the existing control handoff for the target spot')
-      frame(still) // next playerStep consumes the handoff through the existing handoff block
+      // The assist runs before match-sim's handoff block, like ChibiPlayer, so the handoff is
+      // already consumed in the same playerStep that switched control.
+      assert.equal(squad.handoff, null, 'Assist handoff is consumed in the same playerStep')
       assert.ok(Math.abs(g.playerPosition.x - 8) < 0.05 && Math.abs(g.playerPosition.z) < 0.05,
-        'Headless playerStep consumes the assist handoff at the target spot')
+        'Same playerStep moves the human to the target spot')
+      assert.ok(Math.abs(rig.state.position.x - 8) < 0.05 && Math.abs(rig.state.position.z) < 0.05,
+        'Same playerStep updates the human movement state to the target spot')
       const old = squad.players.find(p => p.side > 0 && p.number === 10)
       assert.ok(old && Math.abs(old.x - oldHuman.x) < 0.05 && Math.abs(old.z - oldHuman.z) < 0.05,
         'Old human becomes the AI teammate at its old spot in the headless path')
@@ -2866,12 +2870,23 @@ console.log('Touch stick checks passed')
   run()
   assert.ok(motion.events>0,'A struck ball is')
 
-  let wins=0
-  for(let seed=1;seed<=8;seed++) {
-    const result=playMatch({size:3,seed,player:runInPlayer})
+  // Run-in drift guard: 24 deterministic seeds through the mirrored headless assist must stay
+  // strictly under 50% (G-05/P6-05) and actually exercise the assist (not a vacuous gate).
+  const runInSeeds=24
+  let wins=0, assistMatches=0, assistSwitches=0
+  for(let seed=1;seed<=runInSeeds;seed++) {
+    let prev=0, seen=0
+    const result=playMatch({size:3,seed,player:runInPlayer,onFrame({squad}){
+      const count=squad.assistSwitchCount
+      if(count>prev){ assistSwitches+=count-prev; seen+=count-prev }
+      prev=count
+    }})
     wins+=result.goals>result.away
+    if(seen>0) assistMatches++
   }
-  assert.ok(wins<=4,`Only running at goal won ${wins} of 8`)
+  assert.ok(wins<runInSeeds/2,`Only running at goal won ${wins} of ${runInSeeds} (${Math.round(100*wins/runInSeeds)}%, must stay <50%)`)
+  assert.ok(assistMatches>0&&assistSwitches>0,`Run-in matches exercised the mirrored near-ball assist (${assistMatches}/${runInSeeds}, ${assistSwitches} switches)`)
+  console.log(`Run-in guard: 3v3 normal won ${wins} of ${runInSeeds}; mirrored assist fired in ${assistMatches} matches (${assistSwitches} switches)`)
   setMode(5)
 }
 console.log('Blue keeper checks passed')
