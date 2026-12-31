@@ -1,11 +1,19 @@
 # SÂN PHỦI · Version history
 
-## v0.51.2 - Keep feet planted and make ball-receive handoffs seamless
+## v0.51.3 - Keep feet planted and make ball-receive handoffs seamless
 
 - Fixed the user-reported bug where a player's legs flew up when the team received the ball: `FootPlantIK` stored plant locks in world space and a fresh or handoff-replaced controller read a stale root transform, dragging both legs toward the old spot. `FootPlantIK` now reads this frame's root position, skips locks on a controller's first update, resets stale locks on a teleport larger than `11 m/s * dt + 0.08 m`, and re-anchors any lock farther than 0.85 m from the root. Normal matched-cadence plant-lock accuracy is unchanged (2.6 mm).
 - Fixed the follow-up report that the receiver disappeared for one frame and stuttered on reception: rendered handoffs are now atomic (`Outfielder.snapPending` holds the outgoing bot's rendered anchor until `takeHandoff` releases it in `ChibiPlayer`'s player step, so the human appears at the receiver spot and the outgoing bot at the old spot in the same rendered frame); `PlayerModel` resets action state synchronously on controller change, starts the rebuilt controller at weight 1 (no bind-pose flash), carries same-clip normalized phase/time, consumes the receiver's playback/motion snapshot via `PlayerHandoffSeed`, and `LocomotionStateMachine.seedHandoff` resumes an in-flight brake/pivot or seeds incoming speed so a runner brakes instead of snapping to ready. `transitionFade(clip)` provides non-zero crossfades for held one-shots after a seeded cyclic frame.
 - Moved `PlayerMotionSample` to `src/shared/types/animation.ts` so `systems/` no longer imports from `entities/` (architecture contract); `match-sim.mjs` mirrors the bot `snap` flag; `docs/animation-system.md` documents the teleport-safe IK and paired same-frame handoff contract.
 - Tests: `check-duel.mjs` adds `Foot IK handoff/teleport safety checks passed` (mid-clip teleport, fresh-controller pivot snap, injected stale lock), `snapPending`/handoff pairing + playback/motion snapshot assertions, `seedHandoff`/`transitionFade` checks; existing IK accuracy, mocap `Power_Kick_Shot`, locomotion and gameplay suites unchanged. Verification: build/lint/motion-checks/check-duel/joint-checks exit 0; clean-tree browser frame captures in `v3-final-*` show no empty/overlapping receiver frame and continuous stop/jog pose; version synced to **0.51.2** in `package.json`, both `package-lock.json` root entries and `index.html`. QA PASS (code) on v3; residual non-blocking follow-up: held outgoing bot pose still crossfades toward idle for the single held frame during a running reception.
+
+## v0.51.2 - Fix red throw-in and corner passes turning over on release
+
+- Fixed the user-reported bug where pressing pass on a red throw-in (`line`) or corner (`corner`) immediately gave the opponent a restart: the human taker had been placed along the ball's launch line and clamped inside the line, so the ball touched the taker on release and `recordTouch` flagged a false `twice` violation (or deflected the ball out).
+- Added `SET_PIECE_CONFIG` in `GameConfig.ts` (`shieldRadius 3 m`, `lineAlong 0.95`, `lineInset 0.45`, `lineFallback 1.55`, `cornerAlong 1.55`, `cornerInset 0.45`): `SquadRestarts.humanSetPieceSpot` now places the human throw-in/corner taker legally inside the pitch beside the ball and clear of it; `ChibiPlayer` temporarily shields the taker collider during red line/corner setup and launch until another touch or the ball leaves the shield radius (restored on reset/result/unmount/open play); `BallStep`'s human-touch launch guard uses the same 3 m shield; `match-sim.mjs` mirrors the shield and restart lofted/through input. Genuine double-touch (`twice`) and throw-inside-area rules still apply.
+- While a restart pass is still untouched (in flight to the taker/receiver), `SquadRestarts.updateSwitchAssist` is gated off so the new near-ball assist does not override the ringed set-piece target before first touch; after first touch normal assist/cooldown rules apply.
+- Tests: `check-duel.mjs` adds 123 red set-piece pass release cases (throw-in/corner × S/A/W × 3v3/4v4/5v5 × arrows + both touchlines + D arrows) and genuine double-touch checks; the existing set-piece receiver assertion stays exact when the assist did not intervene and checks red control when it did. Verification: build/lint/motion-checks/check-duel exit 0; keeper-arena easy/normal/hard seed 1729 and keeper-scenes exit 0; balance cells within ±25 (3v3 normal 43%, 5v5 easy 83%, normal 75%, hard 25%; run-in 3v3–5v5 normal/hard ≤50%). Version synced to **0.51.1** in `package.json`, both `package-lock.json` root entries and `index.html`.
+
 
 ## v0.51.1 - Start screen for phones and a goalkeeper who closes down loose dribbles
 
@@ -16,6 +24,7 @@ Notes for two changes that were merged after v0.49.0 without a changelog entry (
 - Phones: the last key letters are gone from the goalkeeper's restart hint and the pause menu.
 - All devices: the start screen's poster shows the real team size instead of always 5 VS 5, and is left out for practice and the five-shot challenge.
 - Goalkeeper: a dribble that rolls loose is not a shot until somebody strikes it, so he keeps closing it down. He starts when the ball is within 3 units instead of 4.2 and comes up to 2.5 units off his line instead of 2.05. In 40 simulated 2v2 matches on Vừa, a player who only runs at goal won 19 instead of 33 (measured on v0.49.0); in 3v3 and 5v5 the difference was too small to be sure of.
+
 
 ## v0.51.0 - Near-ball player switching assist
 
