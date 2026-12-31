@@ -42,14 +42,16 @@ export class Squad extends SquadRestarts {
     return called ?? target
   }
 
-  passTarget(ball: Vec2, facing: number, through = false) {
+  passTarget(ball: Vec2, facing: number, through = false, bounds: FieldBounds = this.field) {
     const target = this.receiver = this.findPass(ball, facing)
     this.receiveTime = through ? 2.15 : 1.45
     if (!target) return facing
     // Lead the runner towards the far goal and leave room to collect the ball.
+    // The lead stops at the goal margin line of the active pitch (12.4 m on 28x18, 18.4 m on 40x22).
     const called = target === this.calledRunner && this.callTime > 0
-    const lead = through ? Math.max(0, Math.min(3.4, 12.4 - target.x))
-      : called ? Math.min(CALL_RUN_CONFIG.passLead, Math.max(0, 12.4 - target.x)) : 0
+    const goalLine = bounds.halfLength - CALL_RUN_CONFIG.goalMargin
+    const lead = through ? Math.max(0, Math.min(3.4, goalLine - target.x))
+      : called ? Math.min(CALL_RUN_CONFIG.passLead, Math.max(0, goalLine - target.x)) : 0
     return Math.atan2(target.x + lead - ball.x, target.z - ball.z)
   }
 
@@ -68,6 +70,8 @@ export class Squad extends SquadRestarts {
   }
 
   update(body: RapierRigidBody, bounds: FieldBounds, dt: number) {
+    // Keep the stored pitch bounds current during open play so passTarget leads stay pitch-relative.
+    this.field = bounds
     const ball = body.translation(), v = body.linvel(), human = game.playerPosition
     if (this.callTime > 0) {
       this.callTime -= dt

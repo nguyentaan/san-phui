@@ -35,6 +35,14 @@ if (!chromePath) {
 
 mkdirSync(outDir, { recursive: true })
 const summary = { url, chrome: chromePath, screenshots: [], keeper: {}, modes: {}, lobby: {}, dev: {}, errors: [], checks: {} }
+const browserTrace = process.env.BROWSER_CHECK_TRACE === '1'
+const step = name => {
+  lastStep = name
+  if (browserTrace) console.error(`[browser-check] ${name}`)
+}
+let lastStep = 'starting'
+let chromeExit = null
+let chromeStderr = ''
 let serverProcess, chromeProcess, socket
 const profile = mkdtempSync(join(tmpdir(), 'san-phui-browser-profile-'))
 
@@ -78,7 +86,9 @@ async function startChrome() {
     '--no-first-run', '--no-default-browser-check', '--disable-background-networking',
     '--window-size=1280,800', '--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader',
     '--hide-scrollbars', 'about:blank',
-  ], { stdio: 'ignore' })
+  ], { stdio: ['ignore', 'ignore', 'pipe'] })
+  chromeProcess.on('exit', (code, signal) => { chromeExit = signal ? `${code ?? 'null'} (${signal})` : code })
+  chromeProcess.stderr?.on('data', chunk => { chromeStderr = (chromeStderr + chunk).slice(-4000) })
   for (let i = 0; i < 80; i++) {
     try {
       const response = await fetch(`http://127.0.0.1:${port}/json/list`, { signal: AbortSignal.timeout(500) })
@@ -92,11 +102,38 @@ async function startChrome() {
 let nextId = 1
 const pending = new Map()
 const listeners = new Map()
-function send(method, params = {}) {
+const commandTimeout = 120000
+const pendingFailure = message => {
+  const error = new Error(message)
+  for (const entry of pending.values()) {
+    clearTimeout(entry.timer)
+    entry.reject(error)
+  }
+  pending.clear()
+}
+function send(method, params = {}, timeoutMs = commandTimeout) {
   return new Promise((resolvePromise, reject) => {
+    if (!socket || socket.readyState !== WebSocket.OPEN) {
+      reject(new Error(`CDP ${method} failed: socket is not open at step "${lastStep}"`))
+      return
+    }
     const id = nextId++
-    pending.set(id, { resolve: resolvePromise, reject })
-    socket.send(JSON.stringify({ id, method, params }))
+    const detail = method === 'Runtime.evaluate' ? ` expression=${JSON.stringify(String(params.expression ?? '').slice(0, 160))}` : ''
+    const timer = setTimeout(() => {
+      const entry = pending.get(id)
+      if (!entry) return
+      pending.delete(id)
+      const chrome = `chromeExit=${chromeExit ?? 'running'}${chromeStderr ? ` stderr=${JSON.stringify(chromeStderr.slice(-800))}` : ''}`
+      reject(new Error(`CDP ${method} timed out after ${timeoutMs} ms at step "${lastStep}"${detail} (${chrome})`))
+    }, timeoutMs)
+    pending.set(id, { resolve: resolvePromise, reject, timer })
+    try {
+      socket.send(JSON.stringify({ id, method, params }))
+    } catch (error) {
+      clearTimeout(timer)
+      pending.delete(id)
+      reject(error)
+    }
   })
 }
 function on(method, listener) {
@@ -106,14 +143,30 @@ function on(method, listener) {
 
 async function main() {
   await serveIfNeeded()
+  step('launch chrome')
   const target = await startChrome()
+  step('connect CDP')
   socket = new WebSocket(target.webSocketDebuggerUrl)
-  await new Promise((resolvePromise, reject) => { socket.onopen = resolvePromise; socket.onerror = reject })
+  await new Promise((resolvePromise, reject) => {
+    const timer = setTimeout(() => reject(new Error(`CDP WebSocket did not open at step "${lastStep}"`)), 15000)
+    socket.onopen = () => { clearTimeout(timer); resolvePromise() }
+    socket.onerror = event => { clearTimeout(timer); reject(new Error(`CDP WebSocket error at step "${lastStep}": ${event.message ?? 'connection failed'}`)) }
+  })
+  socket.onclose = event => {
+    const detail = `CDP socket closed (code ${event.code}${event.reason ? `, ${event.reason}` : ''}) at step "${lastStep}" (chromeExit=${chromeExit ?? 'running'}${chromeStderr ? ` stderr=${JSON.stringify(chromeStderr.slice(-800))}` : ''})`
+    if (browserTrace) console.error(`[browser-check] ${detail}`)
+    pendingFailure(detail)
+  }
+  socket.onerror = event => {
+    const detail = `CDP socket error at step "${lastStep}": ${event.message ?? 'connection failed'}`
+    if (browserTrace) console.error(`[browser-check] ${detail}`)
+  }
   socket.onmessage = event => {
     const message = JSON.parse(event.data)
     if (message.id) {
       const entry = pending.get(message.id)
       pending.delete(message.id)
+      if (entry) clearTimeout(entry.timer)
       if (message.error) entry?.reject(new Error(JSON.stringify(message.error)))
       else entry?.resolve(message.result)
     } else if (message.method) {
@@ -220,6 +273,7 @@ async function main() {
   const lobbyUrl = (() => { const target = new URL(url); target.searchParams.delete('skipLobby'); return target.toString() })()
 
   // F5-05: the initial load waits in the street-football lobby. No canvas, runtime or match clock runs yet.
+  step('lobby load')
   await send('Page.navigate', { url: lobbyUrl })
   const lobbyShown = await waitFor(() => evaluate(`!!document.querySelector('.street-lobby') && !document.getElementById('loading')`), 12000)
   const readLobby = () => evaluate(`(() => {
@@ -321,6 +375,7 @@ async function main() {
   })()`)
   // R2: a new-play match intro appears after the first drawn frame. Freeze its CSS animations so the
   // capture is deterministic on slow SwiftShader, and verify the card is actually painted and fits.
+  step('match intro')
   summary.intro = {}
   summary.intro.initial = await initialIntro
   await shot('00-match-intro.png')
@@ -405,33 +460,47 @@ async function main() {
   summary.checks.modeSwitch = summary.modes.oneVsOne.keepers.every(value => !value) && summary.modes.fiveVsFive.keepers.some(Boolean)
 
   // A charged normal shot from the kickoff should make the blue keeper react and commit.
+  // Wait for game frames/charge instead of wall-clock sleeps so slow SwiftShader runs stay deterministic.
+  step('charged shot')
+  const waitForCharge = (minPower, timeout = 12000) => waitFor(() => evaluate(`(() => {
+    const g = window.__sanPhuiRuntime
+    return !!g && g.charging === true && g.shotPower >= ${minPower}
+  })()`), timeout)
   await sleep(350)
   const before = await keeper()
   summary.keeper.before = before
   await key('keydown', 'KeyD', 'd')
-  await sleep(450)
+  const shotCharged = await waitForCharge(0.5, 15000)
+  const shotPower = await evaluate(`window.__sanPhuiRuntime?.shotPower ?? null`)
   await key('keyup', 'KeyD', 'd')
+  summary.keeper.shotCharge = { charged: shotCharged, power: shotPower }
   const states = []
   let captured = 0
-  for (let i = 0; i < 45; i++) {
-    await sleep(30)
+  const committedState = entry => !['READY', 'TRACKING', 'POSITIONING', 'HOLDING_BALL'].includes(entry.state)
+  const shotDeadline = Date.now() + 15000
+  while (Date.now() < shotDeadline) {
+    await sleep(40)
     const now = await keeper()
     if (!now) break
-    if (!states.length || states[states.length - 1].state !== now.state) states.push({ state: now.state, delay: now.delay, attempts: now.attempts, events: now.events })
-    const committed = now.state !== 'READY' && now.state !== 'TRACKING' && now.state !== 'POSITIONING' && now.state !== 'HOLDING_BALL'
-    if (committed && captured < 2) {
-      await shot(`02-keeper-${captured++}.png`)
-      continue
+    const previous = states[states.length - 1]
+    if (!previous || previous.state !== now.state) states.push({ state: now.state, delay: now.delay, attempts: now.attempts, events: now.events })
+    if (committedState(now)) {
+      if (captured < 2) {
+        await shot(`02-keeper-${captured++}.png`)
+        continue
+      }
+      break
     }
-    if (captured >= 2 && states.some(entry => !['READY', 'TRACKING', 'POSITIONING', 'HOLDING_BALL'].includes(entry.state))) break
+    if (captured >= 2 && states.some(committedState)) break
   }
   summary.keeper.after = await keeper()
   summary.keeper.states = states
-  summary.checks.shotReacted = states.some(entry => !['READY', 'TRACKING', 'POSITIONING', 'HOLDING_BALL'].includes(entry.state))
+  summary.checks.shotReacted = states.some(committedState)
   summary.checks.keeperCommitted = states.some(entry => ['PREPARE_SAVE', 'STANDING_CATCH', 'JUMP_CATCH', 'SPREAD_BLOCK', 'PARRY',
     'DIVING_LOW_LEFT', 'DIVING_LOW_RIGHT', 'DIVING_HIGH_LEFT', 'DIVING_HIGH_RIGHT'].includes(entry.state))
 
   // F2: stage a red keeper hold, move the keeper with ArrowRight, keep the ball in hand, then release with S.
+  step('keeper hold')
   if (summary.devBridge) {
     const readHold = () => evaluate(`(() => {
       const runtime = window.__sanPhuiRuntime, motion = runtime.homeMotion
@@ -440,7 +509,13 @@ async function main() {
         ball: [ball.x, ball.y, ball.z], keeperX: runtime.homeKeeperPosition.x, keeperZ: runtime.homeKeeperPosition.z,
         handDistance: Math.hypot(ball.x - hands.x, ball.y - hands.y, ball.z - hands.z) } : null
     })()`)
-    await evaluate(`(() => { const M = window.__sanPhuiCheckMatch; M.resetPlay(); M.resumePlay(); M.beginRestart({ kind: 'keeper', team: 1, x: -12, z: 0 }) })()`)
+    await evaluate(`(async () => {
+      const M = window.__sanPhuiCheckMatch
+      const { DEFAULT_PITCH: pitch } = await import('/src/game/core/GameConfig.ts')
+      const { getFieldBounds } = await import('/src/game/core/FieldBounds.ts')
+      M.resetPlay(); M.resumePlay()
+      M.beginRestart({ kind: 'keeper', team: 1, x: 1.85 - getFieldBounds(pitch).halfLength, z: 0 })
+    })()`)
     await waitFor(async () => (await readHold())?.state === 'HOLDING_BALL', 4000)
     const keeperHud = await waitFor(() => evaluate(`document.body.innerText.includes('#1 · BẢO')`), 2500)
     await shot('06-keeper-hold-name.png')
@@ -454,12 +529,20 @@ async function main() {
     await sleep(120)
     const holdAfter = await readHold()
     await key('keydown', 'KeyS', 's')
-    await sleep(350)
+    const holdCharged = await waitFor(() => evaluate(`(() => {
+      const g = window.__sanPhuiRuntime
+      return !!g && g.charging === true && g.passPower >= 0.15
+    })()`), 10000)
+    const holdChargeState = await evaluate(`(() => {
+      const g = window.__sanPhuiRuntime, M = window.__sanPhuiCheckMatch
+      return { charging: g?.charging ?? null, passPower: g?.passPower ?? null, action: g?.action ?? null,
+        phase: M.match.getState().phase.kind, keeper: g?.homeMotion?.state ?? null }
+    })()`)
     await key('keyup', 'KeyS', 's')
-    const releasedOk = await waitFor(() => evaluate(`window.__sanPhuiCheckMatch.match.getState().phase.kind === 'playing'`), 8000)
+    const releasedOk = await waitFor(() => evaluate(`window.__sanPhuiCheckMatch.match.getState().phase.kind === 'playing'`), 15000)
     const released = await evaluate(`(() => { const M = window.__sanPhuiCheckMatch; return { phase: M.match.getState().phase.kind,
       keeper: window.__sanPhuiRuntime.homeMotion?.state } })()`)
-    summary.keeperHold = { before: holdBefore, after: holdAfter, released, releasedOk, keeperHud }
+    summary.keeperHold = { before: holdBefore, after: holdAfter, charge: { charged: holdCharged, state: holdChargeState }, released, releasedOk, keeperHud }
     summary.checks.keeperHoldMoved = !!holdAfter && !!holdBefore && Math.abs(holdAfter.advance - holdBefore.advance) > 0.5
     summary.checks.keeperHoldBallInHand = !!holdAfter && holdAfter.handDistance <= 0.15
     summary.checks.keeperHoldReleased = released.phase === 'playing'
@@ -467,6 +550,7 @@ async function main() {
   }
 
   // Pause / resume through the real keyboard path.
+  step('pause resume')
   await sleep(200)
   await key('keydown', 'Escape', 'Escape')
   await key('keyup', 'Escape', 'Escape')
@@ -508,8 +592,10 @@ async function main() {
 
   // F4: a real-physics match goal drives the impact/hero cinematic, the rendered ball sits in the net,
   // standard HUD/nameplates hide, pause freezes everything, reduced motion is respected live and state is restored.
+  step('goal cinematic')
   if (summary.devBridge) {
     // Reduced-motion intro on a phone-landscape viewport: calm static card, no wipe panels, still fits.
+    step('goal cinematic: reduced-motion phone intro')
     await send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'reduce' }] })
     await waitFor(() => evaluate(`window.matchMedia('(prefers-reduced-motion: reduce)').matches === true`), 2500)
     await send('Emulation.setDeviceMetricsOverride', { width: 844, height: 390, deviceScaleFactor: 1, mobile: false })
@@ -523,6 +609,7 @@ async function main() {
     })()`)
     summary.intro.reduced = await waitIntro({ label: '5v5', timeout: 5000, pause: true })
     if (summary.intro.reduced) await shot('07-intro-reduced-phone.png')
+    step('goal cinematic: restore desktop after reduced-motion intro')
     summary.intro.reducedSkipped = await skipIntro()
     await send('Emulation.setEmulatedMedia', { media: '', features: [] })
     await send('Emulation.setDeviceMetricsOverride', { width: 1280, height: 800, deviceScaleFactor: 1, mobile: false })
@@ -577,40 +664,58 @@ async function main() {
         goals: st.goals, away: st.away, scorer: st.scorer,
       }
     })()`)
-    // Place the real Rapier ball at a close-range corner and let real physics/BallStep/judgeBall score it.
+    // Place the real Rapier ball at a close-range corner of the active pitch and let real physics/BallStep/judgeBall score it.
+    // Coordinates come from GameConfig/FieldBounds so they follow the 40x22 m pitch (old 28x18 constants missed the goal).
+    step('goal cinematic: stage helpers')
     const stageRealGoal = async (side = 1, minElapsed = 0.2) => {
-      const staged = await evaluate(`(() => {
+      const staged = await evaluate(`(async () => {
         const M = window.__sanPhuiCheckMatch, g = window.__sanPhuiRuntime, body = window.__sanPhuiBallBody
         if (!body) return { ok: false, reason: 'no ball body' }
+        const { DEFAULT_PITCH: pitch } = await import('/src/game/core/GameConfig.ts')
+        const { getFieldBounds } = await import('/src/game/core/FieldBounds.ts')
+        const bounds = getFieldBounds(pitch)
         if (M.match.getState().paused) M.togglePause()
         if (M.match.getState().phase.kind === 'result' || M.match.getState().phase.kind === 'fullTime') M.resetPlay()
         if (M.match.getState().phase.kind === 'restart') M.resumePlay()
         if (M.match.getState().phase.kind !== 'playing') return { ok: false, reason: M.match.getState().phase.kind }
         const side = ${side}
+        const stageX = bounds.halfLength - 0.75
         body.setEnabled(true)
-        body.setTranslation({ x: side * 13.25, y: 0.9, z: side * 1.45 }, true)
+        body.setTranslation({ x: side * stageX, y: 0.9, z: side * 1.45 }, true)
         body.setLinvel({ x: side * 5, y: 0.45, z: side * 0.4 }, true)
         body.setAngvel({ x: 0, y: 0, z: 0 }, true)
         g.netImpact.speed = 0; g.netImpact.y = 0; g.netImpact.z = 0; g.netImpact.delay = 0
-        return { ok: true, phase: M.match.getState().phase.kind }
+        return { ok: true, phase: M.match.getState().phase.kind, stageX, pitch: {
+          halfLength: bounds.halfLength, halfWidth: bounds.halfWidth,
+          goalWidth: pitch.goalWidth, goalHeight: pitch.goalHeight, goalDepth: pitch.goalDepth, lineWidth: pitch.lineWidth,
+        } }
       })()`)
       if (!staged.ok) return { staged, seen: false }
       const capture = await evaluate(`(async () => {
         const M = window.__sanPhuiCheckMatch, g = window.__sanPhuiRuntime, body = window.__sanPhuiBallBody
         const raf = () => new Promise(resolve => requestAnimationFrame(() => resolve()))
+        // Fall back to a timer if rAF stalls so a missed goal returns diagnostics instead of hanging the harness.
+        const tick = () => Promise.race([raf(), new Promise(resolve => setTimeout(resolve, 250))])
         let seen = false
-        for (let i = 0; i < 1500; i++) {
+        const started = performance.now()
+        for (let i = 0; i < 1500 && performance.now() - started < 20000; i++) {
           const phase = M.match.getState().phase
           if (phase.kind === 'result' && (phase.result === 'goal' || phase.result === 'away')) { seen = true; break }
-          await raf()
+          await tick()
         }
-        if (!seen) return { seen: false }
-        for (let i = 0; i < 1500; i++) {
+        if (!seen) {
+          const st = M.match.getState(), bt = body ? body.translation() : null
+          return { seen: false, reason: 'goal result not reached within 20 s', phase: st.phase.kind,
+            result: st.phase.kind === 'result' ? st.phase.result : null, paused: st.paused,
+            ball: bt ? [bt.x, bt.y, bt.z] : null, elapsedMs: Math.round(performance.now() - started) }
+        }
+        const waited = performance.now()
+        for (let i = 0; i < 1500 && performance.now() - waited < 10000; i++) {
           if (M.celebrationElapsed() >= ${minElapsed}) break
-          await raf()
+          await tick()
         }
         if (!M.match.getState().paused) M.togglePause()
-        await raf(); await raf()
+        await tick(); await tick()
         const st = M.match.getState(), bt = body.translation(), bv = body.linvel()
         return { seen: true, paused: st.paused, result: st.phase.kind === 'result' ? st.phase.result : null,
           elapsed: M.celebrationElapsed(), duration: M.celebrationDuration(), scorer: st.scorer,
@@ -625,6 +730,7 @@ async function main() {
     }
 
     // 1) Impact beat at ~0.3 s driven by a real physics goal (ball rendered in the net).
+    step('goal cinematic: stage impact')
     const impactCapture = await stageRealGoal(1, 0.2)
     const impactArrived = await waitFor(() => evaluate(`(() => {
       const el = document.querySelector('.goal-moment')
@@ -644,8 +750,10 @@ async function main() {
       impact.state?.linesPlayState === 'paused'
     // The rendered ball must physically be inside the goal, with real net-impact data (catches missing-ball staging).
     const ball = impactCapture.ball ?? null
-    const ballOk = !!(impactCapture.seen && impactCapture.staged?.ok && impactCapture.hasOwnProperty('ball') &&
-      ball && ball[0] > 13.7 && ball[0] < 17 && Math.abs(ball[2]) < 2.8 && ball[1] < 2.5 &&
+    const stagedPitch = impactCapture.staged?.pitch
+    const ballOk = !!(impactCapture.seen && impactCapture.staged?.ok && impactCapture.hasOwnProperty('ball') && stagedPitch &&
+      ball && ball[0] > stagedPitch.halfLength && ball[0] < stagedPitch.halfLength + stagedPitch.goalDepth + 1 &&
+      Math.abs(ball[2]) < 2.8 && ball[1] < 2.5 &&
       Math.hypot(impactCapture.runtimeBall[0] - ball[0], impactCapture.runtimeBall[2] - ball[2]) < 0.7 &&
       impactCapture.netImpact.speed > 3 && Math.abs(impactCapture.netImpact.z) < 2.6 && impactCapture.netImpact.y < 2.4 &&
       impactCapture.nameTagsHidden === true)
@@ -806,6 +914,7 @@ async function main() {
   }
 
   // F5-06: dev inspection overlay opened by ?dev=1, together with the ?skipLobby=1 escape hatch.
+  step('dev overlay')
   const devUrl = fullUrl({ skipLobby: '1', dev: '1' })
   await send('Page.navigate', { url: devUrl })
   const devReady = await waitFor(() => evaluate(`location.search.includes('skipLobby=1') && !!document.querySelector('canvas') && !!window.__sanPhuiRuntime && !document.getElementById('loading')`), 30000)
@@ -1073,6 +1182,7 @@ async function main() {
   }
 
   // Touch pause menu parity on a coarse-pointer phone viewport (390x844).
+  step('touch pause menu')
   await send('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 1 })
   await send('Emulation.setDeviceMetricsOverride', { width: 390, height: 844, deviceScaleFactor: 1, mobile: true })
   const touchUrl = new URL(url)
@@ -1196,6 +1306,7 @@ async function main() {
     dev.rival?.entered && dev.rival?.ready && dev.rivalChallenge?.size === 0 && dev.rivalChallenge?.challenge?.attempt === 0)
   summary.checks.webgl = summary.page.webgl && summary.page.contextLost === false
   // Render the actual cached Three.js player meshes for close-up visual review.
+  step('character lineup')
   await send('Emulation.setDeviceMetricsOverride', { width: 1280, height: 800, deviceScaleFactor: 1, mobile: false })
   summary.characters = await evaluate(`(async () => {
     const THREE = await import('/node_modules/.vite/deps/three.js')
@@ -1268,7 +1379,10 @@ try {
   await main()
 } catch (error) {
   summary.errors.push(String(error))
-  console.error('browser-check failed:', error)
+  summary.fatal = { step: lastStep, message: String(error), chromeExit, chromeStderr: chromeStderr.slice(-800) }
+  summary.pass = false
+  try { writeFileSync(join(outDir, 'summary.json'), JSON.stringify(summary, null, 2)) } catch { /* best effort */ }
+  console.error(`browser-check failed at step "${lastStep}":`, error)
   process.exitCode = 1
 } finally {
   try { socket?.close() } catch { /* already closed */ }

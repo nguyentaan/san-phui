@@ -409,7 +409,7 @@ function build(team: PlayerTeam, number: number, jerseyColor?: string) {
         if (v.z > 0.3 && v.y < 0.66) continue
         add(turner, ball(6, 4), color, { at: headShape(v, 1.14).toArray(), scale: [0.058, 0.056, 0.058], paint: (p, c) => { if (sheen(p)) c.copy(shine) } })
       }
-      for (const [x, y] of [[-0.085, 0.092], [0, 0.11], [0.085, 0.09]]) add(turner, ball(7, 5), color, { at: [x, 0.175 + y, 0.155], scale: [0.05, 0.043, 0.04] })
+      for (const [x, y] of [[-0.085, 0.092], [0, 0.11], [0.085, 0.09]]) add(turner, ball(6, 4), color, { at: [x, 0.175 + y, 0.155], scale: [0.05, 0.043, 0.04] })
     } else if (style === 'wolf') {
       // Blue 9: a shaggy cut with a crossed fringe and teal tips.
       lock(-0.6, 1.05, [0.065, 0.005, 0.195], 0.07, { lift: 0.075, tips: TEAL })
