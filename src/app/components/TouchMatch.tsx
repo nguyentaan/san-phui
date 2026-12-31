@@ -6,6 +6,7 @@ import { match } from '../../game/systems/Match'
 import { playerTag } from '../../game/core/Roster'
 import { REASONS } from './modes'
 import { Gauge } from './Gauge'
+import { Scorers } from './Scorers'
 import { FOCUS, holdButton } from './touch'
 
 const RADIUS = 48
@@ -130,6 +131,7 @@ export function TouchMatch() {
       {fullTime ? <div aria-live="polite" className="panel sheet absolute! top-1/2 left-1/2 w-[300px] -translate-1/2 py-4 pr-5 pl-7 text-center text-sm font-semibold">
         <p className="pop"><span className={`strip text-2xl ${goals > away ? '' : goals < away ? '[--strip:var(--color-team-blue)]' : '[--strip:var(--color-ink)]'}`}><span className="shout">{goals > away ? 'ĐỘI ĐỎ THẮNG!' : goals < away ? 'ĐỘI XANH THẮNG!' : 'HÒA!'}</span></span></p>
         <p className="my-1 font-comic text-5xl/14 font-black tabular-nums"><span className="circled"><span className="text-team-red">{goals}</span> – <span className="text-team-blue">{away}</span></span></p>
+        <Scorers className="mb-1" />
         {summary && <p>Cú sút {summary.shots.red}–{summary.shots.blue} · Giữ bóng {summary.possession}%</p>}
         <button type="button" autoFocus onClick={() => inputManager.press('KeyR')}
           className={`btn btn-main pointer-events-auto mt-3 h-14 w-full text-xl ${FOCUS}`}>Đấu lại</button>
