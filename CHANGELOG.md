@@ -1,5 +1,11 @@
 # SÂN PHỦI · Version history
 
+## v0.47.3 - Human-like player hands, keeper glove fingers and forearm taper
+
+- Reworked player hands in `PlayerRig.ts` from simple mitten blobs into readable relaxed hands: palm, four separate slightly curled two-segment fingers (index/middle/ring/pinky with individual proportions), a two-segment thumb angled forward and a tapered wrist/forearm profile. Keeps existing skin tones, outlines, wristband and kit identity; all vertices still single-bone skinned to the existing 19-bone rig with no new bones.
+- Rebuilt goalkeeper gloves with a padded palm/backhand, orange palm pad, four distinct two-segment white fingers, a two-segment thumb and a wrist strap, matching the reference glove silhouette more closely than the previous mitten blob.
+- Geometry stays procedural and low-poly within the existing 8k triangle budget (home #10: 7415 tris, goalkeeper #1: 7587 tris); `npm run build` passes and T-pose/preview checks show natural arms/hands. Version synced to **0.47.3** in `package.json`, `package-lock.json` and `index.html`.
+
 ## v0.47.2 - Winnable 5v5 on Khó, scorers at full time and a ten-second countdown
 
 - 5v5 on Khó is winnable again: blue chases at 6.5 instead of 7.4. The scripted red player wins 19 of 80 matches instead of 5 (31 in 0.39.1). A player who only runs at goal also wins more, 14 of 80 instead of 7.
