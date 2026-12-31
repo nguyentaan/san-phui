@@ -1,5 +1,15 @@
 # SÂN PHỦI · Version history
 
+## v0.50.1 - Start screen for phones and a goalkeeper who closes down loose dribbles
+
+Notes for two changes that were merged after v0.49.0 without a changelog entry (PR #36 and PR #61). They are already in v0.50.0; this release only adds the notes and the version.
+
+- Phones: "Tập sút" is no longer offered on touch devices. It has no touch controls, so choosing it left the player on a pitch without any button, not even pause.
+- Phones: the start screen shows "Cách chơi" for the chosen mode instead of keyboard keys and the Enter hint. Mode and level buttons are at least 44 px high and help text is 12 px. **VÀO SÂN** is visible without scrolling at 390×844 and 844×390; held sideways, the help is hidden to make room.
+- Phones: the last key letters are gone from the goalkeeper's restart hint and the pause menu.
+- All devices: the start screen's poster shows the real team size instead of always 5 VS 5, and is left out for practice and the five-shot challenge.
+- Goalkeeper: a dribble that rolls loose is not a shot until somebody strikes it, so he keeps closing it down. He starts when the ball is within 3 units instead of 4.2 and comes up to 2.5 units off his line instead of 2.05. In 40 simulated 2v2 matches on Vừa, a player who only runs at goal won 19 instead of 33 (measured on v0.49.0); in 3v3 and 5v5 the difference was too small to be sure of.
+
 ## v0.50.0 - Character model v2 from feature/human-hands (simple haircuts, soft joints, wrist gloves)
 
 - Integrates the character model built on `feature/human-hands` (local v0.48.1–v0.48.3 art commits, folded into main's v0.50.0 because main had already released v0.48.0–v0.49.1) onto the current 40x22 m / F5 / mocap gameplay tree. All main fixes and the newer v0.49.1 browser-check harness are kept.
