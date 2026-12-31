@@ -19,6 +19,13 @@
 
 ## Status legend
 
+### Active user requests - UI1 / CH1
+
+- UI1 cycle 1: refine the existing waiting lobby and pause menu. Built-in implementation subagent used because this session does not expose OpenCode's custom `subagent` tool; independent review is pending.
+- CH1 cycle 1: latest user direction prioritizes natural everyday football-player models in procedural Three.js and simple short hair for every player. A separate implementation subagent owns only player visuals; UI1 work is preserved.
+- Scope excludes pre-existing F5 gameplay edits and character-evaluation assets. Existing branch `feature/street-football-feedback-v046` retained. Version target 0.46.0; no checkpoint or remote push until scope and evidence are settled.
+- Criteria: UI1-01...05 and CH1-01...05 in `ACCEPTANCE_CRITERIA.md`. No completion claim before independent review and browser evidence.
+
 - **Not started** — queued; no implementation-review cycle yet for this workflow.
 - **Ready / next** — highest-priority requirement; acceptance criteria defined; waiting to delegate.
 - **In implementation** — delegated to `game-developer`; awaiting report.

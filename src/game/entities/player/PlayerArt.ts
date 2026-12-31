@@ -29,11 +29,82 @@ const INK = '#24100F'
 
 const mix = (from: string, to: string, t: number) => `#${new THREE.Color(from).lerp(new THREE.Color(to), t).getHexString()}`
 
+/** Adult proportions: small almond eyes, relaxed brows and a visible nose bridge. */
+function footballFace(c: CanvasRenderingContext2D, expression: Expression, skin: string, eye: string) {
+  const shadow = mix(skin, '#754731', 0.22)
+  const ink = '#33251F'
+  const happy = expression === 'joy', tense = expression === 'effort' || expression === 'focused'
+  const upset = expression === 'dismay' || expression === 'pain'
+  c.fillStyle = skin
+  c.fillRect(0, 0, 256, 256)
+  c.lineCap = c.lineJoin = 'round'
+  const stroke = (points: number[][], color = ink, width = 3) => {
+    c.beginPath()
+    c.moveTo(points[0][0], points[0][1])
+    for (const point of points.slice(1)) {
+      if (point.length === 4) c.quadraticCurveTo(point[0], point[1], point[2], point[3])
+      else c.lineTo(point[0], point[1])
+    }
+    c.strokeStyle = color
+    c.lineWidth = width
+    c.stroke()
+  }
+  // Subtle cheek shade, with an open forehead free of painted fringe spikes.
+  c.fillStyle = shadow
+  c.beginPath()
+  c.moveTo(235, 150)
+  c.quadraticCurveTo(226, 213, 167, 242)
+  c.quadraticCurveTo(214, 205, 235, 150)
+  c.fill()
+  for (const side of [-1, 1]) {
+    const x = 128 + side * 48, y = 125
+    const shut = happy || expression === 'blink' || expression === 'pain'
+    if (shut) stroke([[x - 21, y + 1], [x, y + (happy ? -10 : 7), x + 21, y]], ink, 3.5)
+    else {
+      const h = tense ? 8 : upset ? 13 : 10
+      c.beginPath()
+      c.moveTo(x - 23, y)
+      c.quadraticCurveTo(x, y - h, x + 23, y - 1)
+      c.quadraticCurveTo(x, y + h, x - 23, y)
+      c.save()
+      c.clip()
+      c.fillStyle = '#F6EFE3'
+      c.fillRect(x - 25, y - 16, 50, 32)
+      c.fillStyle = eye
+      c.beginPath()
+      c.arc(x, y, 9, 0, Math.PI * 2)
+      c.fill()
+      c.fillStyle = '#201B18'
+      c.beginPath()
+      c.arc(x, y, 4.5, 0, Math.PI * 2)
+      c.fill()
+      c.fillStyle = '#FFF7E8'
+      c.fillRect(x - 3, y - 4, 2.5, 2.5)
+      c.restore()
+      stroke([[x - 23, y], [x, y - h, x + 23, y - 1]], ink, 3)
+    }
+    const inner = tense ? 104 : upset ? 96 : 99
+    const outer = tense ? 97 : upset ? 104 : 98
+    stroke([[x - side * 22, inner], [x, 94, x + side * 25, outer]], ink, 5)
+  }
+  stroke([[128, 137], [125, 153, 120, 166], [128, 171, 138, 166]], shadow, 4)
+  stroke([[121, 173], [128, 176, 138, 172]], mix(skin, '#563728', 0.5), 2.5)
+  if (happy || expression === 'effort' || expression === 'pain') {
+    c.fillStyle = '#66372F'
+    c.beginPath()
+    c.ellipse(128, 204, happy ? 23 : 17, happy ? 12 : 9, 0, 0, Math.PI * 2)
+    c.fill()
+    stroke([[111, 199], [128, 203, 145, 198]], '#F7EBDB', 5)
+  } else stroke(upset ? [[109, 209], [128, 199, 147, 208]] : [[108, 203], [128, 208, 148, 202]], '#724738', 3)
+  stroke([[117, 219], [128, 221, 139, 218]], shadow, 2)
+}
+
 /**
  * One 256 × 256 face: eyes on the middle row, chin at the bottom edge. `gentle` is the neighbours' softer drawing,
  * without the players' painted shadows.
  */
 export function face(c: CanvasRenderingContext2D, expression: Expression, skin: string, eye: string, gentle = false) {
+  if (!gentle) return footballFace(c, expression, skin, eye)
   const shade = mix(skin, '#8A2F55', 0.24)
   c.fillStyle = skin
   c.fillRect(0, 0, 256, 256)

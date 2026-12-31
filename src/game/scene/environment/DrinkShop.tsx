@@ -8,10 +8,10 @@ import { signPlane } from './signs'
 import { SignBoard } from './VenueSignage'
 
 /** Café tables on the pavement, each with a phin dripping into a glass and an iced coffee. */
-const TABLES: PlasticTableProps[] = [
-  { position: [8.95, 0, -11.0], color: 'blue', rotation: 0.04 },
-  { position: [10.55, 0, -11.05], color: 'red', rotation: -0.06 },
-  { position: [12.1, 0, -10.95], color: 'blue', rotation: 0.08 },
+const TABLES: Array<Omit<PlasticTableProps, 'position'> & { x: number; dz: number }> = [
+  { x: 8.95, dz: 0, color: 'blue', rotation: 0.04 },
+  { x: 10.55, dz: -0.05, color: 'red', rotation: -0.06 },
+  { x: 12.1, dz: 0.05, color: 'blue', rotation: 0.08 },
 ]
 
 /**
@@ -87,22 +87,22 @@ export function DrinkShop({
   )
 }
 
-/** The pavement part of the café, in world space. */
-export function CafeTables() {
+/** The pavement part of the café, in world space. The row sits just outside the far fence. */
+export function CafeTables({ z }: { z: number }) {
   return (
     <group name="cafe-tables">
-      {TABLES.map((table, i) => {
-        const [x, , z] = table.position
+      {TABLES.map(({ x, dz, ...table }, i) => {
+        const tz = z + dz
         return (
           <group key={x}>
-            <PlasticTable {...table} radius={0.32} height={0.44} />
-            <Glass position={[x - 0.12, 0.47, z]} phin={i !== 1} />
-            <Glass position={[x + 0.14, 0.47, z + 0.06]} />
+            <PlasticTable {...table} position={[x, 0, tz]} radius={0.32} height={0.44} />
+            <Glass position={[x - 0.12, 0.47, tz]} phin={i !== 1} />
+            <Glass position={[x + 0.14, 0.47, tz + 0.06]} />
           </group>
         )
       })}
-      <PlasticStool position={[9.55, 0, -10.6]} color="red" rotation={0.3} />
-      <PlasticStool position={[12.75, 0, -11.1]} color="yellow" rotation={-0.3} />
+      <PlasticStool position={[9.55, 0, z + 0.4]} color="red" rotation={0.3} />
+      <PlasticStool position={[12.75, 0, z - 0.1]} color="yellow" rotation={-0.3} />
     </group>
   )
 }

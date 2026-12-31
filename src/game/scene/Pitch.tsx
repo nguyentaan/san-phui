@@ -42,7 +42,7 @@ interface PitchProps {
 /** 5-a-side artificial turf pitch with coherent futsal-style markings. */
 export function Pitch({ config }: PitchProps) {
   const { halfLength, halfWidth } = getFieldBounds(config)
-  const ground = useMemo(() => createGround(), [])
+  const ground = useMemo(() => createGround(halfLength, halfWidth), [halfLength, halfWidth])
   useEffect(() => () => ground.dispose(), [ground])
   // The leaf shade moves a few centimetres, as if a breeze were in the crowns.
   const still = useMemo(() => window.matchMedia('(prefers-reduced-motion: reduce)').matches, [])
@@ -75,9 +75,9 @@ export function Pitch({ config }: PitchProps) {
 }
 
 /** Painted turf under a layer of leaf shade. Lines and bodies are drawn over it and stay clean. */
-function createGround() {
-  const turf = createTurf()
-  const dapples = createDapples()
+function createGround(halfLength: number, halfWidth: number) {
+  const turf = createTurf(halfLength, halfWidth)
+  const dapples = createDapples(halfLength, halfWidth)
   const sway = new THREE.Vector2()
   const material = toon({ map: turf })
   material.onBeforeCompile = shader => {

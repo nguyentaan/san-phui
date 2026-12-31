@@ -122,11 +122,11 @@ export const CAMERA_CONFIG = {
   near: 0.1,
   far: 200,
   /** Furthest the camera follows towards the near touchline: a ball there stays above the radar and key help. */
-  nearFollowLimit: 3.5,
+  nearFollowLimit: 5.5,
   /** The same towards the far side, as a negative z: any further and near players stand against the lens. */
-  farFollowLimit: -1,
+  farFollowLimit: -3,
   /** Furthest it follows towards either goal line in matches, so the yard behind does not fill half the picture. */
-  sideFollowLimit: 10.5,
+  sideFollowLimit: 16.5,
   followLerp: 14,
   heightFollow: 0.22,
   // Optical zoom ratios and time constants for the broadcast camera.
@@ -146,8 +146,8 @@ export const CAMERA_CONFIG = {
 } as const
 
 export const DEFAULT_PITCH: PitchConfig = {
-  length: 28,
-  width: 18,
+  length: 40,
+  width: 22,
   goalWidth: 4.4,
   goalHeight: 2.1,
   goalDepth: 1.5,

@@ -1,4 +1,5 @@
-import { CAMERA_CONFIG } from '../core/GameConfig'
+import { CAMERA_CONFIG, DEFAULT_PITCH as BASE_PITCH } from '../core/GameConfig'
+import { getFieldBounds } from '../core/FieldBounds'
 
 /** Seconds of close-up net/ball impact before the hero celebration framing. */
 export const GOAL_CAMERA_IMPACT_DURATION = 0.8
@@ -6,7 +7,11 @@ export const GOAL_CAMERA_IMPACT_DURATION = 0.8
 export const GOAL_CAMERA_RETURN_DURATION = 0.45
 
 const FOV = CAMERA_CONFIG.fov
-const DEFAULT_PITCH = { halfLength: 13.6, halfWidth: 8.6, goalWidth: 4.4, goalHeight: 2.1, goalDepth: 1.5 }
+const BASE_BOUNDS = getFieldBounds(BASE_PITCH)
+const DEFAULT_PITCH = {
+  halfLength: BASE_BOUNDS.halfLength, halfWidth: BASE_BOUNDS.halfWidth,
+  goalWidth: BASE_PITCH.goalWidth, goalHeight: BASE_PITCH.goalHeight, goalDepth: BASE_PITCH.goalDepth,
+}
 
 /** Impact close-up distances measured back from the goal line (metres); stays on the pitch side. */
 const IMPACT_DISTANCE = { start: 2.75, push: 1.4 }

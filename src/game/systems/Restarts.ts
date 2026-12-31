@@ -6,12 +6,26 @@ export type Restart = Vec2 & {
   team: number
   kind: 'kickoff' | 'line' | 'corner' | 'clearance' | 'keeper' | 'indirect'
   /** Why the referee stopped play, when it was not simply the ball going out. */
-  reason?: 'late' | 'twice' | 'direct' | 'area'
+  reason?: 'twice' | 'direct' | 'area'
+}
+
+/** 1v1 and 2v2 kickoffs drop the ball over the centre spot instead of passing it to a taker. */
+export const CENTRE_DROP = {
+  /** Height of the dropped ball above the centre spot, in metres. */
+  height: 4,
+  /** Distance of each outfield player from the centre spot at the drop, in metres. */
+  gap: 2.5,
+} as const
+
+export function centreDropFor(r: Restart | null | undefined, alone: boolean) {
+  return !!r && alone && r.kind === 'kickoff'
 }
 
 // Test the whole ball and use the first crossed edge near a corner.
 export function boundaryRestart(a: Vec2, b: Vec2, field: FieldBounds, radius: number, last: number): Restart | null {
   const { halfLength: l, halfWidth: w } = field
+  // A centre drop has no last touch yet; keep the restart team valid rather than zero.
+  if (!last) last = 1
   if (Math.abs(b.x) <= l + radius && Math.abs(b.z) <= w + radius) return null
   const sx = Math.sign(b.x), sz = Math.sign(b.z)
   const tx = Math.abs(b.x) > l + radius && sx*a.x <= l + radius && sx*(b.x-a.x)>0 ? (sx*(l+radius)-a.x)/(b.x-a.x) : Infinity
@@ -49,13 +63,6 @@ export function indirect(at: Vec2, team: number, field: FieldBounds, post = DEFA
   if (d>=PENALTY_RADIUS) return {x,z,team,kind:'indirect'}
   return {kind:'indirect', team, x:side*(field.halfLength-(d ? PENALTY_RADIUS*dx/d : PENALTY_RADIUS)),
     z:dz ? Math.sign(z)*(post+PENALTY_RADIUS*dz/d) : z}
-}
-
-export function timeoutRestart(r: Restart,field: FieldBounds): Restart {
-  const next = { team:-r.team, reason:'late' } as const
-  if (r.kind==='line') return {...r,...next}
-  if (r.kind==='corner') return {...r,...next,kind:'indirect'}
-  return {...indirect(r,-r.team,field),...next}
 }
 
 export function inArea(p:Vec2,defending:number,field:FieldBounds,post = DEFAULT_PITCH.goalWidth / 2) {

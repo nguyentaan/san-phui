@@ -82,6 +82,16 @@ export function approach(value: number, target: number, step: number) {
 }
 
 export type Ratings = typeof keeperAttributes
+
+/**
+ * Catch-vs-parry speed threshold shared by save selection (KeeperPrediction) and physical
+ * handling (KeeperHandling), so a predicted catch is not rejected at contact as a soft spill.
+ */
+export function catchSpeedLimit(ratings: Ratings, balance: number) {
+  const handling = MathUtils.clamp(ratings.handling / 100, 0, 1)
+  return saveConfig.catchMaxSpeed * (0.78 + handling * 0.44) * MathUtils.clamp(balance, 0.55, 1)
+}
+
 export type Delivery = 'roll' | 'underarm' | 'overarm' | 'ground' | 'punt'
 export type SaveAction = 'standingCatch' | 'lowCatch' | 'jumpCatch' | 'spreadBlock' | 'parry' |
   'diveLowLeft' | 'diveLowRight' | 'diveHighLeft' | 'diveHighRight'

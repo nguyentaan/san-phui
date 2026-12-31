@@ -14,7 +14,8 @@ const FEELINGS = ['neutral', 'joy'] as const
 interface Person {
   /** Feet on the far side of the fence. */
   x: number
-  z: number
+  /** Metres outside the far B40 fence. */
+  d: number
   shirt: string
   pants: string
   skin: number
@@ -32,28 +33,28 @@ interface Person {
 /** The neighbours, in pastels: strong red and blue belong to the players. */
 const PEOPLE: Person[] = [
   // Grandmother in a nón lá and đồ bộ, on a stool by the fence.
-  { x: -6.5, z: -10.85, shirt: '#C7B2DA', pants: '#C7B2DA', skin: 1, hair: 'bun', hairColor: '#C9C4C4', hat: 'nonla', sit: true, size: 0.95, turn: 0.75 },
-  { x: -5.65, z: -10.7, shirt: '#F7D27C', pants: '#7E93A8', skin: 0, hair: 'short', size: 0.72, arms: [0.1, 2.4] },
-  { x: -4.95, z: -10.8, shirt: '#A8D5C2', pants: '#8A7484', skin: 2, hair: 'pony', size: 0.68, arms: [0.55, 0.55] },
-  { x: -3.2, z: -10.75, shirt: '#F4F0E6', pants: '#4E5872', skin: 2, hair: 'pony', extra: 'backpack', size: 0.95, turn: 0.25 },
-  { x: -2.35, z: -11.0, shirt: '#EFB4A4', pants: '#6F7F78', skin: 0, hair: 'bob', hat: 'nonla', arms: [0.5, 0] },
-  { x: 2.25, z: -10.8, shirt: '#A9C3A0', pants: '#6B5B52', skin: 1, hair: 'short', hat: 'cap', turn: -0.2, arms: [0.35, 0.35] },
-  { x: 3.0, z: -10.65, shirt: '#F0C3D4', pants: '#F0C3D4', skin: 0, hair: 'bob', size: 0.66 },
+  { x: -6.5, d: 1.05, shirt: '#C7B2DA', pants: '#C7B2DA', skin: 1, hair: 'bun', hairColor: '#C9C4C4', hat: 'nonla', sit: true, size: 0.95, turn: 0.75 },
+  { x: -5.65, d: 0.9, shirt: '#F7D27C', pants: '#7E93A8', skin: 0, hair: 'short', size: 0.72, arms: [0.1, 2.4] },
+  { x: -4.95, d: 1.0, shirt: '#A8D5C2', pants: '#8A7484', skin: 2, hair: 'pony', size: 0.68, arms: [0.55, 0.55] },
+  { x: -3.2, d: 0.95, shirt: '#F4F0E6', pants: '#4E5872', skin: 2, hair: 'pony', extra: 'backpack', size: 0.95, turn: 0.25 },
+  { x: -2.35, d: 1.2, shirt: '#EFB4A4', pants: '#6F7F78', skin: 0, hair: 'bob', hat: 'nonla', arms: [0.5, 0] },
+  { x: 2.25, d: 1.0, shirt: '#A9C3A0', pants: '#6B5B52', skin: 1, hair: 'short', hat: 'cap', turn: -0.2, arms: [0.35, 0.35] },
+  { x: 3.0, d: 0.85, shirt: '#F0C3D4', pants: '#F0C3D4', skin: 0, hair: 'bob', size: 0.66 },
   // Xe ôm driver waiting for a fare.
-  { x: 4.55, z: -10.8, shirt: '#8E9A78', pants: '#54545C', skin: 1, hat: 'helmet', extra: 'vest' },
+  { x: 4.55, d: 1.0, shirt: '#8E9A78', pants: '#54545C', skin: 1, hat: 'helmet', extra: 'vest' },
   // Uncle on a stool with a glass of iced tea.
-  { x: 5.95, z: -10.85, shirt: '#F1EDE0', pants: '#8C8270', skin: 1, hair: 'thin', hairColor: '#5A5358', sit: true, extra: 'glass', turn: -0.75 },
+  { x: 5.95, d: 1.05, shirt: '#F1EDE0', pants: '#8C8270', skin: 1, hair: 'thin', hairColor: '#5A5358', sit: true, extra: 'glass', turn: -0.75 },
   // Three at the café tables.
-  { x: 8.25, z: -11.15, shirt: '#B9D6E0', pants: '#6A6670', skin: 0, hair: 'short', sit: true, turn: 0.9, extra: 'glass' },
-  { x: 9.75, z: -11.15, shirt: '#F6D9A0', pants: '#7A8C74', skin: 2, hair: 'bob', sit: true, turn: -0.8 },
-  { x: 11.3, z: -11.1, shirt: '#D9C0DA', pants: '#5E6478', skin: 1, hair: 'short', sit: true, turn: 0.7, extra: 'glass' },
-  { x: 13.7, z: -10.75, shirt: '#F2C3A8', pants: '#8B6F7A', skin: 2, hair: 'pony', turn: -0.3, arms: [0, 0.6] },
-  { x: 14.45, z: -10.65, shirt: '#BFD9A6', pants: '#6E7F96', skin: 0, hair: 'short', size: 0.7, turn: -0.3, arms: [2.5, 0.2] },
+  { x: 8.25, d: 1.35, shirt: '#B9D6E0', pants: '#6A6670', skin: 0, hair: 'short', sit: true, turn: 0.9, extra: 'glass' },
+  { x: 9.75, d: 1.35, shirt: '#F6D9A0', pants: '#7A8C74', skin: 2, hair: 'bob', sit: true, turn: -0.8 },
+  { x: 11.3, d: 1.3, shirt: '#D9C0DA', pants: '#5E6478', skin: 1, hair: 'short', sit: true, turn: 0.7, extra: 'glass' },
+  { x: 13.7, d: 0.95, shirt: '#F2C3A8', pants: '#8B6F7A', skin: 2, hair: 'pony', turn: -0.3, arms: [0, 0.6] },
+  { x: 14.45, d: 0.85, shirt: '#BFD9A6', pants: '#6E7F96', skin: 0, hair: 'short', size: 0.7, turn: -0.3, arms: [2.5, 0.2] },
   // The bánh mì seller behind the cart, and a customer on a stool.
-  { x: -9.7, z: -12.75, shirt: '#EBC0B0', pants: '#6D5E66', skin: 1, hair: 'bun', hat: 'nonla', extra: 'apron', arms: [0.7, 0.2] },
-  { x: -12.35, z: -11.0, shirt: '#BCD3CB', pants: '#7C6E62', skin: 2, hair: 'short', sit: true, turn: 0.8 },
-  { x: -15.1, z: -10.8, shirt: '#E9D9A8', pants: '#5D6874', skin: 0, hair: 'short', turn: 0.3, arms: [0, 2.3] },
-  { x: -7.75, z: -10.75, shirt: '#CFC3E6', pants: '#70707E', skin: 2, hair: 'bob', size: 0.9 },
+  { x: -9.7, d: 2.95, shirt: '#EBC0B0', pants: '#6D5E66', skin: 1, hair: 'bun', hat: 'nonla', extra: 'apron', arms: [0.7, 0.2] },
+  { x: -12.35, d: 1.2, shirt: '#BCD3CB', pants: '#7C6E62', skin: 2, hair: 'short', sit: true, turn: 0.8 },
+  { x: -14.2, d: 1.0, shirt: '#E9D9A8', pants: '#5D6874', skin: 0, hair: 'short', turn: 0.3, arms: [0, 2.3] },
+  { x: -7.75, d: 0.95, shirt: '#CFC3E6', pants: '#70707E', skin: 2, hair: 'bob', size: 0.9 },
 ]
 
 /** The faces of the crowd: every skin, calm and overjoyed, painted as the players' faces are. */
@@ -86,7 +87,7 @@ const tube = (top: number, bottom: number, height: number, sides = 6) => new THR
 const HEAD_SIZE = 1.08
 
 /** All the neighbours in one skinned mesh and its ink line: a few bones each, two draws in all. */
-function build() {
+function build(fenceHalfW: number) {
   const root = new THREE.Group()
   root.name = 'supporters'
   const bones: THREE.Bone[] = [], parts: THREE.BufferGeometry[] = [], lines: boolean[] = []
@@ -123,15 +124,16 @@ function build() {
 
   const people = PEOPLE.map((p, n) => {
     const size = p.size ?? 1, yaw = p.turn ?? -p.x * 0.025
+    const z = -(fenceHalfW + p.d)
     const place = (b: THREE.Bone) => {
       b.rotation.y = yaw
       b.scale.setScalar(size)
       return b
     }
     // What stays on the ground: the contact shadow and the stool.
-    const ground = place(bone(root, p.x, 0, p.z))
+    const ground = place(bone(root, p.x, 0, z))
     add(ground, new THREE.CircleGeometry(0.33, 8), '#94826F', [0, 0.012, p.sit ? 0.1 : 0], [1, 0.75, 1], [-Math.PI / 2, 0, 0], { line: false })
-    const body = place(bone(root, p.x, 0, p.z))
+    const body = place(bone(root, p.x, 0, z))
     // Sitting lowers everything above the hips.
     const drop = p.sit ? 0.31 : 0, hip = 0.7 - drop
     if (p.sit) {
@@ -234,8 +236,8 @@ function build() {
 }
 
 /** The neighbours idle softly, and throw up their arms and hop after either side scores. */
-export function Supporters() {
-  const [crowd] = useState(build)
+export function Supporters({ fenceHalfW }: { fenceHalfW: number }) {
+  const [crowd] = useState(() => build(fenceHalfW))
   const people = useRef(crowd.people)
   const time = useRef(0)
   useFrame((_, delta) => {

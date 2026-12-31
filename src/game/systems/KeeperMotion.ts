@@ -114,6 +114,7 @@ export class KeeperMotion {
   private recoveryDuration = 0
   private lastPhase: SavePhase = 'none'
   private kickoffSeen = false
+  private kickoffSerial = 0
   private startY = cfg.save.standHeight
   private shotStart = 0
   private hasIntercept = false
@@ -817,8 +818,11 @@ export class KeeperMotion {
     this.view.observe(runtime, team, this.line, dt)
     const { phase } = match.getState()
     // Reset once per kickoff in every caller (browser and match-sim) without logging an invalid transition.
-    const kickoff = phase.kind === 'restart' && phase.restart.kind === 'kickoff'
+    // 1v1/2v2 centre drops stay in `playing`, so BallStep bumps `runtime.kickoffSerial` for those.
+    const serial = typeof runtime.kickoffSerial === 'number' ? runtime.kickoffSerial : 0
+    const kickoff = (phase.kind === 'restart' && phase.restart.kind === 'kickoff') || serial !== this.kickoffSerial
     if (kickoff) {
+      this.kickoffSerial = serial
       if (!this.kickoffSeen) {
         this.kickoffSeen = true
         this.resetForKickoff()

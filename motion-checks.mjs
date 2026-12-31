@@ -21,6 +21,13 @@ const {
   createPlayerClips, createAdditiveClips, ACTION_DURATION, CONTACT_TIME, STRIKE_TIMING,
   STRIDE_SYNC, strideTimeScale, syncStrideTimeScale, additiveLeanWeight, stepSpeed,
 } = await import('./src/game/entities/player/PlayerAnimations.ts')
+const { DEFAULT_PITCH } = await import('./src/game/core/GameConfig.ts')
+const { getFieldBounds } = await import('./src/game/core/FieldBounds.ts')
+const defaultField = getFieldBounds(DEFAULT_PITCH)
+const defaultPitch = {
+  halfLength: defaultField.halfLength, halfWidth: defaultField.halfWidth,
+  goalWidth: DEFAULT_PITCH.goalWidth, goalHeight: DEFAULT_PITCH.goalHeight, goalDepth: DEFAULT_PITCH.goalDepth,
+}
 
 const clips = createPlayerClips()
 const additive = createAdditiveClips()
@@ -283,14 +290,15 @@ assert.equal(stepSpeed({ x: 0, z: 0 }, { x: 0.25, z: 0 }, 1 / 60), 12, 'visual s
 {
   const { GoalCamera } = await import('./src/game/camera/GoalCamera.ts')
   const camera = new GoalCamera()
-  const pitch = { halfLength: 13.6, halfWidth: 8.6, goalWidth: 4.4, goalHeight: 2.1, goalDepth: 1.5 }
+  const pitch = defaultPitch
+  const keeperX = pitch.halfLength - 1
   const impactScene = (side, keeperZ, impactZ, elapsed) => ({
     elapsed, duration: 2.8, goalSide: side, pitch,
     keepers: [
-      { team: 1, x: -12.6, z: side === -1 ? keeperZ : 0 },
-      { team: -1, x: 12.6, z: side === 1 ? keeperZ : 0 },
+      { team: 1, x: -keeperX, z: side === -1 ? keeperZ : 0 },
+      { team: -1, x: keeperX, z: side === 1 ? keeperZ : 0 },
     ],
-    ballPosition: { x: side * 13.95, y: 0.8, z: impactZ },
+    ballPosition: { x: side * (pitch.halfLength + 0.35), y: 0.8, z: impactZ },
     netImpact: { y: 0.85, z: impactZ, speed: 18, delay: 0.05 },
   })
   // Horizontal distance from the keeper to the camera -> impact sightline, when the keeper lies on it.
@@ -317,9 +325,9 @@ assert.equal(stepSpeed({ x: 0, z: 0 }, { x: 0.25, z: 0 }, 1 / 60), 12, 'visual s
           const pitchMargin = pitch.halfLength - side * pose.position.x
           minPitchMargin = Math.min(minPitchMargin, pitchMargin)
           assert.ok(pitchMargin >= 1.0, `impact camera stays on the pitch side of the goal line (${pitchMargin.toFixed(2)} m)`)
-          assert.ok(Math.abs(pose.position.x) <= 12.8, `impact camera x inside bounds (${pose.position.x})`)
-          assert.ok(Math.abs(pose.position.z) <= 7.72, `impact camera z inside bounds (${pose.position.z})`)
-          const keeper = { x: side * 12.6, z: keeperZ }
+          assert.ok(Math.abs(pose.position.x) <= pitch.halfLength - 0.8, `impact camera x inside bounds (${pose.position.x})`)
+          assert.ok(Math.abs(pose.position.z) <= pitch.halfWidth - 0.88, `impact camera z inside bounds (${pose.position.z})`)
+          const keeper = { x: side * keeperX, z: keeperZ }
           const clearance = sightlineClearance(pose, keeper)
           if (Number.isFinite(clearance)) {
             minClearance = Math.min(minClearance, clearance)
@@ -341,7 +349,7 @@ assert.equal(stepSpeed({ x: 0, z: 0 }, { x: 0.25, z: 0 }, 1 / 60), 12, 'visual s
 // --- 8. Goal net geometry and pocket/ripple deformation (R2-01 / R2-02, pure TS module). ---
 {
   const { buildNetMesh, deformNetMesh, resetNetMesh, NET_MOTION } = await import('./src/game/scene/netMotion.ts')
-  const halfLength = 13.6
+  const halfLength = defaultField.halfLength
   const full = { width: 4.4, height: 2.1, depth: 1.5 }
   const small = { width: 1.6, height: 1.2, depth: 0.9 }
 

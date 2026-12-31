@@ -1,7 +1,7 @@
-import { keeperRestart, timeoutRestart, type Restart } from './Restarts'
+import { CENTRE_DROP, centreDropFor, keeperRestart, type Restart } from './Restarts'
 import type { Squad } from './Squad'
 import type { RapierRigidBody } from '@react-three/rapier'
-import { awayRestartReady, judgeBall, match, playStopped, restartTimedOut, score, tick } from './Match'
+import { awayRestartReady, judgeBall, match, playStopped, score, tick } from './Match'
 import { bendBall, touchBall } from './BallControlSystem'
 import { getFieldBounds, type FieldBounds } from '../core/FieldBounds'
 import { KEEPER_CARRY_CONFIG } from '../core/GameConfig'
@@ -148,19 +148,41 @@ export class BallStep {
       this.pending = null
       this.release = null
       gameRuntime.curveTime = 0
-      inputManager.setRestartControls(r.team === 1 && (r.kind === 'line' || r.kind === 'corner'))
-      this.squad.startRestart(r, this.bounds)
       this.challengeDelay = 0
-      const spot = r.kind === 'keeper' ? body.translation() : { x:r.x, y:this.squad.hasKeepers && keeperRestart(r) ? 0.94 : this.radius, z:r.z }
-      this.previous = spot
-      body.setTranslation(spot,true)
-      body.setLinvel({x:0,y:0,z:0},true)
-      body.setAngvel({x:0,y:0,z:0},true)
-      body.setEnabled(false)
-      gameRuntime.ballPosition.copy(spot)
-      gameRuntime.ballVelocity.set(0,0,0)
-      gameRuntime.action=null
-      this.lastTouch=-1
+      if (centreDropFor(r, this.squad.alone)) {
+        // 1v1 and 2v2 kickoffs: drop the ball over the centre spot with no taker or team possession.
+        this.squad.startCentreDrop(this.bounds)
+        gameRuntime.kickoffSerial++
+        inputManager.setRestartControls(false)
+        const spot = { x: 0, y: CENTRE_DROP.height, z: 0 }
+        this.previous = spot
+        body.setEnabled(true)
+        body.setTranslation(spot, true)
+        body.setLinvel({ x: 0, y: 0, z: 0 }, true)
+        body.setAngvel({ x: 0, y: 0, z: 0 }, true)
+        gameRuntime.ballPosition.copy(spot)
+        gameRuntime.ballVelocity.set(0, 0, 0)
+        gameRuntime.ballAngularVelocity.set(0, 0, 0)
+        gameRuntime.controllingBall = false
+        gameRuntime.strikeKind = null
+        gameRuntime.action = null
+        this.lastTouch = -1
+        this.parried = false
+        this.shotTime = 0
+      } else {
+        inputManager.setRestartControls(r.team === 1 && (r.kind === 'line' || r.kind === 'corner'))
+        this.squad.startRestart(r, this.bounds)
+        const spot = r.kind === 'keeper' ? body.translation() : { x:r.x, y:this.squad.hasKeepers && keeperRestart(r) ? 0.94 : this.radius, z:r.z }
+        this.previous = spot
+        body.setTranslation(spot,true)
+        body.setLinvel({x:0,y:0,z:0},true)
+        body.setAngvel({x:0,y:0,z:0},true)
+        body.setEnabled(false)
+        gameRuntime.ballPosition.copy(spot)
+        gameRuntime.ballVelocity.set(0,0,0)
+        gameRuntime.action=null
+        this.lastTouch=-1
+      }
     }
     const { phase } = match.getState()
     if (this.squad && phase.kind === 'restart') {
@@ -168,12 +190,6 @@ export class BallStep {
       const red = r.team === 1
       const held = this.squad.hasKeepers && keeperRestart(r)
       tick(Math.min(dt, 0.05))
-      if (restartTimedOut()) {
-        // A red keeper who walked the ball away is turned over where the ball actually is.
-        const at = held && red ? { ...r, x: this.previous.x, z: this.previous.z } : r
-        this.pending = timeoutRestart(at,this.bounds)
-        return
-      }
       this.squad.moveForRestart(r, this.bounds, Math.min(dt, 0.05))
       const keeper = red ? gameRuntime.homeMotion : gameRuntime.awayMotion
       if (held) {

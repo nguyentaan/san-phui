@@ -335,6 +335,7 @@ function run(id) {
     assert.equal(stats.invalidTransitions, 0, name)
     assert.equal(stats.sequenceErrors, 0, name)
     assert.equal(motion.invalidTransitions, 0, name)
+    assert(!stats.outcomes.includes('spill'), `${name}: soft spill outcome`)
     assert(stats.catches <= stats.contacts && stats.saves <= stats.shots, name)
     assert(stats.maxGloveJump <= 0.7, `${name}: glove jumped ${stats.maxGloveJump.toFixed(3)} m in one frame`)
     assert(stats.maxPelvisJump <= 0.7, `${name}: pelvis jumped ${stats.maxPelvisJump.toFixed(3)} m in one frame`)

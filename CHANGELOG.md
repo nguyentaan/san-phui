@@ -1,5 +1,12 @@
 # SÂN PHỦI · Version history
 
+## v0.46.0 · Street-football lobby and pause presentation
+
+- Refined the waiting lobby into a Vietnamese street-football poster with a warm Saigon backdrop, oversized lettering, clear match choices and a prominent entry action.
+- Redesigned the pause dialog with a matching cream, red and deep-green palette, current-match context, a primary resume action and organized controls, rules and settings.
+- Added responsive pause screenshots and real keyboard focus-containment checks to the browser smoke suite. Both menus support narrow screens and reduced motion without adding assets, dependencies or music.
+- This presentation entry covers UI1 only; other pre-existing F5 gameplay changes in the working tree retain their separate verification scope.
+
 ## v0.45.0 · Visible net ripples, clear “VÀO!!!” title, S switch and match intro
 
 - Goal net impact is now unmistakable: the 1px line net was replaced with a lightweight procedural ribbon mesh (back, roof and sides; ~2.1k triangles for a full goal, ~604 for 1v1) that bulges around the real ball and sends a travelling ripple across the back panel with in-plane sway. Physics unchanged; the existing back-net spring tests still pass, and vertices reset after the result.

@@ -17,6 +17,8 @@ export const gameRuntime = {
   ballActionConsumed: false,
   resetBall: false,
   kickoffTeam: 1,
+  /** Bumped when a 1v1/2v2 centre-drop kickoff is set up so keepers reset once per kickoff. */
+  kickoffSerial: 0,
   charging: false,
   shotPower: 0,
   shotStyle: 'normal' as 'normal' | 'low' | 'curl',

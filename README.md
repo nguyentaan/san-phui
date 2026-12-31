@@ -25,6 +25,18 @@ Trình duyệt hỗ trợ tay cầm chuẩn (USB/Bluetooth, `mapping: "standard"
 - **RT**: chạy nhanh (giữ).
 - **Start**: tạm dừng / tiếp tục. Khi đang tạm dừng, chỉ **Start** có tác dụng; nhả và nhấn lại nút hành động sau khi tiếp tục để tránh sút nhầm.
 
+### Sảnh chờ và chế độ dev
+
+Khi mở game, bạn dừng ở sảnh chờ để chọn kèo, xem phím nhanh rồi bấm **VÀO SÂN** (hoặc nhấn **Enter**). Trận đấu chỉ bắt đầu sau khi vào sân. Thêm `?skipLobby=1` vào địa chỉ để vào thẳng, ví dụ cho kiểm thử tự động.
+
+Thêm `?dev=1` vào địa chỉ để mở bảng kiểm tra dev (trạng thái trận, bóng, cầu thủ, thủ môn, FPS và thông số renderer). Bảng chỉ đọc, không ảnh hưởng lối chơi; nhấn phím **`** (dấu huyền) hoặc nút đóng để ẩn/hiện, nút **DEV** mở lại. Nút **Copy JSON** sao chép ảnh chụp trạng thái hiện tại.
+
+Trong màn hình tạm dừng (**P** hoặc **Esc**), ngoài **Tiếp tục**, **Chế độ và độ khó** và phần hướng dẫn/luật, còn có:
+
+- **Chơi lại**: vào trận mới ngay ở chế độ đang chọn. Thử thách 5 cú sút làm lại từ cú đầu (giữ kỷ lục), Giải khu phố đá lại vòng đang lưu, các chế độ khác bắt đầu lại cùng đội hình và độ khó với tỉ số 0–0, đồng hồ 3:00. Mọi phím đang giữ và lực đang canh được xóa, trạng thái tạm dừng được gỡ, sân được dựng lại và màn hình chuyển cảnh hiện lại.
+- **Về màn hình chính**: dừng trận, gỡ tạm dừng, dựng lại trận mới cùng chế độ rồi trở về sảnh chờ; lần vào sân kế tiếp bắt đầu trận mới ở chế độ đang chọn.
+- **Dev mode**: bật/tắt bảng kiểm tra dev (dùng chung trạng thái với `?dev=1` và phím **`**).
+
 ## React + TypeScript + Vite
 
 This template provides a minimal setup to get React working in Vite with HMR and some Oxlint rules.
