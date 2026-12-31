@@ -4,7 +4,7 @@ import { inArea, keeperRestart, restartAngle, type Restart } from './Restarts'
 import { CALL_RUN_CONFIG, SquadRestarts } from './SquadRestarts'
 import type { RapierRigidBody } from '@react-three/rapier'
 import { blueSkill } from './Match'
-import { DIFFICULTY_CONFIG, SMALL_GOAL_AIM } from '../core/GameConfig'
+import { DIFFICULTY_CONFIG, PITCH_AI_CONFIG, SMALL_GOAL_AIM } from '../core/GameConfig'
 import { gameRuntime as game } from '../core/GameRuntime'
 import { BALL_CONFIG } from '../core/AssetConfig'
 import type { FieldBounds } from '../core/FieldBounds'
@@ -107,7 +107,17 @@ export class Squad extends SquadRestarts {
     if (this.receiver?.side === 1 && (!red || distance(red,ball)>0.91)) red = this.receiver
     if (this.receiver?.side === -1) blue = this.receiver
     const { halfLength: length, halfWidth: width } = bounds
-    const theirs = blueSkill(this.size)
+    const depthGrowth = length / PITCH_AI_CONFIG.referenceHalfLength - 1
+    const formationScale = 1 + depthGrowth * PITCH_AI_CONFIG.formationShare
+    const widthScale = width / PITCH_AI_CONFIG.referenceHalfWidth
+    const shotRangeScale = 1 + depthGrowth * PITCH_AI_CONFIG.shotRangeShare
+    const baseSkill = blueSkill(this.size)
+    const theirs = {
+      ...baseSkill,
+      chase: baseSkill.chase * (1 + depthGrowth * PITCH_AI_CONFIG.chaseShare),
+      support: baseSkill.support * (1 + depthGrowth * PITCH_AI_CONFIG.supportShare),
+      carry: baseSkill.carry * (1 + depthGrowth * PITCH_AI_CONFIG.carryShare),
+    }
     // Without a keeper or teammates, a lone defender needs more speed to matter.
     const blueChase = theirs.chase * (this.hasKeepers ? 1 : 1.15)
     let second: Outfielder | undefined
@@ -129,9 +139,9 @@ export class Squad extends SquadRestarts {
       const attacking = p.side === this.lastTeam
       const chase = p === blue || p === second || (p === red && !game.controllingBall &&
         (this.receiver === p || distance(human, ball) > 2.3))
-      // Shift the formation together, leaving width on the opposite flank.
-      let x = p.side * (p.depth + (attacking ? 4.8 : -1.2)) + ball.x * 0.37
-      let z = p.lane + ball.z * 0.26
+      // Shift the formation together, leaving width on the opposite flank. Scale depths and lanes with the pitch.
+      let x = p.side * (p.depth + (attacking ? 4.8 : -1.2)) * formationScale + ball.x * 0.37
+      let z = p.lane * widthScale + ball.z * 0.26
       if (chase) {
         const lead = p.side < 0 ? Math.min(skill.anticipate, distance(p,ball) / blueChase) : Math.min(0.22, distance(p,ball) / 26)
         x = ball.x + v.x * lead - p.side * 0.43
@@ -200,8 +210,8 @@ export class Squad extends SquadRestarts {
       const goalDistance = length - p.side * ball.x
       // Vary the distance, corner, pass and dribble, so the same attack does not repeat.
       // An empty goal in 1v1 is worth a longer shot.
-      const range = skill.shotRange * (this.hasKeepers ? 1 : 1.4)
-      const shoot = goalDistance < range * (0.65 + Math.random()*0.35) && Math.abs(ball.z) < 5.6
+      const range = skill.shotRange * (this.hasKeepers ? 1 : 1.4) * shotRangeScale
+      const shoot = goalDistance < range * (0.65 + Math.random()*0.35) && Math.abs(ball.z) < 5.6 * widthScale
       const corner = this.hasKeepers ? 1.48 : SMALL_GOAL_AIM.corner
       const error = skill.shotError * (this.hasKeepers ? 1 : SMALL_GOAL_AIM.error)
       let target: Vec2 = { x: p.side*length, z: shoot ? (Math.random() < 0.5 ? -corner : corner) + (Math.random()*2-1)*error : 0 }

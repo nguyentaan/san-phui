@@ -6,6 +6,7 @@ import { match } from '../../game/systems/Match'
 import { playerTag } from '../../game/core/Roster'
 import { REASONS } from './modes'
 import { Gauge } from './Gauge'
+import { Scorers } from './Scorers'
 import { FOCUS, holdButton } from './touch'
 
 const RADIUS = 48
@@ -99,7 +100,7 @@ export function TouchMatch() {
   if (fullTime && !played) setPlayed(true)
   return (
     <>
-      <div className={`absolute top-4 left-4 flex h-12 items-center gap-2 font-comic text-sm font-black tabular-nums ${cinematic ? 'hidden' : ''}`}>
+      <div className={`absolute top-4 left-4 flex h-12 items-center gap-1 wide:gap-2 font-comic text-sm font-black tabular-nums ${cinematic ? 'hidden' : ''}`}>
         <div className="board flex h-11 items-center gap-1.5 px-1.5">
           <span className="border-b-4 border-[#ff5a4e]">ĐỎ</span>
           <span className="min-w-4 text-center text-2xl">{goals}</span>
@@ -108,7 +109,7 @@ export function TouchMatch() {
           <span className="border-b-4 border-[#54affe]">XANH</span>
         </div>
         <span role="timer" aria-label="Thời gian còn lại" className={`panel -rotate-2 px-2 py-2 ${clock <= 10 ? 'text-team-red' : ''}`}>{Math.floor(clock / 60)}:{String(clock % 60).padStart(2, '0')}</span>
-        <span className="panel px-2 py-1.5 text-xs font-bold">{controlledTag}</span>
+        <span className="panel hidden wide:block px-2 py-1.5 text-xs font-bold">{controlledTag}</span>
       </div>
       {/* Always in the page, or a screen reader misses the first message. */}
       <div aria-live="polite" className={`absolute inset-x-4 top-19 mx-auto w-fit text-center text-sm font-bold ${cinematic ? 'hidden' : ''}`}>
@@ -130,6 +131,7 @@ export function TouchMatch() {
       {fullTime ? <div aria-live="polite" className="panel sheet absolute! top-1/2 left-1/2 w-[300px] -translate-1/2 py-4 pr-5 pl-7 text-center text-sm font-semibold">
         <p className="pop"><span className={`strip text-2xl ${goals > away ? '' : goals < away ? '[--strip:var(--color-team-blue)]' : '[--strip:var(--color-ink)]'}`}><span className="shout">{goals > away ? 'ĐỘI ĐỎ THẮNG!' : goals < away ? 'ĐỘI XANH THẮNG!' : 'HÒA!'}</span></span></p>
         <p className="my-1 font-comic text-5xl/14 font-black tabular-nums"><span className="circled"><span className="text-team-red">{goals}</span> – <span className="text-team-blue">{away}</span></span></p>
+        <Scorers className="mb-1" />
         {summary && <p>Cú sút {summary.shots.red}–{summary.shots.blue} · Giữ bóng {summary.possession}%</p>}
         <button type="button" autoFocus onClick={() => inputManager.press('KeyR')}
           className={`btn btn-main pointer-events-auto mt-3 h-14 w-full text-xl ${FOCUS}`}>Đấu lại</button>

@@ -16,7 +16,7 @@ Strong red and blue belong to the players. The crowd wears pastels.
 
 ## Camera
 
-One low broadcast camera from the near side ([GameConfig.ts](../src/game/core/GameConfig.ts), `CAMERA_CONFIG`): 5.4 m up, 15.8 m back, aimed 1.5 m above the grass, fov 42. It only translates, so arrow keys stay screen-relative. It follows the ball 3.5 m towards the near touchline (a ball there stays above the radar and key help) only 1 m towards the far one (near players would stand against the lens), and in matches 10.5 m towards either goal line (the challenge is not limited). The sky it sees is the band from the horizon up, about the top sixth of a wide screen.
+One low broadcast camera from the near side ([GameConfig.ts](../src/game/core/GameConfig.ts), `CAMERA_CONFIG`): 5.4 m up, 15.8 m back, aimed 1.5 m above the grass, fov 42. It only translates, so arrow keys stay screen-relative. It follows the ball 5.5 m towards the near touchline (a ball there stays above the radar and key help) and 3 m towards the far one (near players would stand against the lens), and in matches 16.5 m towards either goal line (the challenge is not limited), following the 40×22 m pitch introduced with F5-04. The sky it sees is the band from the horizon up, about the top sixth of a wide screen.
 
 ## Light
 
@@ -43,7 +43,7 @@ The turf is a much used neighbourhood pitch ([Turf.ts](../src/game/scene/environ
 - Hair is one strong shape per player: a few large pointed locks (or round curls) and one jagged band of light, mostly black and dark brown with a few dyed accents. Hair, skin and eyes come from team and number (`looks`). Side locks stay behind the eyes, because most of the time a player is seen from the side.
 - Running along the touchline the head turns part-way to the camera (`Look` bone, [Face.ts](../src/game/entities/player/Face.ts)). Body, feet and nose show the true direction.
 - Poses have a clear line of action: staggered ready stance, forward-leaning sprint, deep wind-up and full follow-through, low slide.
-- The keeper's spine, arm and leg joints drive physics, so restyle the meshes and leave the joints (`BODY.keeper`).
+- The keeper's spine, arm and leg joints drive physics, so restyle the meshes and leave the joints (`BODY.field` since v0.43; the old shorter `BODY.keeper` rig was removed).
 
 ## Names and labels
 
@@ -67,7 +67,7 @@ The turf is a much used neighbourhood pitch ([Turf.ts](../src/game/scene/environ
 ## Neighbourhood
 
 - Old Vietnamese tube houses: yellow plaster leads, with cream, peach, mint, blue and lavender. The back row is paler and simpler.
-- The roof line varies (mostly two floors) with one gap, so the sky and its painted clouds show. Clouds are one far card and the framing leaves are one card set placed on the screen, inside the top 15% ([Framing.tsx](../src/game/scene/environment/Framing.tsx)).
+- The roof line varies (mostly two floors) with one gap, so the sky and its painted clouds show. Clouds are one far card and the framing leaves are one card set placed on the screen, inside the top 15% ([Framing.tsx](../src/game/scene/environment/Framing.tsx)). For the 40×22 m pitch (F5-04) the turf, fences, floodlights, signage, stalls, crowd, poles, wires, trees and side courts are positioned from the map/pitch footprint so they ring the larger field without overlapping it or floating.
 - At the foot of the far fence, knee-high boards carry invented neighbourhood lines in muted mid tones with cream letters, darker than the ball. Tufts and wild flowers grow outside the touchlines ([Edges.tsx](../src/game/scene/environment/Edges.tsx)); those nearest the line stay low.
 - Three painted atlases, made in code when the scene mounts ([paint.ts](../src/game/scene/environment/paint.ts)): façades, lit ([facades.ts](../src/game/scene/environment/facades.ts), which also holds the list of houses); cut-outs for leaves, iron, washing and awnings ([cutouts.ts](../src/game/scene/environment/cutouts.ts)); and signs ([signs.ts](../src/game/scene/environment/signs.ts)).
 - Geometry only where the outline or a shadow needs it. Cut-outs are flat cards facing the camera, which never turns.

@@ -1195,7 +1195,7 @@ async function main() {
     String(dev.rivalLobby.current).includes('5 cú sút') && dev.rivalLobby.challengePressed &&
     dev.rival?.entered && dev.rival?.ready && dev.rivalChallenge?.size === 0 && dev.rivalChallenge?.challenge?.attempt === 0)
   summary.checks.webgl = summary.page.webgl && summary.page.contextLost === false
-  // CH1: render the actual cached Three.js player meshes for close-up visual review.
+  // Render the actual cached Three.js player meshes for close-up visual review.
   await send('Emulation.setDeviceMetricsOverride', { width: 1280, height: 800, deviceScaleFactor: 1, mobile: false })
   summary.characters = await evaluate(`(async () => {
     const THREE = await import('/node_modules/.vite/deps/three.js')
