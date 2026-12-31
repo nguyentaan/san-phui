@@ -91,6 +91,24 @@ export const KEEPER_CARRY_CONFIG = {
   aiWindupFollow: 58,
 } as const
 
+/**
+ * Near-ball switching assist: while the human is off the ball in open play, control moves to the
+ * red teammate best placed to collect a loose or nearby ball. Tuned to help without taking over.
+ */
+export const SWITCH_ASSIST_CONFIG = {
+  /** Maximum horizontal distance (m) from the ball to the target teammate. */
+  radius: 6.5,
+  /** The teammate must be at least this much closer to the ball than the human before control moves. */
+  hysteresis: 1.2,
+  /** Seconds the same teammate must remain the best choice before the automatic switch fires. */
+  dwell: 0.15,
+  /** Seconds of open-play game time after any switch (manual or automatic) before the assist may switch again.
+   * Ticks only while the phase is `playing` and the match is not paused (not during dead-ball restarts). */
+  cooldown: 1.5,
+  /** Metres subtracted from a red pass receiver's distance score, so a pass in flight targets the receiver. */
+  receiverBonus: 1.5,
+} as const
+
 /** Times are seconds from the key press. A miss costs the whole tackle animation. */
 export const TACKLE_CONFIG = {
   slideSpeed: 10,

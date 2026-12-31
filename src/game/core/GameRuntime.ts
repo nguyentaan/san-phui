@@ -33,6 +33,10 @@ export const gameRuntime = {
   /** Aim: -1 or 1 a corner, 0 the middle, or null when the shot follows the player's facing. */
   shotAim: 0 as number | null,
   defenderGap: Infinity,
+  /** Near-ball switching assist telemetry (read-only for dev overlay/browser checks). */
+  switchAssistTarget: 0,
+  switchAssistCooldown: 0,
+  switchAssistCount: 0,
   fieldPlayers: [] as ReadonlyArray<{x: number; z: number; side: number; number?: number}>,
   homeMotion: null as KeeperMotion | null,
   awayMotion: null as KeeperMotion | null,
