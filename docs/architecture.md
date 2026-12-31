@@ -259,6 +259,8 @@ Since v0.27.3 [match-sim.mjs](../match-sim.mjs) plays whole matches through `Bal
 
 Before tuning a level, run `node check-balance.mjs` (options `--size`, `--level`, `--matches`, `--seed`): it prints how often the scripted player wins. Run it again with `--run-in`, a player who never shoots and only dribbles into the goal: it should seldom win.
 
+CI runs `node check-levels.mjs`, which fails when a watched level moves more than 25 points from the win rate recorded in that file; after a meant change, record the new one.
+
 ## Deferred
 
 | What | Decide when |
