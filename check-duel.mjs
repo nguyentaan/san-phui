@@ -567,6 +567,38 @@ const {onGameEvent}=await import('./src/game/core/GameEvents.ts')
 }
 console.log('Game event checks passed')
 
+// The last ten seconds tick once each, and only while the clock runs.
+{
+  const {startCup}=await import('./src/game/systems/Match.ts')
+  const heard=[]
+  const stop=onGameEvent(event=>{ if(event.kind==='tick') heard.push(event.left) })
+  const run=seconds=>{ for(let t=0;t<seconds;t+=0.25) tick(0.25) }
+  const countdown=[10,9,8,7,6,5,4,3,2,1]
+  setMode(0)
+  setMode(3)
+  tick(168)
+  assert.equal(match.getState().clock,12)
+  run(4.5)
+  togglePause(); run(5); togglePause()
+  beginRestart(throwIn); run(3); resumePlay()
+  assert.deepEqual(heard,[10,9,8])
+  run(10)
+  assert.equal(phase(),'fullTime')
+  assert.deepEqual(heard.splice(0),countdown)
+  resetPlay()
+  tick(168); run(12)
+  assert.deepEqual(heard.splice(0),countdown,'A rematch ticks again')
+  // A cup golden goal holds the clock at 0, in silence.
+  startCup()
+  tick(179.5)
+  assert.deepEqual(heard.splice(0),[1])
+  run(5)
+  assert.deepEqual([phase(),match.getState().clock,heard],['playing',0,[]])
+  stop()
+  setMode(0)
+}
+console.log('Last ten seconds checks passed')
+
 // Difficulty: survives new matches, and only changes blue.
 const {setDifficulty}=await import('./src/game/systems/Match.ts')
 const {DIFFICULTY_CONFIG}=await import('./src/game/core/GameConfig.ts')
@@ -924,6 +956,51 @@ console.log('Accident protection checks passed')
   resumePlay()
   tick(500,-1)
   assert.deepEqual(match.getState().summary,{shots:{red:0,blue:0},possession:0,tackles:0})
+}
+// Full time names every goal, per team, and every new match starts empty.
+{
+  const { startCup, startChallenge }=await import('./src/game/systems/Match.ts')
+  const { scorerText }=await import('./src/app/components/scorerText.ts')
+  const names=()=>[scorerText(match.getState().scorers,1),scorerText(match.getState().scorers,-1)]
+  const goal=(result,id)=>{ resetPlay(); resumePlay(); score(result,0,id) }
+  assert.equal(scorerText([],1),'')
+  setMode(0)
+  score('goal',0,10)
+  assert.deepEqual(match.getState().scorers,[],'Practice lists nothing')
+  startChallenge()
+  score('goal',1,10)
+  assert.deepEqual(match.getState().scorers,[],'The challenge lists nothing')
+  setMode(5)
+  resumePlay()
+  score('save')
+  assert.deepEqual(match.getState().scorers,[],'A save is not a goal')
+  for(const [result,id] of [['goal',10],['away',-9],['goal',10],['goal',7],['away',4]]) goal(result,id)
+  assert.deepEqual(names(),['Tuấn ×2, Mạnh','Thắng, Hùng (phản lưới)'])
+  resetPlay()
+  resumePlay()
+  tick(500)
+  const full=match.getState()
+  assert.equal(full.phase.kind,'fullTime')
+  assert.deepEqual(names(),['Tuấn ×2, Mạnh','Thắng, Hùng (phản lưới)'])
+  assert.equal(full.scorers.length,full.goals+full.away)
+  resetPlay()
+  assert.deepEqual(match.getState().scorers,[],'A rematch starts empty')
+  goal('goal',9)
+  setMode(3)
+  assert.deepEqual(match.getState().scorers,[],'Another mode starts empty')
+  startCup()
+  resumePlay()
+  tick(500)
+  assert.equal(match.getState().phase.kind,'playing')
+  score('goal',0,9)
+  resetPlay()
+  assert.equal(match.getState().phase.kind,'fullTime')
+  assert.deepEqual(names(),['Khánh',''],'A golden goal is listed')
+  resetPlay()
+  assert.deepEqual(match.getState().scorers,[],'A new cup round starts empty')
+  assert.deepEqual(match.getInitialState().scorers,[])
+  setMode(0)
+  setMode(5)
 }
 console.log('Match summary checks passed')
 
@@ -1298,7 +1375,7 @@ console.log('Touch input, record, framing and frame time checks passed')
     let last=0
     for(let i=0;i<20;i++) {
       const skill=keeperSkill()
-      if(i<=5) assert.equal(skill,levels.normal.keeper,'The same keeper at every level')
+      if(i<=5) assert.equal(skill,bonus.keeperStart,'The same keeper at every level')
       else assert.ok(skill>last || skill===bonus.keeperMax)
       last=skill
       shoot('goal')
@@ -1360,7 +1437,7 @@ console.log('Touch input, record, framing and frame time checks passed')
   }
   for (const aim of [-1,1]) {
     for (const power of [0.78,0.8]) assert.ok(shot(power,aim,bonus.keeperMax),`${power} must beat the best keeper`)
-    assert.ok(shot(0.6,aim,levels.normal.keeper))
+    assert.ok(shot(0.6,aim,bonus.keeperStart))
     assert.ok(!shot(0.6,aim,bonus.keeperMax),'The run must get harder')
   }
 }
@@ -2109,6 +2186,35 @@ assert.match(readFileSync('src/game/scene/GameScene.tsx','utf8'),/new Squad\(siz
   const usual=run(5,'normal')
   assert.ok(usual>1)
   for(const size of [3,4,5]) for(const level of levels) assert.equal(run(size,level),usual)
+  setMode(0)
+  setMode(5)
+  setDifficulty('normal')
+}
+// The chosen level survives a reload. The cup and the challenge leave it alone.
+{
+  const {readLevel,startCup}=await import('./src/game/systems/Match.ts')
+  const saved=Object.getOwnPropertyDescriptor(globalThis,'localStorage')
+  const items=new Map(), key='san-phui-level'
+  Object.defineProperty(globalThis,'localStorage',{configurable:true,value:{getItem:key=>items.get(key)??null,setItem:(key,value)=>items.set(key,value)}})
+  for (const level of ['hard','easy','normal']) {
+    setDifficulty(level)
+    assert.equal(items.get(key),level)
+    assert.equal(readLevel(),level)
+  }
+  for (const bad of [null,'','HARD','2','toString','__proto__']) {
+    items.set(key,bad)
+    assert.equal(readLevel(),'normal',String(bad))
+  }
+  setDifficulty('hard')
+  startCup()
+  startChallenge()
+  assert.equal(items.get(key),'hard')
+  Object.defineProperty(globalThis,'localStorage',{configurable:true,get(){ throw new Error('blocked') }})
+  assert.equal(readLevel(),'normal')
+  setDifficulty('easy')
+  assert.equal(match.getState().difficulty,'easy')
+  if(saved) Object.defineProperty(globalThis,'localStorage',saved)
+  else delete globalThis.localStorage
   setMode(0)
   setMode(5)
   setDifficulty('normal')

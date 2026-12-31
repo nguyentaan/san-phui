@@ -55,6 +55,8 @@ export interface MatchState {
   aim: number
   /** Latest goal scorer, kept during the result phase and cleared on reset/new play/save/miss. */
   scorer: MatchScorer | null
+  /** Every goal of this match, in order. */
+  scorers: MatchScorer[]
   /** The special shot gauge, 0 to 100 in steps of 5. */
   energy: number
   /** Set while the close-up of a special shot holds the match still. */
@@ -69,9 +71,23 @@ const AWAY_RESTART_DELAY = 2.2
 const CELEBRATION_PRACTICE = 1.65
 const CELEBRATION_MATCH = 2.8
 
+// Above the store, which is made while this file loads.
+const levelKey = 'san-phui-level'
+
+/** The level chosen last time, or Vừa. */
+export function readLevel(): Difficulty {
+  try {
+    const saved = localStorage.getItem(levelKey) ?? ''
+    return Object.hasOwn(DIFFICULTY_CONFIG, saved) ? saved as Difficulty : 'normal'
+  } catch {
+    return 'normal' // Storage is optional.
+  }
+}
+
 const store = createStore<MatchState>(() => ({
-  phase: { kind: 'playing' }, matchSerial: 0, size: 5, difficulty: 'normal', paused: false, number: 10,
+  phase: { kind: 'playing' }, matchSerial: 0, size: 5, difficulty: readLevel(), paused: false, number: 10,
   goals: 0, away: 0, saves: 0, clock: MATCH_LENGTH, challenge: null, cup: null, chargingPass: false, power: 0, struck: null, aim: 0, scorer: null, energy: 0, special: null, summary: null,
+  scorers: [],
 }))
 
 /** Read-only outside this file. Change the match through the commands below. */
@@ -146,7 +162,7 @@ export function keeperSkill() {
   const { challenge } = store.getState()
   if (!challenge) return DIFFICULTY_CONFIG[level()].keeper
   const bonus = Math.max(0, challenge.attempt - targets.length)
-  return Math.min(CHALLENGE_CONFIG.keeperMax, DIFFICULTY_CONFIG.normal.keeper + bonus * CHALLENGE_CONFIG.keeperStep)
+  return Math.min(CHALLENGE_CONFIG.keeperMax, CHALLENGE_CONFIG.keeperStart + bonus * CHALLENGE_CONFIG.keeperStep)
 }
 
 /** A whole number from 0 to 999. Anything else in storage counts as 0. */
@@ -194,6 +210,7 @@ function startMatch(size: number) {
 /** Takes effect at once, without restarting the match. */
 export function setDifficulty(difficulty: Difficulty) {
   store.setState({ difficulty })
+  try { localStorage.setItem(levelKey, difficulty) } catch { /* Storage is optional. */ }
 }
 
 /** Nothing is left to pause after full time. */
@@ -281,6 +298,7 @@ export function score(result: MatchResult, goalZ = 0, touchId?: number | null) {
   const scorer = result === 'goal' || result === 'away' ? scorerFor(result, touchId) : null
   enter({ kind: 'result', result }, {
     challenge, scorer,
+    scorers: scorer && state.size ? [...state.scorers, scorer] : state.scorers,
     away: state.away + Number(result === 'away'), goals: state.goals + Number(result === 'goal'),
     saves: state.saves + Number(result === 'save'), power: 0, aim: 0,
   })
@@ -350,7 +368,10 @@ export function tick(dt: number, lastTeam = 1) {
     // A level cup match plays on for a golden goal, with the clock held at 0.
     if (remaining <= 0 && !(cup && goals === away)) return finish()
     const left = Math.max(0, Math.ceil(remaining))
-    if (left !== clock) store.setState({ clock: left })
+    if (left !== clock) {
+      store.setState({ clock: left })
+      if (left > 0 && left <= 10) emit({ kind: 'tick', left })
+    }
   }
 }
 

@@ -53,14 +53,9 @@ export function playEvent(context: BaseAudioContext, event: GameEvent) {
   const now = context.currentTime
   switch (event.kind) {
     case 'kick': return kick(context, now, Math.min(1, event.speed / 20))
-    case 'post': {
-      const ping = context.createOscillator()
-      ping.frequency.value = 740
-      ping.connect(envelope(context, now, 0.002, now + 0.38, 0.42))
-      ping.start(now)
-      ping.stop(now + 0.4)
-      return
-    }
+    case 'post': return ping(context, now, 740, 0.38, 0.42)
+    // The last ten seconds, with the last three higher and louder.
+    case 'tick': return event.left <= 3 ? ping(context, now, 1480, 0.09, 0.22) : ping(context, now, 1100, 0.07, 0.14)
     case 'save': return kick(context, now, 0.8)
     case 'special': return stab(context, now)
     case 'goal': return crowd(context, now, event.team > 0)
@@ -81,6 +76,14 @@ function envelope(context: BaseAudioContext, start: number, attack: number, end:
   gain.gain.exponentialRampToValueAtTime(0.0001, end)
   gain.connect(context.destination)
   return gain
+}
+
+function ping(context: BaseAudioContext, start: number, frequency: number, length: number, peak: number) {
+  const tone = context.createOscillator()
+  tone.frequency.value = frequency
+  tone.connect(envelope(context, start, 0.002, start + length, peak))
+  tone.start(start)
+  tone.stop(start + length + 0.02)
 }
 
 function kick(context: BaseAudioContext, start: number, strength: number) {
