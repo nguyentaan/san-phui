@@ -4,6 +4,15 @@
 
 ## Snapshot
 
+### HH2 — Softer anime goalkeeper gloves (2026-12-31)
+
+- Branch: `feature/human-hands`; version `0.47.2`. Lead-only implementation and verification at the user's explicit request; no subagents or independent QA claim.
+- Updated both gloves to rounded continuous fingers, wrist-tapered padding, cream latex palms, coral backhands, blue-violet cuffs/gussets and simple protective ribs, following the supplied reference without any logo/brand lettering/brand stripes.
+- Corrected the palms-forward bind-pose anatomy after user feedback: thumbs point outward; index-to-pinky order mirrors correctly. Added a geometry-based outward-thumb regression check to `check-duel.mjs`.
+- Preview: `docs/previews/keeper-hands.png`; reproducible live game-model review at `/docs/previews/keeper-hands.html` through Vite. Measured body + outline: **7,985 triangles**, under 8,000. Existing rig, colliders and simulation are unchanged.
+- Current verification: final build, scoped Oxlint, check-duel (including the outward-thumb regression) and real Chrome browser smoke PASS (errors: `[]`). Earlier keeper-arena easy/normal/hard and keeper-scenes PASS on unchanged keeper simulation. The first browser smoke attempt failed because its injected match hook became undefined; the final re-run passed. Logs: `C:/Users/Dell/AppData/Local/Temp/opencode/hands-{build,duel,browser,scenes}.log`, `hands-arena-{easy,normal,hard}.log`; browser evidence: `hands-browser/summary.json`.
+- Status: **AWAITING USER VISUAL APPROVAL** for HH2-01/HH2-03; automated checks for HH2-02 PASS. Local checkpoint prepared after tests; preview shown before any push. No remote push performed.
+
 | Field | Value |
 |---|---|
 | Last updated | 2026-12-30 |

@@ -1528,9 +1528,9 @@ console.log('Neighbourhood cup checks passed')
 
 // One build per key. Each player gets a clone that shares the parts and moves alone.
 {
-  const {buildPlayer}=await import('./src/game/entities/player/PlayerRig.ts')
+  const {buildPlayer,KEEPER_GLOVE}=await import('./src/game/entities/player/PlayerRig.ts')
   const {createPlayerClips}=await import('./src/game/entities/player/PlayerAnimations.ts')
-  const {AnimationMixer}=await import('three')
+  const {AnimationMixer,Vector3}=await import('three')
   const create=document.createElement
   let canvases=0
   document.createElement=(...args)=>{ canvases++; return create(...args) }
@@ -1555,6 +1555,25 @@ console.log('Neighbourhood cup checks passed')
   assert.ok(twins.every(mesh=>mesh.boundingSphere.radius>1.5))
   for (const root of [first,buildPlayer('goalkeeper',1)])
     assert.ok(parts(root).reduce((n,{geometry:g})=>n+(g.index??g.attributes.position).count/3,0)<=8000)
+  // Palms face +Z in bind pose: each thumb must extend outside the body, not toward the other hand.
+  const gloves=buildPlayer('goalkeeper',1)
+  gloves.updateMatrixWorld(true)
+  const gloveMesh=parts(gloves)[0], local=new Vector3()
+  for (const [side,sign] of [['Left',-1],['Right',1]]) {
+    const bone=gloves.getObjectByName(`${side}Forearm`)
+    const index=gloveMesh.skeleton.bones.indexOf(bone), inverse=bone.matrixWorld.clone().invert()
+    const {position,skinIndex}=gloveMesh.geometry.attributes
+    let outward=0,inward=0
+    for(let i=0;i<position.count;i++){
+      if(skinIndex.getX(i)!==index) continue
+      local.fromBufferAttribute(position,i).applyMatrix4(inverse)
+      assert.ok([local.x,local.y,local.z].every(Number.isFinite))
+      if(local.y>KEEPER_GLOVE.y+0.035) continue
+      outward=Math.max(outward,sign*local.x)
+      inward=Math.max(inward,-sign*local.x)
+    }
+    assert.ok(outward>inward+0.02,`${side} glove thumb must point outward: ${outward} vs ${inward}`)
+  }
   const thigh=root=>root.getObjectByName('LeftThigh').quaternion
   const shin=root=>root.getObjectByName('LeftShin').quaternion
   const rest=thigh(second).clone(), restShin=shin(second).clone()

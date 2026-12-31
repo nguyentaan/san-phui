@@ -1,5 +1,12 @@
 # SÂN PHỦI · Version history
 
+## v0.47.2 - Softer anime goalkeeper hands
+
+- Replace disconnected low-segment glove knuckles with continuous rounded fingers rooted inside the palm, individually sized index/middle/ring/pinky and a curved opposing thumb.
+- Follow the supplied glove reference with a cream latex palm, coral padded backhand, blue-violet gussets/cuff and simple protective ribs; no logos, lettering or brand stripes. Round and taper the padded palm into the wrist cuff.
+- Correct both glove thumbs to face outward in the palms-forward bind pose, with the matching index-to-pinky order; add a mirrored anatomy regression assertion. Preserve the shared skeleton, glove centre, colliders and animation timings.
+- Procedural keeper body plus outline remains below the 8,000-triangle budget (7,985 triangles). Reproducible Vite review sheet: `/docs/previews/keeper-hands.html`. Visual approval is pending the user's preview review.
+
 ## v0.47.1 - Human-like player hands, keeper glove fingers and forearm taper
 
 - Reworked player hands in `PlayerRig.ts` from simple mitten blobs into readable relaxed hands: palm, four separate slightly curled two-segment fingers (index/middle/ring/pinky with individual proportions), a two-segment thumb angled forward and a tapered wrist/forearm profile. Keeps existing skin tones, outlines, wristband and kit identity; all vertices still single-bone skinned to the existing 19-bone rig with no new bones.

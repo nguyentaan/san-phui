@@ -44,6 +44,7 @@ The turf is a much used neighbourhood pitch ([Turf.ts](../src/game/scene/environ
 - Running along the touchline the head turns part-way to the camera (`Look` bone, [Face.ts](../src/game/entities/player/Face.ts)). Body, feet and nose show the true direction.
 - Poses have a clear line of action: staggered ready stance, forward-leaning sprint, deep wind-up and full follow-through, low slide.
 - The keeper's spine, arm and leg joints drive physics, so restyle the meshes and leave the joints (`BODY.keeper`).
+- Keeper gloves use a rounded, wrist-tapered cream latex palm, coral padded backhand, blue-violet gussets/cuff and simple protective ribs. Four continuous gently curved fingers have distinct lengths; thumbs face outward in the palms-forward bind pose. Finger roots overlap inside the palm with internal outline seams suppressed. No logos, lettering or brand stripes. Keep the anime silhouette and the existing glove collider centre.
 
 ## Names and labels
 

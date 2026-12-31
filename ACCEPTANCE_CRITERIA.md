@@ -12,6 +12,12 @@ This file is the verification contract for every requirement in `GOAL.md`. QA mu
 
 ## Global quality gates (apply to every task)
 
+### HH2 — Soft anime keeper hands
+
+- HH2-01 (R + M): both gloves show four connected, individually proportioned fingers and an opposing thumb; rounded palm/wrist and soft anime silhouette are visible in full-body and close-up previews.
+- HH2-02 (A + R): keep existing rig joints, glove centre and physics unchanged; keeper body plus outline stays under 8,000 triangles; build, lint, check-duel, keeper arena and keeper scenes pass.
+- HH2-03 (M): show the user preview images and wait for their visual approval before pushing the local commit to the PR branch.
+
 | ID | Criterion | Evidence |
 |---|---|---|
 | G-01 | `npm run build` exits 0 with no TypeScript errors (`tsc -b` strict unused checks included). Large-chunk Vite warning is allowed. | A |

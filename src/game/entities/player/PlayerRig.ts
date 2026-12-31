@@ -464,20 +464,68 @@ function build(team: PlayerTeam, number: number, jerseyColor?: string) {
     add(forearm, lathe([[0.024, -wrist], [0.033, -wrist * 0.62], [0.042, -wrist * 0.32], [0.035, -0.012], [0, 0.012]], 8), look.skin, { bare: v => v.y > 0 })
     if (keeper) {
       // The keeper kit's glove rides the same field forearm; all offsets are relative to the shared hand centre.
-      // Human-like glove: padded palm/backhand, four separate two-segment fingers, an articulated
-      // two-segment thumb and a wrist strap (low-poly so the 8k triangle budget stays intact).
+      // Rounded anime glove: buried finger roots and continuous curved digits avoid detached knuckles.
       const glove = KEEPER_GLOVE.y, gz = KEEPER_GLOVE.z
-      add(forearm, tube(0.058, 0.05, 0.062, 8), SHORTS, { at: [0, glove + 0.074, 0.004] })
-      add(forearm, ball(7, 5), WHITE, { at: [0, glove + 0.006, gz], scale: [0.082, 0.068, 0.046] })
-      add(forearm, ball(5, 3), '#FF8A3D', { at: [0, glove + 0.006, gz + 0.041], scale: [0.052, 0.043, 0.012], ink: false })
-      for (const x of [-0.061, -0.021, 0.021, 0.06]) {
-        const pinky = Math.sign(x) === s, index = Math.sign(x) === -s
-        const length = pinky ? 0.036 : index ? 0.044 : 0.047
-        add(forearm, ball(5, 3), WHITE, { at: [x, glove - 0.078 - length * 0.3, gz + 0.006], scale: [0.0205, length * 0.55, 0.022], turn: [-0.12, 0, x * 1.3] })
-        add(forearm, ball(5, 3), WHITE, { at: [x * 0.94, glove - 0.124 - length * 0.14, gz + 0.018], scale: [0.0175, length * 0.44, 0.019], turn: [-0.18, 0, x * 1.6] })
+      const coral = '#FF896C', navy = '#354688', latex = '#FFF1CF'
+      // Original unbranded colour blocking: latex palm, fabric gussets and padded coral backhand.
+      const glovePaint = (v: THREE.Vector3, color: THREE.Color, centreZ: number) => {
+        color.set(v.z > centreZ + 0.006 ? latex : v.z < centreZ - 0.008 ? coral : navy)
       }
-      add(forearm, ball(5, 3), WHITE, { at: [-s * 0.072, glove + 0.004, gz + 0.026], scale: [0.023, 0.04, 0.025], turn: [-0.32, 0, -s * 0.85] })
-      add(forearm, ball(5, 3), WHITE, { at: [-s * 0.1, glove - 0.036, gz + 0.04], scale: [0.0195, 0.032, 0.021], turn: [-0.42, 0, -s * 0.75] })
+      add(forearm, tube(0.036, 0.041, 0.075, 8), navy, {
+        at: [0, glove + 0.0775, 0.004],
+        paint: (v, color) => { if (v.y < glove + 0.057) color.set(coral) },
+      })
+      add(forearm, shape(ball(10, 6), v => {
+        v.x = Math.sign(v.x) * Math.abs(v.x) ** 0.7
+        v.y = Math.sign(v.y) * Math.abs(v.y) ** 0.7
+        v.x *= 1 - 0.45 * Math.max(0, v.y)
+      }), latex, {
+        at: [0, glove + 0.01, gz], scale: [0.062, 0.058, 0.034],
+        paint: (v, color) => glovePaint(v, color, gz),
+      })
+      // Two simple protective ribs, following the padded backhand rather than a brand motif.
+      for (const y of [glove - 0.009, glove + 0.008]) {
+        add(forearm, shape(new THREE.PlaneGeometry(0.074, 0.006, 2, 1).rotateY(Math.PI), v => {
+          v.y += y
+          const py = (v.y - glove - 0.01) / 0.058
+          const px = v.x / (0.062 * (1 - 0.45 * Math.max(0, py)))
+          v.z = gz - 0.034 * Math.sqrt(Math.max(0, 1 - Math.abs(px) ** (2 / 0.7) - Math.abs(py) ** (2 / 0.7))) - 0.002
+        }), navy, { ink: false })
+      }
+      // Index to pinky, mirrored on the thumb side; the middle finger is longest.
+      for (const [i, length] of [0.098, 0.11, 0.102, 0.079].entries()) {
+        const x = s * (0.042 - i * 0.028), rootY = glove - 0.018 + (i === 3 ? 0.008 : 0)
+        add(forearm, shape(ball(8, 5), v => {
+          const along = 0.016 * (1 - v.y) + (v.y < 0 ? length - 0.032 : 0)
+          const t = along / length
+          v.set(x + v.x * (i === 3 ? 0.014 : 0.016) + s * (1.5 - i) * 0.003 * t,
+            rootY - along, gz + v.z * 0.02 + 0.016 * t * t)
+        }), latex, {
+          bare: v => v.y > rootY - 0.025,
+          paint: (v, color) => {
+            const t = (rootY - v.y) / length
+            glovePaint(v, color, gz + 0.016 * t * t)
+          },
+        })
+        add(forearm, shape(new THREE.PlaneGeometry(0.023, 0.005, 2, 1).rotateY(Math.PI), v => {
+          v.y += rootY - length * 0.5
+          const t = (rootY - v.y) / length
+          const radius = i === 3 ? 0.014 : 0.016
+          v.z = gz + 0.016 * t * t - 0.02 * Math.sqrt(1 - (v.x / radius) ** 2) - 0.002
+          v.x += x + s * (1.5 - i) * 0.003 * t
+        }), navy, { ink: false })
+      }
+      add(forearm, shape(ball(7, 5), v => {
+        const t = (1 - v.y) / 2
+        v.set(s * (0.037 + 0.044 * t) + v.x * 0.023,
+          glove + 0.022 - 0.076 * t, gz + 0.012 + v.z * 0.023 + 0.018 * t * t)
+      }), latex, {
+        bare: v => v.y > glove - 0.008,
+        paint: (v, color) => {
+          const t = (glove + 0.022 - v.y) / 0.076
+          glovePaint(v, color, gz + 0.012 + 0.018 * t * t)
+        },
+      })
     } else {
       // Strapping on two players: a wristband.
       if (s > 0 && number === (team === 'home' ? 7 : 9)) add(forearm, lathe([[0.031, -wrist], [0.038, -wrist + 0.06]]), WHITE)
