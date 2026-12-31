@@ -14,6 +14,10 @@ export const SLOGANS: Array<[string, string]> = [
   ['NHẸ CHÂN KÍNH CÔ BA', '#557E8C'],
   ['CHIỀU NAY RA SÂN NHÉ', '#6E7F48'],
   ['MẸ GỌI VỀ ĂN CƠM', '#8F6277'],
+  ['RA SÂN LÀ VUI', '#6B7A52'],
+  ['CHUYỀN NHANH LÊN', '#806650'],
+  ['ĐỪNG NGẠI MƯA', '#4F6B78'],
+  ['HẾT TRẬN ĐI TRÀ ĐÁ', '#7A5E76'],
 ]
 
 /** Every sign of the street in one atlas. Shop names are invented. */

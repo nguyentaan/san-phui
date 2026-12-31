@@ -9,6 +9,7 @@ import { LEVELS } from './modes'
 import { FOCUS } from './touch'
 import { TouchControls } from './TouchControls'
 import { TouchMatch } from './TouchMatch'
+import { useMatchSession } from './matchSession'
 
 const ICON_BUTTON = `btn pointer-events-auto grid size-12 place-items-center ${FOCUS}`
 const MAIN_BUTTON = `btn btn-main h-14 w-full text-xl ${FOCUS}`
@@ -24,19 +25,31 @@ const RULES = {
     'Đẩy cần lên hoặc xuống cũng là ngắm góc sút.',
     'Giữ Chuyền hoặc SÚT để lấy lực, thả để đá.',
     'Xoạc / Bổng: mất bóng thì xoạc, có bóng thì chuyền bổng.',
-    'Đổi người: sang đồng đội gần bóng nhất khi không cầm bóng.',
+    'Nút Đổi người (Q): khi không cầm bóng thì đổi sang đồng đội gần bóng nhất; khi có bóng thì gọi đồng đội chạy chỗ.',
     'Thanh NỘ đầy và có bóng bên sân đối thủ: bấm nút NỘ để tung chiêu.',
   ],
 }
 
 function TouchPauseMenu() {
   const { difficulty, challenge } = useStore(match)
+  const session = useMatchSession()
+  const devOn = session.devMode && session.devOpen
   return (
     <div role="dialog" aria-modal="true" aria-labelledby="pause-title"
-      className="absolute inset-0 z-10 flex overflow-y-auto bg-ink/55 p-4">
-      <div className="panel sheet m-auto h-fit w-full max-w-sm py-5 pr-5 pl-7 text-sm">
+      className="touch-pause absolute inset-0 z-10 flex overflow-y-auto bg-ink/55 p-4">
+      <div className="touch-pause-panel panel sheet m-auto h-fit w-full max-w-sm py-5 pr-5 pl-7 text-sm">
         <h2 id="pause-title" className="shout text-3xl">Tạm dừng</h2>
         <button type="button" autoFocus onClick={() => inputManager.press('KeyP')} className={`mt-3 ${MAIN_BUTTON}`}>Tiếp tục</button>
+        <div role="group" aria-label="Điều khiển trận đấu" className="mt-3 grid grid-cols-2 gap-2">
+          <button type="button" onClick={() => session.restartCurrent()}
+            className={`btn h-12 px-1 text-[13px] ${FOCUS}`}>Chơi lại</button>
+          <button type="button" onClick={() => session.returnToLobby()}
+            className={`btn btn-yellow h-12 px-1 text-[13px] ${FOCUS}`}>Về màn hình chính</button>
+        </div>
+        <button type="button" aria-pressed={session.introEnabled} onClick={() => session.toggleIntro()}
+          className={`btn mt-2 h-11 w-full text-[13px] ${FOCUS} ${session.introEnabled ? 'btn-yellow' : ''}`}>Hiện màn giới thiệu · {session.introEnabled ? 'Bật' : 'Tắt'}</button>
+        <button type="button" aria-pressed={devOn} onClick={() => session.toggleDev()}
+          className={`btn mt-2 h-11 w-full text-sm ${FOCUS} ${devOn ? 'btn-yellow' : ''}`}>Dev mode · {devOn ? 'Bật' : 'Tắt'}</button>
         <button type="button" onClick={() => challenge ? setMode(3) : startChallenge()}
           className={`btn mt-3 h-12 w-full text-base ${FOCUS}`}>{challenge ? 'Đá trận 3v3' : 'Chơi 5 cú sút'}</button>
         {!challenge && <>

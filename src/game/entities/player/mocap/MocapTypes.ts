@@ -17,6 +17,7 @@ export type MocapClipId =
   | 'Dribble_01'
   | 'Side_Foot_Kick'
   | 'Power_Kick'
+  | 'Power_Kick_Shot'
   | 'Goalkeeper_Save_01'
   | 'Goalkeeper_Save_02'
   | 'Goalkeeper_Save_03'
@@ -43,11 +44,13 @@ export interface MocapClipData {
   fps: number
   /** Real-time playback rate contract: always 1x. */
   playbackSpeed: 1
-  /** Source clip segment start in seconds (one bind/T-pose lead-in frame is trimmed at 1x speed). */
+  /** Source clip segment start in seconds (one bind/T-pose lead-in frame is trimmed at 1x speed, or a derived segment starts here). */
   sourceStart: number
+  /** Segment end in source seconds for a derived sub-clip (omitted for full clips). */
+  sourceEnd?: number
   /** Full source FBX clip duration in seconds. */
   sourceDuration: number
-  /** Derived clip duration in seconds; equals sourceDuration - sourceStart at 1x speed. */
+  /** Derived clip duration in seconds; equals (sourceEnd ?? sourceDuration) - sourceStart at 1x speed (trim only, no time scaling). */
   duration: number
   /** Inclusive endpoint sample count; `(frameCount - 1) / fps` approximates `duration`. */
   frameCount: number

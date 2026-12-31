@@ -220,6 +220,18 @@ names sit on opposite world X sides from the Rokoko naming, so the tool maps by 
 those mocap clips are first wired in. Idle/locomotion mocap still requires a separately licensed
 locomotion pack (for example Mixamo) if fully mocap locomotion is required later.
 
+**Live mocap charged shot (v0.49.0).** `POWER_SHOT_THRESHOLD = 0.65` (shared with
+`BallControlSystem.strikeBall`'s `powerShot` flag) gates a live mocap variant of the `kick` action.
+Open-play human charged shots released as `kick` at ≥ 0.65 power (not the special X close-up, and
+not passes/tackles) set a `powerKick` ref that makes `PlayerModel` play the derived 0.65 s
+`Power_Kick_Shot` segment (source `09_Power_Kick.fbx` 2.05 → 2.70 s at 1×, 21 samples at 30 fps,
+mocap contact source 2.30 s = 0.25 s clip time matching `STRIKE_CONTACT.kick`) through a dedicated
+action: 0.06 s crossfade like `kick`, `LoopOnce` + clamp, `timeScale = 1`, no stride/phase sync, no
+lean/IK. Below 0.65, special close-ups, passes and all other actions use the procedural clips
+unchanged. Only the small derived segment (`mocap/PowerKickClip.ts` + `MocapBuilder.ts`) enters the
+match bundle; `root.userData.animationState.source` reports `'mocap:Power_Kick_Shot'` or
+`'procedural'`. See `docs/mocap-phase2-4.md` §2.1.
+
 ## 4. What is intentionally not in this PR
 
 - No Phase 2/3/4 features: no new ball-interaction clips, no shooting/receiving overhaul, no

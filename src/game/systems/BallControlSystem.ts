@@ -3,7 +3,7 @@ import type { RapierRigidBody } from '@react-three/rapier'
 import { gameRuntime } from '../core/GameRuntime'
 import { BALL_CONFIG } from '../core/AssetConfig'
 import { emit } from '../core/GameEvents'
-import { LOB_FLIGHT, SPECIAL_CONFIG, STRIKE_CONTACT, TACKLE_CONFIG } from '../core/GameConfig'
+import { LOB_FLIGHT, POWER_SHOT_THRESHOLD, SPECIAL_CONFIG, STRIKE_CONTACT, TACKLE_CONFIG } from '../core/GameConfig'
 import { recordStrike } from './Match'
 
 /** The goal is always the target. The three aim keys choose a point inside the posts. */
@@ -82,7 +82,7 @@ export function strikeBall(body: RapierRigidBody, kind: 'kick' | 'pass' | 'tackl
   gameRuntime.strikeOrigin.copy(body.translation())
   gameRuntime.strikeKind = kind
   gameRuntime.strikeTeam = team
-  gameRuntime.powerShot = kind === 'kick' && (team > 0 ? gameRuntime.shotPower >= 0.65 : Math.hypot(velocity.x,velocity.z) >= 17)
+  gameRuntime.powerShot = kind === 'kick' && (team > 0 ? gameRuntime.shotPower >= POWER_SHOT_THRESHOLD : Math.hypot(velocity.x,velocity.z) >= 17)
   gameRuntime.strikeId++
   if (special) gameRuntime.specialStrikeId = gameRuntime.strikeId
   gameRuntime.controllingBall = false
@@ -117,16 +117,18 @@ export function touchBall(body: RapierRigidBody, time: number, previousTouch: nu
   }
   const distance = Math.hypot(dx, dz)
   const held = gameRuntime.controllingBall
-  if (distance > BALL_CONFIG.touchReach + (held ? 0.24 : 0) || ball.y > radius * 3.5) {
+  const action = gameRuntime.action
+  // While a special shot winds up, allow a little extra reach and hold the ball at the planted feet.
+  const specialWindup = action === 'kick' && gameRuntime.specialShot && !gameRuntime.ballActionConsumed
+  if (distance > BALL_CONFIG.touchReach + (held ? 0.24 : 0) + (specialWindup ? 0.35 : 0) || ball.y > radius * 3.5) {
     gameRuntime.controllingBall = false
     return previousTouch
   }
   const fx = Math.sin(gameRuntime.playerFacing), fz = Math.cos(gameRuntime.playerFacing)
-  const action = gameRuntime.action
   const speed = gameRuntime.playerVelocity.length()
   const windingUp = (action === 'kick' || action === 'pass') && !gameRuntime.ballActionConsumed
   const contact = action === 'kick' ? STRIKE_CONTACT.kick : STRIKE_CONTACT.pass
-  const striking = (action === 'kick' || action === 'pass') && (held || dx * fx + dz * fz > 0) &&
+  const striking = (action === 'kick' || action === 'pass') && (held || specialWindup || dx * fx + dz * fz > 0) &&
     gameRuntime.actionTime >= contact && gameRuntime.actionTime < 0.36 && !gameRuntime.ballActionConsumed
   if (striking) {
     if (action === 'kick') shootBall(body)
@@ -144,6 +146,17 @@ export function touchBall(body: RapierRigidBody, time: number, previousTouch: nu
 
   const velocity = body.linvel()
   const rollingSpeed = Math.hypot(velocity.x, velocity.z)
+  if (specialWindup) {
+    // Planted shooter: kill horizontal drift without teleporting, so contact still lands on the ball.
+    gameRuntime.curveTime = 0
+    gameRuntime.controllingBall = true
+    if (rollingSpeed > 0.01) {
+      body.applyImpulse({ x: -velocity.x * body.mass(), y: 0, z: -velocity.z * body.mass() }, true)
+      body.setAngvel({ x: 0, y: 0, z: 0 }, true)
+      return time
+    }
+    return previousTouch
+  }
   if ((action && !windingUp) || ball.y > radius * 2 || Math.abs(velocity.y) > 2 ||
       (!held && (rollingSpeed > 11 || dx * fx + dz * fz < -0.16))) {
     gameRuntime.controllingBall = false

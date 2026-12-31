@@ -16,6 +16,7 @@ import { Radar } from './Radar'
 import { Gauge } from './Gauge'
 import { FOCUS } from './touch'
 import { PauseMenu } from './PauseMenu'
+import { Scorers } from './Scorers'
 import type { MapConfig } from '../../shared/types/game'
 
 /** A key cap in the help, with its own colour. */
@@ -24,7 +25,7 @@ function Key({ children, className = '' }: { children: string; className?: strin
 }
 
 export function HUD({ mapConfig }: { mapConfig: MapConfig }) {
-  const { phase, clock, seconds, number, size, paused, away, goals, saves, power, aim, chargingPass, scorer, summary, challenge, cup, special } = useStore(match)
+  const { phase, clock, number, size, paused, away, goals, saves, power, aim, chargingPass, scorer, summary, challenge, cup, special } = useStore(match)
   const { muted } = useStore(sound)
   const pitch = useMemo(() => pitchFor(mapConfig.pitch, size), [mapConfig.pitch, size])
   const restart = phase.kind === 'restart' ? phase.restart : null
@@ -97,6 +98,7 @@ export function HUD({ mapConfig }: { mapConfig: MapConfig }) {
           <p className="pop low:col-start-1"><span className="strip [--strip:var(--color-ink)] text-4xl"><span className="shout">HẾT GIỜ</span></span></p>
           <p className={`low:col-start-1 mt-1 font-comic text-3xl/10 font-black ${goals > away ? 'text-team-red' : goals < away ? 'text-team-blue' : ''}`}>{champion ? 'VÔ ĐỊCH KHU PHỐ!' : goals > away ? 'ĐỘI ĐỎ THẮNG!' : goals < away ? `${blueTeam} THẮNG!` : 'HÒA!'}</p>
           <p className="low:col-start-1 font-comic text-5xl/14 font-black tabular-nums"><span className="circled"><span className="text-team-red">{goals}</span> – <span className="text-team-blue">{away}</span></span></p>
+          <Scorers className="mx-auto mt-1 max-w-64 low:col-span-2 low:col-start-1 low:row-start-4 low:max-w-none" />
           {summary && <table className="low:col-start-2 low:row-start-1 low:row-span-2 mx-auto mt-2 tabular-nums">
             <thead>
               <tr className="font-comic text-xs font-black">
@@ -129,7 +131,6 @@ export function HUD({ mapConfig }: { mapConfig: MapConfig }) {
         </span></span>)}
         </div>
         {restart && <span>
-          {restart.kind !== 'kickoff' && ` · ${seconds}s`}
           {keeperControl ? ' · ↑↓←→ Di chuyển · S chuyền / D ném xa' : restart.team < 0 ? ' · ↑↓←→ Chọn vị trí' : distributing ? ' · S chuyền / D ném xa' : power > 0 ? ' · Thả phím để đá' :
             ` · Giữ S chuyền / D ${canScoreDirect(restart, 1) ? 'sút' : 'đá mạnh'}`}
         </span>}
@@ -159,7 +160,7 @@ export function HUD({ mapConfig }: { mapConfig: MapConfig }) {
           </> : challenge ? <div><Key className="text-shout">1 / 2 / 3</Key> Chọn góc <Key className="text-[#ff8a7a]">D</Key> Sút</div> : <>
           <div><Key>↑↓←→</Key> Di chuyển <Key className="text-[#9fe08a]">E</Key> Chạy</div>
           <div><Key className="text-[#8fd0ff]">S</Key> Chuyền <Key className="text-[#ff8a7a]">D</Key> Sút <Key className="text-shout">A</Key> {size ? 'Xoạc / Bổng' : 'Bổng'}</div>
-          {size >= 3 && <div><Key className="text-[#8fd0ff]">S</Key> / <Key className="text-[#ffb45e]">Q</Key> Đổi người khi không cầm bóng</div>}
+          {size >= 3 && <div><Key className="text-[#8fd0ff]">S</Key> / <Key className="text-[#ffb45e]">Q</Key> Đổi người khi không cầm bóng · <Key className="text-[#ffb45e]">Q</Key> khi có bóng: gọi đồng đội chạy chỗ</div>}
           {size >= 3 && <div><Key className="text-[#e3b5ff]">W</Key> Chọc khe</div>}
           </>}
         </div>

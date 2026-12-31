@@ -18,6 +18,13 @@ export const LOB_FLIGHT = 1.06
 export const STRIKE_CONTACT = { kick: 0.25, pass: 0.19 } as const
 
 /**
+ * Charge fraction of the 0.95 s shot hold (65%) from which a charged shot counts as a power shot.
+ * Shared by `BallControlSystem.strikeBall` (`powerShot`) and the live mocap `Power_Kick_Shot`
+ * animation selection, so the visual switch and the gameplay flag use the same boundary.
+ */
+export const POWER_SHOT_THRESHOLD = 0.65
+
+/**
  * Human-controlled goalkeeper carrying the ball during a keeper restart.
  * Local depth is measured from the keeper's own goal line; margins keep the
  * keeper inside the penalty arc (same 6 m arc around the posts as `inArea`)
@@ -110,8 +117,9 @@ export const SPECIAL_CONFIG = {
   facing: { speed: 1.45, height: 0.6 },
 } as const
 
-/** The keeper starts at `normal` and gains `keeperStep` with each bonus shot. At `keeperMax`, shots at 76 to 82% power still score. */
-export const CHALLENGE_CONFIG = { keeperStep: 0.1, keeperMax: 1.8 } as const
+/** The keeper starts at `keeperStart`, below `normal` so the taller body lets as many shots in as before,
+ * and gains `keeperStep` with each bonus shot. At `keeperMax`, shots at 76 to 82% power still score. */
+export const CHALLENGE_CONFIG = { keeperStart: 0.94, keeperStep: 0.1, keeperMax: 1.8 } as const
 
 export const CAMERA_CONFIG = {
   // Translate parallel to the pitch to preserve screen-relative arrow keys.
@@ -122,11 +130,11 @@ export const CAMERA_CONFIG = {
   near: 0.1,
   far: 200,
   /** Furthest the camera follows towards the near touchline: a ball there stays above the radar and key help. */
-  nearFollowLimit: 3.5,
+  nearFollowLimit: 5.5,
   /** The same towards the far side, as a negative z: any further and near players stand against the lens. */
-  farFollowLimit: -1,
+  farFollowLimit: -3,
   /** Furthest it follows towards either goal line in matches, so the yard behind does not fill half the picture. */
-  sideFollowLimit: 10.5,
+  sideFollowLimit: 16.5,
   followLerp: 14,
   heightFollow: 0.22,
   // Optical zoom ratios and time constants for the broadcast camera.
@@ -146,12 +154,33 @@ export const CAMERA_CONFIG = {
 } as const
 
 export const DEFAULT_PITCH: PitchConfig = {
-  length: 28,
-  width: 18,
+  length: 40,
+  width: 22,
   goalWidth: 4.4,
   goalHeight: 2.1,
   goalDepth: 1.5,
   lineWidth: 0.1,
+}
+
+/**
+ * Team AI formation depths, lanes and decision ranges were tuned on the original 28x18 m pitch.
+ * `referenceHalfLength` and `referenceHalfWidth` are that pitch's field bounds. Formation shape
+ * scales with the active pitch; the shares below say how much of the extra pitch length is also
+ * applied to opponent movement/decision ranges so the larger 40x22 pitch keeps the same balance.
+ */
+export const PITCH_AI_CONFIG = {
+  referenceHalfLength: 13.6,
+  referenceHalfWidth: 8.6,
+  /** Share of pitch-length growth applied to opponent chase speed (blue only; red teammates keep base skill). */
+  chaseShare: 0.4,
+  /** Share applied to opponent off-ball support speed. */
+  supportShare: 0.25,
+  /** Share applied to opponent carrying/dribbling speed; kept 0 so deterministic dribble/tackle timings stay unchanged. */
+  carryShare: 0,
+  /** Share applied to AI shot range (both AI sides); the shooting-lane width scales with pitch width. */
+  shotRangeShare: 0.7,
+  /** Share applied to formation depth/attacking shift (both AI sides); lanes always scale with width. */
+  formationShare: 1,
 }
 
 /** 1v1 has no goalkeepers, so it uses small goals. Blue's error shrinks with them. */

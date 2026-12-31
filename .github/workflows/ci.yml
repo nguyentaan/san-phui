@@ -22,3 +22,18 @@ jobs:
       - run: npm run lint
       - run: npm run build
       - run: node check-duel.mjs
+
+  levels:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: node check-levels.mjs
+      - run: node keeper-arena.mjs --difficulty easy --seed 1729
+      - run: node keeper-arena.mjs --difficulty normal --seed 1729
+      - run: node keeper-arena.mjs --difficulty hard --seed 1729

@@ -252,7 +252,9 @@ export function MocapDebugPage() {
           <div><span>Clip</span><strong>{entry.label}</strong></div>
           <div><span>Time</span><strong><output ref={timeRef}>0.00 / {entry.duration.toFixed(2)} s</output></strong></div>
           <div><span>Playback time</span><strong>{entry.duration.toFixed(2)} s (1× real-time)</strong></div>
-          <div><span>Source clip</span><strong>{entry.sourceDuration.toFixed(2)} s ({entry.sourceStart.toFixed(2)} s bind lead-in trimmed)</strong></div>
+          <div><span>Source clip</span><strong>{entry.sourceEnd !== undefined
+            ? `${entry.sourceDuration.toFixed(2)} s (segment ${entry.sourceStart.toFixed(2)}–${entry.sourceEnd.toFixed(2)} s, 1× real-time)`
+            : `${entry.sourceDuration.toFixed(2)} s (${entry.sourceStart.toFixed(2)} s bind lead-in trimmed)`}</strong></div>
           <div><span>Samples</span><strong>{entry.frameCount} frames @ {entry.fps} fps</strong></div>
           <div><span>Source</span><strong>{entry.source}</strong></div>
           <div><span>Rig</span><strong>{entry.rig.team === 'goalkeeper' ? 'goalkeeper #1 (yellow kit)' : 'home #10'}</strong></div>
@@ -304,7 +306,8 @@ export function MocapDebugPage() {
         <section className="anim-debug-markers">
           <h2>Playback contract</h2>
           <p className="anim-debug-hint">
-            1× real-time: the timeline runs in source seconds, so the clip takes {entry.duration.toFixed(2)} s to play (the 1-frame bind lead-in is trimmed).
+            1× real-time: the timeline runs in source seconds, so the clip takes {entry.duration.toFixed(2)} s to play
+            {entry.sourceEnd !== undefined ? ' (a source segment trimmed without time scaling).' : ' (the 1-frame bind lead-in is trimmed).'}
             Horizontal root travel is stripped; vertical hips motion is kept. Rigid two-bone legs
             (no ankle bone) mean foot pitch follows the shin. Space: play/pause · , / .: frame step · R: replay.
             Add <code>?mocapDebug=1</code> to reload directly.

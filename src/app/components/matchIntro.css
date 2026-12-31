@@ -1,4 +1,4 @@
-/* Comic match intro: layered diagonal sheets wipe away to reveal the pitch while the title card pops in. */
+/* Comic match intro: ink/paper sheets wipe away, the card settles and holds, then a clean fade reveals the pitch. */
 .match-intro {
   position: absolute;
   inset: 0;
@@ -14,13 +14,63 @@
   font-family: var(--font-comic, "Grandstander", "Be Vietnam Pro", "Segoe UI", Tahoma, sans-serif);
   color: var(--color-ink, #35170f);
   /* Root lifetime animation drives auto-dismiss; tools can pause it for deterministic captures. */
-  animation: match-intro-lifetime var(--intro-duration, 1600ms) linear both;
+  animation: match-intro-lifetime var(--intro-duration, 2600ms) linear both;
 }
 
-.match-intro-wipe {
+/* Darkened street-poster backdrop with sunburst and manga halftone corners. */
+.match-intro-backdrop {
   position: absolute;
   inset: 0;
   z-index: 1;
+  pointer-events: none;
+  background:
+    radial-gradient(circle at 50% 46%, rgba(242, 193, 78, 0.24) 0 7%, transparent 36%),
+    linear-gradient(158deg, rgba(8, 22, 19, 0.94) 0%, rgba(14, 34, 29, 0.86) 52%, rgba(8, 22, 19, 0.95) 100%);
+  animation: match-intro-backdrop var(--intro-duration, 2600ms) linear both;
+}
+
+.match-intro-burst {
+  position: absolute;
+  inset: -18%;
+  background: repeating-conic-gradient(from 0deg at 50% 47%,
+    transparent 0deg 4.4deg, rgba(255, 246, 223, 0.52) 4.6deg 5.4deg, transparent 5.6deg 11deg);
+  -webkit-mask-image: radial-gradient(circle at 50% 47%, transparent 0 14%, #000 34%, rgba(0, 0, 0, 0.4) 62%, transparent 82%);
+  mask-image: radial-gradient(circle at 50% 47%, transparent 0 14%, #000 34%, rgba(0, 0, 0, 0.4) 62%, transparent 82%);
+  opacity: 0;
+  animation: match-intro-burst var(--intro-duration, 2600ms) ease-out both;
+}
+
+.match-intro-halftone {
+  position: absolute;
+  background: radial-gradient(circle, currentColor 1.5px, transparent 1.9px) 0 0 / 11px 11px;
+  opacity: 0;
+}
+
+.match-intro-halftone-a {
+  left: -4%;
+  top: 2%;
+  width: 44%;
+  height: 96%;
+  color: #f2c14e;
+  clip-path: polygon(0 0, 86% 4%, 100% 28%, 78% 52%, 100% 80%, 12% 100%, 0 82%, 7% 54%, 0 30%);
+  animation: match-intro-halftone-a var(--intro-duration, 2600ms) ease-out both;
+}
+
+.match-intro-halftone-b {
+  right: -3%;
+  bottom: 0;
+  width: 42%;
+  height: 88%;
+  color: #d8584a;
+  clip-path: polygon(10% 0, 100% 6%, 96% 36%, 100% 64%, 94% 100%, 0 88%, 14% 58%, 2% 30%);
+  animation: match-intro-halftone-b var(--intro-duration, 2600ms) ease-out both;
+}
+
+/* Entry wipe: three comic sheets sweep off to reveal the card. */
+.match-intro-wipe {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
   overflow: hidden;
   pointer-events: none;
 }
@@ -34,94 +84,97 @@
 
 .match-intro-sheet-a {
   z-index: 1;
-  background:
-    repeating-linear-gradient(135deg, #2a110b 0 22px, var(--color-ink, #35170f) 22px 44px);
-  animation: match-intro-sheet-left 460ms 420ms cubic-bezier(0.65, 0, 0.3, 1) both;
+  background: repeating-linear-gradient(135deg, #0b1d19 0 22px, #12231f 22px 44px);
+  animation: match-intro-sheet-left var(--intro-duration, 2600ms) cubic-bezier(0.65, 0, 0.25, 1) both;
 }
 
 .match-intro-sheet-b {
   z-index: 2;
-  background:
-    repeating-linear-gradient(115deg, var(--color-team-red, #c4161c) 0 56px, #a3121a 56px 112px);
-  animation: match-intro-sheet-right 460ms 270ms cubic-bezier(0.65, 0, 0.3, 1) both;
+  background: repeating-linear-gradient(115deg, #c8332a 0 56px, #9f241d 56px 112px);
+  animation: match-intro-sheet-right var(--intro-duration, 2600ms) cubic-bezier(0.65, 0, 0.25, 1) both;
 }
 
 .match-intro-sheet-c {
   z-index: 3;
   background:
     radial-gradient(circle at 24% 30%, #fff6df55 0 6px, transparent 7px) 0 0 / 28px 28px,
-    linear-gradient(118deg, var(--color-shout, #ffd23f) 0 62%, #ffb703 62%);
-  animation: match-intro-sheet-diag 480ms 120ms cubic-bezier(0.65, 0, 0.3, 1) both;
+    linear-gradient(118deg, #f2c14e 0 62%, #dfa534 62%);
+  animation: match-intro-sheet-diag var(--intro-duration, 2600ms) cubic-bezier(0.65, 0, 0.25, 1) both;
 }
 
 .match-intro-card {
   position: relative;
-  z-index: 5;
+  z-index: 4;
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: clamp(4px, 1.3vmin, 12px);
-  max-width: min(92vw, 720px);
-  padding: clamp(12px, 3.2vmin, 32px) clamp(18px, 5.5vmin, 60px) clamp(10px, 2.6vmin, 24px);
+  gap: clamp(5px, 1.5vmin, 13px);
+  max-width: min(92vw, 700px);
+  padding: clamp(14px, 3.1vmin, 30px) clamp(20px, 5.4vmin, 56px) clamp(12px, 2.6vmin, 24px);
   text-align: center;
   background:
-    radial-gradient(circle at 12% 18%, #35170f12 0 3px, transparent 4px) 0 0 / 16px 16px,
-    radial-gradient(circle at 82% 74%, #35170f10 0 3px, transparent 4px) 0 0 / 20px 20px,
+    radial-gradient(circle at 12% 18%, #12231f12 0 3px, transparent 4px) 0 0 / 16px 16px,
+    radial-gradient(circle at 82% 74%, #12231f10 0 3px, transparent 4px) 0 0 / 20px 20px,
     var(--color-paper, #fff6df);
-  border: clamp(3px, 0.8vmin, 6px) solid var(--color-ink, #35170f);
-  border-radius: 12px 18px 9px 15px;
-  box-shadow: 0 0 0 2px var(--color-ink, #35170f), clamp(5px, 1.3vmin, 10px) clamp(6px, 1.5vmin, 12px) 0 var(--color-ink, #35170f);
+  border: clamp(3px, 0.75vmin, 6px) solid var(--color-ink, #35170f);
+  border-radius: 14px 20px 10px 16px;
+  box-shadow: 0 0 0 2px var(--color-ink, #35170f), clamp(5px, 1.2vmin, 10px) clamp(6px, 1.4vmin, 12px) 0 var(--color-ink, #35170f);
   transform: rotate(-2deg);
-  animation: match-intro-card var(--intro-duration, 1600ms) cubic-bezier(0.2, 0.8, 0.2, 1) both;
+  opacity: 1;
+  animation: match-intro-card var(--intro-duration, 2600ms) cubic-bezier(0.2, 0.8, 0.2, 1) both;
 }
 
 .match-intro-card::before {
   content: "";
   position: absolute;
-  top: clamp(-9px, -1.6vmin, -5px);
+  top: clamp(-9px, -1.5vmin, -5px);
   left: 50%;
   width: clamp(74px, 18vmin, 150px);
-  height: clamp(15px, 3.4vmin, 28px);
-  background: var(--color-shout, #ffd23f);
+  height: clamp(15px, 3.2vmin, 27px);
+  background: #f2c14e;
   border: 2px solid var(--color-ink, #35170f);
   box-shadow: 2px 2px 0 var(--color-ink, #35170f);
-  transform: translateX(-50%) rotate(1.5deg);
+  transform: translateX(-50%) rotate(1.4deg);
 }
 
 .match-intro-kicker {
-  font-size: clamp(9px, 2vmin, 16px);
+  font-size: clamp(8.5px, 1.8vmin, 14px);
   font-weight: 800;
-  letter-spacing: 0.18em;
+  letter-spacing: 0.14em;
   text-transform: uppercase;
   color: var(--color-team-blue, #0f55ad);
+  animation: match-intro-kicker var(--intro-duration, 2600ms) ease-out both;
 }
 
 .match-intro-title {
   max-width: 100%;
-  font-size: clamp(38px, 11.5vmin, 108px);
+  margin-top: clamp(4px, 1vmin, 10px);
+  font-size: clamp(42px, 11.5vmin, 104px);
   font-weight: 900;
-  line-height: 0.88;
+  line-height: 0.94;
   letter-spacing: 0.015em;
-  color: var(--color-shout, #ffd23f);
-  -webkit-text-stroke: clamp(3px, 0.75vmin, 7px) var(--color-ink, #35170f);
+  color: #f2c14e;
+  -webkit-text-stroke: clamp(3px, 0.72vmin, 7px) var(--color-ink, #35170f);
   paint-order: stroke fill;
-  text-shadow: clamp(2px, 0.6vmin, 6px) clamp(3px, 0.8vmin, 7px) 0 var(--color-ink, #35170f);
+  text-shadow: clamp(2px, 0.55vmin, 6px) clamp(3px, 0.75vmin, 7px) 0 var(--color-ink, #35170f);
+  transform: rotate(-1deg);
   transform-origin: 50% 60%;
-  animation: match-intro-title var(--intro-duration, 1600ms) cubic-bezier(0.2, 0.8, 0.2, 1) both;
+  animation: match-intro-title var(--intro-duration, 2600ms) cubic-bezier(0.2, 0.85, 0.25, 1) both;
 }
 
 .match-intro-mode {
   max-width: 100%;
   padding: 0.06em 0.7em 0.12em;
-  font-size: clamp(15px, 4vmin, 38px);
+  font-size: clamp(14px, 3.6vmin, 32px);
   font-weight: 900;
   line-height: 1.15;
   text-transform: uppercase;
   color: var(--color-paper, #fff6df);
-  background: var(--color-team-red, #c4161c);
-  border: clamp(2px, 0.5vmin, 4px) solid var(--color-ink, #35170f);
+  background: #c8332a;
+  border: clamp(2px, 0.45vmin, 4px) solid var(--color-ink, #35170f);
   box-shadow: 3px 4px 0 var(--color-ink, #35170f);
   transform: skewX(-6deg) rotate(-1deg);
+  animation: match-intro-mode var(--intro-duration, 2600ms) cubic-bezier(0.2, 0.85, 0.25, 1) both;
 }
 
 .match-intro-versus {
@@ -131,21 +184,72 @@
   justify-content: center;
   gap: 0.15em 0.5em;
   max-width: 100%;
-  font-size: clamp(13px, 2.8vmin, 24px);
+  font-size: clamp(12px, 2.6vmin, 22px);
   font-weight: 800;
   line-height: 1.2;
+  animation: match-intro-versus var(--intro-duration, 2600ms) cubic-bezier(0.2, 0.85, 0.25, 1) both;
 }
 
 .match-intro-versus b {
-  color: var(--color-team-red, #c4161c);
+  color: #c8332a;
   letter-spacing: 0.03em;
+}
+
+.match-intro-stamp {
+  position: absolute;
+  right: clamp(8px, 2.2vmin, 20px);
+  bottom: clamp(7px, 1.9vmin, 16px);
+  padding: 2px 6px;
+  border: 2px solid #c8332a;
+  border-radius: 3px;
+  color: #c8332a;
+  font-family: var(--font-comic, "Grandstander", sans-serif);
+  font-size: clamp(7px, 1.3vmin, 10px);
+  font-weight: 900;
+  letter-spacing: 0.06em;
+  opacity: 0.85;
+  transform: rotate(-7deg);
+  animation: match-intro-stamp var(--intro-duration, 2600ms) ease-out both;
 }
 
 .match-intro-skip {
   font-family: "Be Vietnam Pro", "Segoe UI", Tahoma, sans-serif;
-  font-size: clamp(8px, 1.7vmin, 12px);
+  font-size: clamp(8px, 1.6vmin, 11px);
   font-weight: 600;
   opacity: 0.7;
+  animation: match-intro-skip var(--intro-duration, 2600ms) ease-out both;
+}
+
+.match-intro-skip-btn {
+  position: absolute;
+  right: clamp(12px, 3vmin, 28px);
+  bottom: clamp(12px, 3vmin, 28px);
+  z-index: 8;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 42px;
+  padding: 8px 16px;
+  border: 2px solid var(--color-chalk, #f4f7ee);
+  border-radius: 999px;
+  background: rgba(12, 31, 27, 0.84);
+  box-shadow: 0 0 0 2px rgba(12, 31, 27, 0.55);
+  color: var(--color-chalk, #f4f7ee);
+  font-family: "Be Vietnam Pro", "Segoe UI", Tahoma, sans-serif;
+  font-size: clamp(11px, 1.7vmin, 14px);
+  font-weight: 800;
+  letter-spacing: 0.02em;
+  cursor: pointer;
+  pointer-events: auto;
+  animation: match-intro-skip-btn var(--intro-duration, 2600ms) ease both;
+}
+
+.match-intro-skip-btn:hover,
+.match-intro-skip-btn:focus-visible {
+  background: #f2c14e;
+  color: #12231f;
+  outline: 3px solid #fff8e6;
+  outline-offset: 2px;
 }
 
 .match-intro-sr {
@@ -160,60 +264,132 @@
   border: 0;
 }
 
+/* ---------- Timeline (all normal animations share the CSS lifetime duration) ---------- */
 @keyframes match-intro-lifetime {
   from { opacity: 1; }
   to { opacity: 1; }
 }
 
+@keyframes match-intro-backdrop {
+  0% { opacity: 0; }
+  7% { opacity: 1; }
+  84% { opacity: 1; }
+  100% { opacity: 0; }
+}
+
+@keyframes match-intro-burst {
+  0%, 6% { opacity: 0; transform: scale(0.92) rotate(0deg); }
+  12% { opacity: 0.75; transform: scale(1.04) rotate(3deg); }
+  22% { opacity: 0.42; transform: scale(1.12) rotate(7deg); }
+  32%, 100% { opacity: 0; transform: scale(1.18) rotate(10deg); }
+}
+
+@keyframes match-intro-halftone-a {
+  0%, 8% { opacity: 0; transform: translateX(-16px); }
+  16% { opacity: 0.3; transform: translateX(0); }
+  80% { opacity: 0.26; transform: translateX(4px); }
+  92%, 100% { opacity: 0; transform: translateX(10px); }
+}
+
+@keyframes match-intro-halftone-b {
+  0%, 9% { opacity: 0; transform: translateX(16px); }
+  17% { opacity: 0.28; transform: translateX(0); }
+  80% { opacity: 0.24; transform: translateX(-4px); }
+  92%, 100% { opacity: 0; transform: translateX(-10px); }
+}
+
 @keyframes match-intro-sheet-left {
-  from { transform: translateX(0) skewX(0deg); }
-  to { transform: translateX(-135%) skewX(-12deg); }
+  0%, 3% { transform: translateX(0) skewX(0deg); }
+  18%, 100% { transform: translateX(-135%) skewX(-11deg); }
 }
 
 @keyframes match-intro-sheet-right {
-  from { transform: translateX(0) skewX(0deg); }
-  to { transform: translateX(135%) skewX(10deg); }
+  0%, 2% { transform: translateX(0) skewX(0deg); }
+  16%, 100% { transform: translateX(135%) skewX(10deg); }
 }
 
 @keyframes match-intro-sheet-diag {
-  from { transform: translate3d(0, 0, 0) rotate(0deg); }
-  to { transform: translate3d(-132%, -18%, 0) rotate(-7deg); }
+  0%, 1% { transform: translate3d(0, 0, 0) rotate(0deg); }
+  15%, 100% { transform: translate3d(-132%, -18%, 0) rotate(-7deg); }
 }
 
+/* Card settles by ~17% (0.44 s), holds through ~82% (2.13 s), exits cleanly by ~90% (2.34 s). */
 @keyframes match-intro-card {
-  0% { opacity: 0; transform: translateY(26px) scale(0.72) rotate(-6deg); }
-  12% { opacity: 1; transform: translateY(-4px) scale(1.06) rotate(-1deg); }
-  18% { opacity: 1; transform: translateY(0) scale(1) rotate(-2deg); }
+  0% { opacity: 0; transform: translateY(30px) scale(0.72) rotate(-6deg); }
+  6% { opacity: 0; transform: translateY(26px) scale(0.76) rotate(-5deg); }
+  12% { opacity: 1; transform: translateY(-5px) scale(1.045) rotate(-1.4deg); }
+  17% { opacity: 1; transform: translateY(0) scale(1) rotate(-2deg); }
   82% { opacity: 1; transform: translateY(0) scale(1) rotate(-2deg); }
-  100% { opacity: 0; transform: translateY(-16px) scale(0.95) rotate(-2deg); }
+  90% { opacity: 0; transform: translateY(-24px) scale(0.96) rotate(-2deg); }
+  100% { opacity: 0; transform: translateY(-24px) scale(0.95) rotate(-2deg); }
 }
 
 @keyframes match-intro-title {
-  0% { opacity: 0; transform: scale(0.6) rotate(4deg); }
-  14% { opacity: 1; transform: scale(1.1) rotate(-2deg); }
-  22% { opacity: 1; transform: scale(1) rotate(-1deg); }
-  82% { opacity: 1; transform: scale(1) rotate(-1deg); }
-  100% { opacity: 0; transform: scale(0.96) rotate(-1deg); }
+  0%, 8% { opacity: 0; transform: scale(0.56) rotate(4deg); }
+  12% { opacity: 1; transform: scale(1.1) rotate(-2deg); }
+  17% { opacity: 1; transform: scale(1) rotate(-1deg); }
+  100% { opacity: 1; transform: scale(1) rotate(-1deg); }
 }
 
-/* Reduced motion: calm short fade with no sweeps or pops. */
+@keyframes match-intro-kicker {
+  0%, 9% { opacity: 0; translate: 0 6px; }
+  15%, 100% { opacity: 1; translate: 0 0; }
+}
+
+@keyframes match-intro-mode {
+  0%, 10% { opacity: 0; transform: translateX(-28px) skewX(-10deg) rotate(-1deg); }
+  16%, 100% { opacity: 1; transform: translateX(0) skewX(-6deg) rotate(-1deg); }
+}
+
+@keyframes match-intro-versus {
+  0%, 11% { opacity: 0; transform: translateX(26px); }
+  18%, 100% { opacity: 1; transform: translateX(0); }
+}
+
+@keyframes match-intro-stamp {
+  0%, 16% { opacity: 0; scale: 1.3; }
+  22%, 100% { opacity: 0.85; scale: 1; }
+}
+
+@keyframes match-intro-skip {
+  0%, 14% { opacity: 0; }
+  22%, 100% { opacity: 0.7; }
+}
+
+@keyframes match-intro-skip-btn {
+  0%, 5% { opacity: 0; translate: 0 8px; }
+  11%, 84% { opacity: 1; translate: 0 0; }
+  94%, 100% { opacity: 0; translate: 0 -6px; }
+}
+
+/* ---------- Reduced motion: calm, short fade with a static card ---------- */
 .match-intro[data-reduced="true"] {
-  background: rgb(53 23 15 / 55%);
+  background: rgb(18 35 31 / 60%);
   animation: match-intro-reduced var(--intro-duration, 1400ms) ease both;
 }
 
-.match-intro[data-reduced="true"] .match-intro-wipe {
+.match-intro[data-reduced="true"] .match-intro-wipe,
+.match-intro[data-reduced="true"] .match-intro-backdrop,
+.match-intro[data-reduced="true"] .match-intro-burst,
+.match-intro[data-reduced="true"] .match-intro-halftone {
   display: none;
 }
 
 .match-intro[data-reduced="true"] .match-intro-card,
-.match-intro[data-reduced="true"] .match-intro-title {
+.match-intro[data-reduced="true"] .match-intro-title,
+.match-intro[data-reduced="true"] .match-intro-kicker,
+.match-intro[data-reduced="true"] .match-intro-mode,
+.match-intro[data-reduced="true"] .match-intro-versus,
+.match-intro[data-reduced="true"] .match-intro-stamp,
+.match-intro[data-reduced="true"] .match-intro-skip,
+.match-intro[data-reduced="true"] .match-intro-skip-btn {
   animation: none;
+  opacity: 1;
+  translate: 0 0;
+  scale: 1;
 }
 
-.match-intro[data-reduced="true"] .match-intro-title {
-  transform: none;
-}
+.match-intro[data-reduced="true"] .match-intro-stamp { opacity: 0.85; }
 
 @keyframes match-intro-reduced {
   0% { opacity: 0; }
@@ -224,45 +400,49 @@
 
 @media (prefers-reduced-motion: reduce) {
   .match-intro {
-    background: rgb(53 23 15 / 55%);
+    background: rgb(18 35 31 / 60%);
     animation: match-intro-reduced var(--intro-duration, 1400ms) ease both;
   }
 
-  .match-intro-wipe {
+  .match-intro-wipe,
+  .match-intro-backdrop,
+  .match-intro-burst,
+  .match-intro-halftone {
     display: none;
   }
 
   .match-intro-card,
-  .match-intro-title {
+  .match-intro-title,
+  .match-intro-kicker,
+  .match-intro-mode,
+  .match-intro-versus,
+  .match-intro-stamp,
+  .match-intro-skip,
+  .match-intro-skip-btn {
     animation: none;
+    opacity: 1;
+    translate: 0 0;
+    scale: 1;
   }
 
-  .match-intro-title {
-    transform: none;
-  }
+  .match-intro-stamp { opacity: 0.85; }
 }
 
-/* Short landscape screens: tighten vertical spacing so the card never clips. */
+/* Short screens: tighten vertical spacing and tuck the stamp away so the card fits. */
 @media (max-height: 430px) {
   .match-intro-card {
     gap: 3px;
-    padding-top: 10px;
-    padding-bottom: 8px;
+    padding: 10px 18px 8px;
   }
 
-  .match-intro-kicker {
+  .match-intro-kicker,
+  .match-intro-stamp {
     display: none;
   }
 
-  .match-intro-title {
-    font-size: clamp(30px, 12vmin, 52px);
-  }
-
-  .match-intro-mode {
-    font-size: clamp(13px, 4.2vmin, 20px);
-  }
-
-  .match-intro-versus {
-    font-size: clamp(11px, 3.4vmin, 16px);
-  }
+  .match-intro-title { font-size: clamp(34px, 12vmin, 52px); }
+  .match-intro-mode { font-size: clamp(13px, 4.2vmin, 20px); }
+  .match-intro-versus { font-size: clamp(11px, 3.3vmin, 15px); }
+  .match-intro-skip { display: none; }
+  .match-intro-skip-btn { min-height: 38px; padding: 6px 13px; right: 12px; bottom: 12px; }
 }

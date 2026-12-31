@@ -182,6 +182,9 @@ export function createRig({ size = 5, arena = false, difficulty = 'normal' } = {
     if (input.special && !restart && !result && !action && !squad?.holdingStep &&
         trySpecial(state.facing, squad?.hasKeepers ?? true)) {
       afterCloseUp = true
+      state.velocity = { x: 0, z: 0 }
+      g.playerVelocity.set(0, 0, 0)
+      publish()
       return
     }
     if (result) M.tick(DT)
@@ -204,9 +207,15 @@ export function createRig({ size = 5, arena = false, difficulty = 'normal' } = {
       g.ballActionConsumed = false
       if (input.strike === 'kick') Object.assign(g, { shotPower: input.power, shotStyle: 'normal' })
     }
+    // Hold the shooter's feet through the special wind-up until the ball is struck at contact.
+    const specialWindup = !!action?.special && !g.ballActionConsumed
     if (size && !reset && !result && !(squad.holdingStep && squad.untouched?.team === 1)) {
-      updateMovement(state, input.move, true, DT, halfLength, halfWidth, g.controllingBall)
-      separatePlayers(state, squad.players, bounds)
+      if (specialWindup) {
+        state.velocity = { x: 0, z: 0 }
+      } else {
+        updateMovement(state, input.move, true, DT, halfLength, halfWidth, g.controllingBall)
+        separatePlayers(state, squad.players, bounds)
+      }
       g.playerVelocity.set(state.velocity.x, 0, state.velocity.z)
     }
     if (action?.name !== 'kick' || action.time === 0 || action.special) {
