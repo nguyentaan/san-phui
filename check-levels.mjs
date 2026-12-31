@@ -5,10 +5,10 @@ import { playMatch } from './match-sim.mjs'
 
 // Win percentages over 160 matches. They record what the game is, not what it should be.
 const CELLS = [
-  { size: 3, level: 'normal', wins: 45 },
-  { size: 5, level: 'easy', wins: 69 },
-  { size: 5, level: 'normal', wins: 59 },
-  { size: 5, level: 'hard', wins: 23 },
+  { size: 3, level: 'normal', wins: 38 },
+  { size: 5, level: 'easy', wins: 73 },
+  { size: 5, level: 'normal', wins: 45 },
+  { size: 5, level: 'hard', wins: 28 },
 ]
 const TOLERANCE = 25 // points, about three standard deviations of 40 matches
 

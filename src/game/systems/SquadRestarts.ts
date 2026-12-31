@@ -61,7 +61,7 @@ export class SquadRestarts {
   calledTarget: Vec2 | null = null
   /** Seconds left on the active called run. */
   callTime = 0
-  /** Seconds left before the near-ball assist may move control again; set by every control change. */
+  /** Seconds of open-play time left before the near-ball assist may move control again; set by every control change. */
   switchCooldown = 0
   /** Automatic near-ball switches since the last reset (telemetry/tests). */
   assistSwitchCount = 0
@@ -117,23 +117,30 @@ export class SquadRestarts {
 
   /**
    * The red teammate best placed to collect the ball: nearest to it, with a pass receiver
-   * preferred when one is set. Used by both manual switching and the near-ball assist.
+   * preferred when one is set (bonus only while `receiveTime > 0`). Manual switching searches all
+   * red mates; the near-ball assist passes its `radius`, so the bonus only ranks mates whose raw
+   * distance is already eligible and cannot mask a nearer out-of-range receiver.
    */
-  nearestMate(ball: Vec2) {
+  nearestMate(ball: Vec2, within = Infinity) {
     let nearest: Outfielder | undefined
     let best = Infinity
     const bonus = this.receiveTime > 0 ? SWITCH_ASSIST_CONFIG.receiverBonus : 0
     for (const p of this.players) {
       if (p.side <= 0) continue
-      const score = distance(p, ball) - (p === this.receiver ? bonus : 0)
+      const d = distance(p, ball)
+      if (d > within) continue
+      const score = d - (p === this.receiver ? bonus : 0)
       if (score < best) { best = score; nearest = p }
     }
     return nearest
   }
 
-  /** Hand control to the teammate nearest the ball. Returns the newly controlled shirt number. */
-  switchPlayer(ball: Vec2) {
-    const next = this.nearestMate(ball)
+  /**
+   * Hand control to the teammate nearest the ball. Returns the newly controlled shirt number.
+   * `within` optionally restricts candidates by raw distance (the assist passes its radius).
+   */
+  switchPlayer(ball: Vec2, within = Infinity) {
+    const next = this.nearestMate(ball, within)
     if (!next) return undefined
     const number = next.number
     const { locked, receiver } = this
@@ -158,7 +165,9 @@ export class SquadRestarts {
    * Near-ball switching assist. While play is open and the human is off the ball, hand control to
    * the red teammate best placed to collect a nearby loose ball. Deterministic: needs the same
    * candidate to stay clearly closer than the human for `dwell` seconds and respects `cooldown`.
-   * `allowed` lets the caller veto during actions/charges that already guard manual switching.
+   * Cooldown ticks only in open-play game time (phase `playing`, not paused), never during
+   * dead-ball restarts. `allowed` lets the caller veto during actions/charges that already guard
+   * manual switching.
    */
   updateSwitchAssist(ball: Vec2, human: Vec2, dt: number, allowed = true): number | undefined {
     const cfg = SWITCH_ASSIST_CONFIG
@@ -172,7 +181,8 @@ export class SquadRestarts {
       this.clearAssistDwell()
       return undefined
     }
-    const best = this.nearestMate(ball)
+    // Radius is a hard per-candidate filter; the receiver bonus only ranks eligible teammates.
+    const best = this.nearestMate(ball, cfg.radius)
     if (!best) { this.clearAssistDwell(); return undefined }
     const mateDistance = distance(best, ball)
     const humanDistance = distance(human, ball)
@@ -186,7 +196,7 @@ export class SquadRestarts {
     }
     this.assistDwell += dt
     if (this.assistDwell < cfg.dwell) return undefined
-    const switched = this.switchPlayer(ball)
+    const switched = this.switchPlayer(ball, cfg.radius)
     if (switched !== undefined) this.assistSwitchCount++
     return switched
   }

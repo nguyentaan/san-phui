@@ -152,6 +152,13 @@ export function createRig({ size = 5, arena = false, difficulty = 'normal' } = {
       g.playerVelocity.set(0, 0, 0)
       human.setTranslation({ x: next.x, y: BODY_Y, z: next.z }, true)
     }
+    // Mirror ChibiPlayer's near-ball switching assist and its read-only telemetry. The assist
+    // sets `handoff`; a later playerStep consumes it through the handoff block above.
+    const canSwitch = phase.kind === 'playing' && !reset && !action && !g.charging && !squad?.holdingStep
+    if (squad) squad.updateSwitchAssist(g.ballPosition, g.playerPosition, DT, canSwitch && !g.controllingBall)
+    g.switchAssistTarget = squad?.switchAssistTargetNumber ?? 0
+    g.switchAssistCooldown = squad?.switchCooldown ?? 0
+    g.switchAssistCount = squad?.assistSwitchCount ?? 0
     const input = control(rig)
     const publish = () => {
       g.playerPosition.set(state.position.x, BODY_Y, state.position.z)

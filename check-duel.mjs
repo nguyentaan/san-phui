@@ -971,6 +971,87 @@ console.log('Player switching checks passed')
     assert.equal(match.getState().number, 9, 'Assist switches to the mate on a loose or contested ball')
   }
 
+  // Radius boundary: exactly `radius` is eligible; anything past it is not, even with the human far away.
+  {
+    const squad = fresh()
+    place(squad, [[4, -12, 8], [7, -12, -8], [9, assist.radius, 0]])
+    humanAt(-10, 0); ballAt(0, 0)
+    Object.assign(g, { controllingBall: false, strikeKind: null })
+    let switched
+    for (let i = 0; i < 10 && switched === undefined; i++) switched = squad.updateSwitchAssist({ x: 0, z: 0 }, { x: -10, z: 0 }, 0.05)
+    assert.equal(switched, 9, 'A teammate exactly at the assist radius is eligible')
+    assert.equal(match.getState().number, 9)
+    assert.equal(squad.assistSwitchCount, 1)
+  }
+  {
+    const squad = fresh()
+    place(squad, [[4, -12, 8], [7, -12, -8], [9, assist.radius + 0.01, 0]])
+    humanAt(-10, 0); ballAt(0, 0)
+    Object.assign(g, { controllingBall: false, strikeKind: null })
+    for (let i = 0; i < 30; i++) squad.updateSwitchAssist({ x: 0, z: 0 }, { x: -10, z: 0 }, 0.05)
+    assert.equal(match.getState().number, 10, 'A teammate just outside the assist radius is never eligible')
+    assert.equal(squad.assistSwitchCount, 0)
+    assert.equal(squad.switchAssistTargetNumber, 0)
+  }
+
+  // Receiver bonus only ranks eligible candidates in the assist: an out-of-radius receiver
+  // cannot mask a nearer mate inside the radius (manual nearestMate keeps its approved bonus).
+  {
+    const squad = fresh()
+    place(squad, [[4, -12, 8], [7, assist.radius - 0.1, 0], [9, assist.radius + 1, 0]])
+    humanAt(-15, 0); ballAt(0, 0)
+    Object.assign(g, { controllingBall: false, strikeKind: null })
+    const seven = squad.players.find(p => p.side > 0 && p.number === 7)
+    const nine = squad.players.find(p => p.side > 0 && p.number === 9)
+    squad.receiver = nine
+    squad.receiveTime = 1.2
+    assert.equal(squad.nearestMate({ x: 0, z: 0 }), nine, 'Manual nearestMate still prefers the receiver bonus')
+    const switched = squad.updateSwitchAssist({ x: 0, z: 0 }, { x: -15, z: 0 }, assist.dwell)
+    assert.equal(switched, 7, 'Assist ranks only mates inside the radius before applying the receiver bonus')
+    assert.equal(seven.number, 10)
+    assert.equal(squad.switchAssistTargetNumber, 0)
+  }
+
+  // Receiver bonus expires with receiveTime: once the pass window closes the nearest mate wins.
+  {
+    const squad = fresh()
+    place(squad, [[4, -12, 8], [7, 0.5, 0], [9, 1.8, 0]])
+    humanAt(-10, 0); ballAt(0, 0)
+    Object.assign(g, { controllingBall: false, strikeKind: null })
+    const nine = squad.players.find(p => p.side > 0 && p.number === 9)
+    squad.receiver = nine
+    squad.receiveTime = 0.05
+    assert.equal(squad.nearestMate({ x: 0, z: 0 }), nine, 'Active pass receiver is preferred')
+    const world = new R.World({ x: 0, y: 0, z: 0 })
+    const body = world.createRigidBody(R.RigidBodyDesc.dynamic().setTranslation(0, b.radius, 0))
+    for (const p of squad.players) p.cooldown = 9
+    squad.active = true
+    squad.update(body, bounds, 0.1)
+    world.free()
+    assert.ok(squad.receiveTime <= 0 && squad.receiver === undefined, 'Receiver expires after receiveTime')
+    assert.equal(squad.nearestMate({ x: 0, z: 0 }).number, 7, 'Expired receiver bonus no longer applies')
+  }
+
+  // Cooldown ticks in open-play time only: not while paused or during restarts, even when ineligible.
+  {
+    const squad = scenario()
+    squad.switchCooldown = 0.3
+    togglePause()
+    for (let i = 0; i < 10; i++) squad.updateSwitchAssist({ x: 5, z: 0 }, { x: -10, z: 0 }, 0.05)
+    assert.equal(squad.switchCooldown, 0.3, 'Paused frames do not tick the assist cooldown')
+    togglePause()
+    beginRestart({ kind: 'kickoff', team: 1, x: 0, z: 0 })
+    for (let i = 0; i < 10; i++) squad.updateSwitchAssist({ x: 5, z: 0 }, { x: -10, z: 0 }, 0.05)
+    assert.equal(squad.switchCooldown, 0.3, 'Dead-ball restart frames do not tick the assist cooldown')
+    resumePlay()
+    Object.assign(g, { controllingBall: true })
+    for (let i = 0; i < 4; i++) squad.updateSwitchAssist({ x: 5, z: 0 }, { x: -10, z: 0 }, 0.05)
+    assert.ok(Math.abs(squad.switchCooldown - 0.1) < 1e-9, 'Ineligible open-play frames still tick the cooldown')
+    Object.assign(g, { controllingBall: false })
+    for (let i = 0; i < 2; i++) squad.updateSwitchAssist({ x: 5, z: 0 }, { x: -10, z: 0 }, 0.05)
+    assert.ok(squad.switchCooldown < 1e-9, 'Open-play cooldown reaches zero')
+  }
+
   // Rematch/reset path: resetPlay resets control to #10; squad.reset clears assist state; kickoff restart blocks it.
   {
     const squad = scenario()
@@ -1000,6 +1081,10 @@ console.log('Player switching checks passed')
   const chibi = readFileSync('src/game/entities/ChibiPlayer.tsx', 'utf8')
   assert.match(chibi, /squad\.updateSwitchAssist\([^)]*canSwitch/, 'ChibiPlayer runs the near-ball assist behind the canSwitch guard')
   assert.match(chibi, /gameRuntime\.switchAssistCount/, 'ChibiPlayer publishes switch-assist telemetry')
+  const sim = readFileSync('match-sim.mjs', 'utf8')
+  assert.match(sim, /squad\.updateSwitchAssist\(g\.ballPosition, g\.playerPosition, DT, canSwitch && !g\.controllingBall\)/,
+    'match-sim mirrors the guarded near-ball assist call')
+  assert.match(sim, /g\.switchAssistCount = squad\?\.assistSwitchCount \?\? 0/, 'match-sim mirrors assist telemetry')
   setMode(0); setMode(5); resumePlay()
   Object.assign(g, { controllingBall: false, strikeKind: null })
 }
@@ -2270,6 +2355,51 @@ console.log('Passes reach the ringed teammate')
 const {readFileSync}=await import('node:fs')
 assert.ok(!/(Match|Restarts)'/.test(readFileSync('src/game/entities/Football.tsx','utf8')),'Match rules stay out of Football.tsx')
 const {createRig,playMatch,withSeed,DT}=await import('./match-sim.mjs')
+
+// Headless harness integration: match-sim's playerStep mirrors ChibiPlayer's near-ball assist,
+// so a loose ball near a red mate really switches control through the harness (not just unit tests).
+{
+  const still = () => ({ move: { x: 0, z: 0 }, strike: null })
+  withSeed(1, () => {
+    const rig = createRig({ size: 5, difficulty: 'normal' })
+    const { frame, ball, squad } = rig
+    try {
+      frame(still)
+      resumePlay(); ball.setEnabled(true)
+      frame(still) // consume the kickoff handoff and publish the human's position
+      const reds = squad.players.filter(p => p.side > 0)
+      const target = reds.find(p => p.number === 9)
+      for (const p of reds) if (p !== target) Object.assign(p, { x: -14, z: p.number % 2 ? 8 : -8, cooldown: 9 })
+      for (const p of squad.players.filter(p => p.side < 0)) Object.assign(p, { x: -16, z: -8, cooldown: 9 })
+      Object.assign(target, { x: 8, z: 0, cooldown: 0 })
+      ball.setTranslation({ x: 5, y: b.radius + 0.03, z: 0 }, true)
+      ball.setLinvel({ x: 0, y: 0, z: 0 }, true)
+      ball.setAngvel({ x: 0, y: 0, z: 0 }, true)
+      Object.assign(g, { controllingBall: false, strikeKind: null })
+      const oldHuman = { x: g.playerPosition.x, z: g.playerPosition.z }
+      assert.equal(match.getState().number, 10)
+      assert.equal(g.switchAssistCount, 0)
+      let switched = -1
+      for (let i = 0; i < 40; i++) {
+        frame(still)
+        if (squad.assistSwitchCount > 0) { switched = i; break }
+      }
+      assert.ok(switched >= 0, 'Headless match-sim playerStep triggers the near-ball assist')
+      assert.equal(match.getState().number, 9, 'Headless assist switches control to the nearby red teammate')
+      assert.equal(g.switchAssistCount, 1, 'Headless assist mirrors the telemetry count')
+      assert.ok(g.switchAssistCooldown > 0, 'Headless assist mirrors the telemetry cooldown')
+      assert.ok(squad.handoff && Math.abs(squad.handoff.x - 8) < 1e-9 && Math.abs(squad.handoff.z) < 1e-9,
+        'Assist sets the existing control handoff for the target spot')
+      frame(still) // next playerStep consumes the handoff through the existing handoff block
+      assert.ok(Math.abs(g.playerPosition.x - 8) < 0.05 && Math.abs(g.playerPosition.z) < 0.05,
+        'Headless playerStep consumes the assist handoff at the target spot')
+      const old = squad.players.find(p => p.side > 0 && p.number === 10)
+      assert.ok(old && Math.abs(old.x - oldHuman.x) < 0.05 && Math.abs(old.z - oldHuman.z) < 0.05,
+        'Old human becomes the AI teammate at its old spot in the headless path')
+    } finally { inputManager.clearHeld(); rig.dispose() }
+  })
+}
+console.log('Headless switch-assist integration passed')
 
 // F5-01: dead-ball restarts never auto-time-out or flip possession; blue AI still takes its restart.
 {

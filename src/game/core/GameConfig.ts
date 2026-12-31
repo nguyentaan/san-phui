@@ -61,7 +61,8 @@ export const SWITCH_ASSIST_CONFIG = {
   hysteresis: 1.2,
   /** Seconds the same teammate must remain the best choice before the automatic switch fires. */
   dwell: 0.15,
-  /** Seconds after any switch (manual or automatic) before the assist may switch again. */
+  /** Seconds of open-play game time after any switch (manual or automatic) before the assist may switch again.
+   * Ticks only while the phase is `playing` and the match is not paused (not during dead-ball restarts). */
   cooldown: 1.5,
   /** Metres subtracted from a red pass receiver's distance score, so a pass in flight targets the receiver. */
   receiverBonus: 1.5,
