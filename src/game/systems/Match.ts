@@ -371,7 +371,10 @@ export function tick(dt: number, lastTeam = 1) {
     // A level cup match plays on for a golden goal, with the clock held at 0.
     if (remaining <= 0 && !(cup && goals === away)) return finish()
     const left = Math.max(0, Math.ceil(remaining))
-    if (left !== clock) store.setState({ clock: left })
+    if (left !== clock) {
+      store.setState({ clock: left })
+      if (left > 0 && left <= 10) emit({ kind: 'tick', left })
+    }
   }
   if (phase.kind !== 'restart' || phase.restart.kind === 'kickoff') return
   const left = Math.max(0, Math.ceil(RESTART_LIMIT - elapsed))
