@@ -1,5 +1,5 @@
 import type { KeeperMotion } from '../../systems/KeeperMotion'
-import { Quaternion, Vector3 } from 'three'
+import { MathUtils, Quaternion, Vector3 } from 'three'
 import { BODY, KEEPER_GLOVE, buildPlayer, type KeeperGloveStyle } from './PlayerRig'
 import { createFace } from './Face'
 import { PLAYER_ASSET_CONFIG } from '../../core/AssetConfig'
@@ -25,7 +25,7 @@ export function createKeeper(gloveStyle: KeeperGloveStyle = 'coral') {
   const head = joint('Head')
   const sides = ['Left', 'Right'].map((side, i) => ({
     sign: i ? 1 : -1, arm: joint(side + 'Arm'), elbow: joint(side + 'Forearm'), wrist: joint(side + 'Wrist'),
-    thigh: joint(side + 'Thigh'), knee: joint(side + 'Shin'), hand: new Vector3(),
+    thigh: joint(side + 'Thigh'), knee: joint(side + 'Shin'), hand: new Vector3(), roll: 0,
   }))
   const center = new Vector3()
   const bodyQuaternion = new Quaternion()
@@ -51,6 +51,7 @@ export function createKeeper(gloveStyle: KeeperGloveStyle = 'coral') {
       s.arm.rotation.set(0, 0, 0)
       s.elbow.rotation.set(0, 0, 0)
       s.wrist.rotation.set(0, 0, 0)
+      s.roll = 0
       s.thigh.rotation.set(0, 0, 0)
       s.knee.rotation.set(0, 0, 0)
     }
@@ -233,7 +234,10 @@ export function createKeeper(gloveStyle: KeeperGloveStyle = 'coral') {
         const sign = s.sign
         const isLead = sign === lead
         s.arm.rotation.x = lerp(s.arm.rotation.x, isLead ? -2.86 : -2.72, w)
-        s.arm.rotation.y = 0
+        // Going overhead, a real arm rolls about its own length by about 180 degrees so the palm turns
+        // outward toward the ball. The forearm carries that roll (wrist twist, Y first), keeping the
+        // shoulder swing and the glove's physical palm anchor unchanged.
+        s.roll = Math.PI * MathUtils.smoothstep(w, 0.08, 0.92)
         s.arm.rotation.z = lerp(s.arm.rotation.z, sign * (0.16 + 0.10 * (isLead ? 1 : 0)), w)
         s.elbow.rotation.x = lerp(s.elbow.rotation.x, isLead ? -0.10 : -0.18, w)
         s.thigh.rotation.x = lerp(s.thigh.rotation.x, isLead ? -0.18 : 0.08, w)
@@ -269,6 +273,7 @@ export function createKeeper(gloveStyle: KeeperGloveStyle = 'coral') {
       for (const s of sides) {
         const sign = s.sign
         s.arm.rotation.x = lerp(s.arm.rotation.x, -2.82, w)
+        s.roll = Math.PI * MathUtils.smoothstep(w, 0.08, 0.92)
         s.arm.rotation.z = lerp(s.arm.rotation.z, -sign * 0.16, w)
         s.elbow.rotation.x = lerp(s.elbow.rotation.x, -0.12, w)
         s.thigh.rotation.x = lerp(s.thigh.rotation.x, -0.34, w)
@@ -443,10 +448,12 @@ export function createKeeper(gloveStyle: KeeperGloveStyle = 'coral') {
       // Subtle breathing/waiting sway so the set stance never freezes.
       if (breath !== 0) rx += 0.04 * breath + Math.sin(progress * Math.PI * 2 + sign) * 0.035
       // Reaching and catching: extend the wrist so the palm faces the incoming ball, then cup it.
-      if (dive && w > 0) rx = lerp(rx, isLead ? 1.05 : 0.8, w)
+      // Diving and jump-catching arms roll 180 degrees on the forearm (s.roll), so the palm faces
+      // outward with only a light wrist extension and the fingers follow the reach.
+      if (dive && w > 0) rx = lerp(rx, isLead ? 0.25 : 0.15, w)
       if (catchStand && w > 0) rx = lerp(rx, 1.2 + 0.15 * grip, w)
       if (lowCatch && w > 0) rx = lerp(rx, 1.05 + 0.15 * grip, w)
-      if (jumpCatch && w > 0) rx = lerp(rx, 1.15 + 0.15 * grip, w)
+      if (jumpCatch && w > 0) rx = lerp(rx, 0.25 + 0.1 * grip, w)
       if (spread && w > 0) rx = lerp(rx, 0.75, w)
       if (parry && w > 0) rx = lerp(rx, isLead ? 1.1 : 0.7, w)
       if (dive && arcPose > 0.001) rx += (isLead ? 0.22 : 0.3) * arcPose
@@ -464,7 +471,9 @@ export function createKeeper(gloveStyle: KeeperGloveStyle = 'coral') {
         rx -= (s === sides[1] ? 0.95 : 0.3) * followArc
         rz += (s === sides[1] ? (under ? 0.14 : -0.2) : 0.08) * followArc
       }
-      s.wrist.rotation.x = Math.max(-0.8, Math.min(1.5, rx))
+      s.wrist.rotation.x = Math.max(-0.8, Math.min(1.6, rx))
+      // Axial roll of the glove around the forearm (rotation order YXZ): 180 degrees for dive/jump catches.
+      s.wrist.rotation.y = s.roll
       s.wrist.rotation.z = Math.max(-0.35, Math.min(0.35, rz))
     }
 

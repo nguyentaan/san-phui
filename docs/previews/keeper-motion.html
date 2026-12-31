@@ -94,7 +94,9 @@
     const figure = document.createElement('figure')
     figure.innerHTML = `<canvas></canvas><figcaption>${label}</figcaption>`
     document.getElementById('wrist').append(figure)
-    return { renderer: rendererFor(figure), figure, scene, focus }
+    // The dive glove is viewed from the pitch side and outward (to the dive side), where its palm now faces.
+    const offset = i === 2 ? [0.46, 0.1, 0.26] : [0.22, 0.06, 0.42]
+    return { renderer: rendererFor(figure), figure, scene, focus, offset }
   })
 
   function draw() {
@@ -126,7 +128,7 @@
       p.renderer.domElement.style.width = '100%'
       p.renderer.domElement.style.height = `${h}px`
       const camera = new THREE.PerspectiveCamera(34, width / h, 0.02, 20)
-      camera.position.copy(p.focus).add(new THREE.Vector3(0.22, 0.06, 0.42))
+      camera.position.copy(p.focus).add(new THREE.Vector3(...p.offset))
       camera.lookAt(p.focus)
       p.renderer.render(p.scene, camera)
     }

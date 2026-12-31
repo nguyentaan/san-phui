@@ -364,6 +364,8 @@ function build(team: PlayerTeam, number: number, jerseyColor: string | undefined
     const wrist = size.hand - 0.04
     // Hands ride their own wrist joint (child of the forearm) so keeper gloves can flex and cradle.
     const hand = bone(forearm, `${side}Wrist`, 0, -wrist)
+    // Twist about the forearm axis (Y) first, then flex (X): a raised glove rolls like a real wrist.
+    hand.rotation.order = 'YXZ'
     // A single skin surface crosses the elbow; shared rings bend instead of exposing two tube ends.
     add(arm, lathe([
       [0.028, -elbow - wrist], [0.046, -elbow - wrist * 0.4], [0.039, -elbow - 0.045],
