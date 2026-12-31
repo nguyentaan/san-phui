@@ -25,13 +25,13 @@ This file is the verification contract for every requirement in `GOAL.md`. QA mu
 - HH3-03 (A): skin weights remain finite, normalized and use existing bones only; each affected joint has a blended transition; body plus outline remains within 8,000 triangles per tested player; build, scoped lint, check-duel, keeper arena/scenes and browser smoke pass.
 - HH3-04 (M): commit the approved HH2 checkpoint, then show HH3 previews and wait for approval before pushing.
 
-### HH4 — Four simple haircuts (v0.48.2)
+### HH4 — Four simple haircuts (v0.48.2, folded into v0.50.0)
 - HH4-01 (R + M): four distinct simple cuts follow the product-owner references — buzz, short textured crop brushed up, short forward fringe and side part. All have short faded sides and a short nape; no spikes, long locks, cap or dyed tips.
 - HH4-02 (M): hair reads as a full, smooth mass with no exposed scalp gaps, no blocky separate lumps and no exposed white/background holes from the front, side and match camera; hairline, fringe, fringe sweep and part groove are visible in front and side previews.
 - HH4-03 (A): roster lookup spreads the four cuts across both squads and the keeper deterministically (`lookOf`); skin weights stay single-bone on the existing `Look` bone; every player stays within the 8,000-triangle body + outline budget; build, scoped lint, `joint-checks.mjs` and `check-duel.mjs` pass.
 - HH4-04 (M): preview images (`/docs/previews/hair-styles.html`, saved PNG) are shown to the user and approved before committing.
 
-### HH5 — Curtain hair, seamless neck, flexing keeper wrists (v0.48.3)
+### HH5 — Curtain hair, seamless neck, flexing keeper wrists (v0.48.3, folded into v0.50.0)
 - HH5-01 (R + M): a fifth cut `curtain` follows the curtained-hair reference — parted bangs framing the forehead, longer sides and nape, centre parting — and is distinct from the four earlier cuts in front and side views, with no gaps or exposed scalp.
 - HH5-02 (R + M): neck joins the head without a seam; upper neck vertices blend onto `Head` so turn/tilt/nod keeps the neck attached under the jaw in close-up previews (`/docs/previews/keeper-motion.html`).
 - HH5-03 (A + R + M): `LeftWrist`/`RightWrist` joints carry the hands and gloves (cuffs stay on the forearms); keeper wrists animate per phase (ready sway, coil, dive reach, catch, parry, landing, recovery, gather, throw follow-through) without moving the physical glove proxy; wrist close-ups show no gap at the cuff.

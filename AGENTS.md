@@ -13,6 +13,7 @@
 - Run `node keeper-arena.mjs` to verify the 14 seeded goalkeeper scenarios (also `--difficulty easy|normal|hard --seed 1729`). CI runs it at each difficulty, and it is also required by QA for keeper/ball-physics work.
 - Run `node keeper-scenes.mjs` to verify the exhaustive goalkeeper shot-scene matrix, naturalness checks, save techniques, distributions and mode coverage. Required for goalkeeper work.
 - Run `node browser-check.mjs` for a real headless-Chrome smoke test (WebGL render, a shot reaching the keeper, mode switch, pause/resume, console errors); screenshots go to a temp folder. Set `CHROME_PATH` if Chrome/Edge is not found; `--url` and `--out` are optional, `--no-serve` reuses an existing server only.
+- Run `node joint-checks.mjs` to verify skin-weight normalization, blended joints, glove variants and the 8,000-triangle character model budget.
 - Run `node check-balance.mjs` (options `--size`, `--level`, `--matches`, `--seed`, `--run-in`) for balance tuning. It is a statistical benchmark, not a pass/fail gate; record the before/after table.
 - Run `node check-levels.mjs` to verify that no watched level (3v3 normal, 5v5 easy/normal/hard) has drifted more than 25 points from its recorded win rate. After a meant change, measure again and update its table. Runs in CI.
 - `node match-sim.mjs` is the shared headless match harness; it is imported by the three scripts above. Do not run it as a standalone test.
@@ -37,7 +38,7 @@
 - Vite build warns about large Three/Rapier chunks; this is expected for now (not a build failure).
 - The Vite scaffold `README.md` is generic; trust code/config over it.
 - In PowerShell, native stderr (for example Rapier's Node 24 initialization warning) can look like a failed command and influence pipeline exit codes. Redirect to a file and check the real `$LASTEXITCODE` (for example `node check-duel.mjs *> out.log; $LASTEXITCODE`) before reporting success or failure.
-- No test runner is installed: tests are the root Node scripts. CI runs only `npm ci`, `npm run lint`, `npm run build`, `node check-duel.mjs` and, in a second job, `node check-levels.mjs` and `node keeper-arena.mjs` at each difficulty.
+- No test runner is installed: tests are the root Node scripts. CI runs only `npm ci`, `npm run lint`, `npm run build`, `node joint-checks.mjs`, `node check-duel.mjs` and, in a second job, `node check-levels.mjs` and `node keeper-arena.mjs` at each difficulty.
 
 ## Project management docs
 
