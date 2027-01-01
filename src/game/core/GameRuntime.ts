@@ -63,6 +63,13 @@ export const gameRuntime = {
   homeKeeperPosition: new THREE.Vector3(),
   keeperPosition: new THREE.Vector3(100, 0, 0),
   strikeId: 0,
+  /** Monotonic render-only event id for a successful human first touch of a red pass. */
+  firstTouchEventId: 0,
+  /** A pass can produce only one first-touch cue, even if its receiver briefly loses control. */
+  lastFirstTouchStrikeId: -1,
+  /** Strike id of a human pass; it cannot cause a first-touch cue on the same player. */
+  humanPassStrikeId: -1,
+  humanPassStrikeNumber: 0,
   strikeKind: null as 'kick' | 'pass' | 'tackle' | null,
   strikeOrigin: new THREE.Vector3(),
   ballPosition: new THREE.Vector3(),

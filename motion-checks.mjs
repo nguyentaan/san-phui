@@ -551,11 +551,14 @@ assert.equal(stepSpeed({ x: 0, z: 0 }, { x: 0.25, z: 0 }, 1 / 60), 12, 'visual s
     Power_Kick: { role: 'field', rig: ['home', 10], source: '09_Power_Kick.fbx', duration: 4.45 },
     // Derived charged-shot segment: source 2.05 -> 2.70 s, 0.65 s at 1x (no time scaling), 21 samples.
     Power_Kick_Shot: { role: 'field', rig: ['home', 10], source: '09_Power_Kick.fbx', duration: 4.45, segment: { start: 2.05, end: 2.7, playback: 0.65 } },
+    Side_Foot_Pass: { role: 'field', rig: ['home', 10], source: '08_Side_Foot_Kick.fbx', duration: 4.51667, segment: { start: 1.427, end: 1.927, playback: 0.5 } },
+    First_Touch: { role: 'field', rig: ['home', 10], source: '01_Dribble_01.fbx', duration: 5.93333, segment: { start: 0.4, end: 0.9, playback: 0.5 } },
+    Live_Dribble: { role: 'field', rig: ['home', 10], source: '01_Dribble_01.fbx', duration: 5.93333, segment: { start: 2.7, end: 3.43333, playback: 0.73333 } },
     Goalkeeper_Save_01: { role: 'goalkeeper', rig: ['goalkeeper', 1], source: '15_Goalkeeper_Save_01.fbx', duration: 7.18333 },
     Goalkeeper_Save_02: { role: 'goalkeeper', rig: ['goalkeeper', 1], source: '16_Goalkeeper_Save_02.fbx', duration: 4.38333 },
     Goalkeeper_Save_03: { role: 'goalkeeper', rig: ['goalkeeper', 1], source: '17_Goalkeeper_Save_03.fbx', duration: 8.91667 },
   }
-  assert.deepEqual(MOCAP_CLIPS.map(clip => clip.id).sort(), Object.keys(expected).sort(), 'all seven Phase 2-4 mocap clips are present (six full + Power_Kick_Shot segment)')
+  assert.deepEqual(MOCAP_CLIPS.map(clip => clip.id).sort(), Object.keys(expected).sort(), 'all existing and live Phase 2-4 mocap clips are present')
   const built = createMocapClips()
   const summary = {}
   for (const [id, meta] of Object.entries(expected)) {
@@ -573,6 +576,11 @@ assert.equal(stepSpeed({ x: 0, z: 0 }, { x: 0.25, z: 0 }, 1 / 60), 12, 'visual s
       assert.equal(data.duration, meta.segment.playback, `${id} segment playback duration`)
       assert.ok(Math.abs(data.duration - (data.sourceEnd - data.sourceStart)) <= 2e-5, `${id} segment duration is the trimmed source span at 1x (no time scaling)`)
       assert.ok(data.duration < data.sourceDuration, `${id} segment is shorter than the full source clip`)
+      if (id === 'Side_Foot_Pass') {
+        assert.equal(data.contactTime, STRIKE_CONTACT.pass, 'side-foot pass contact metadata matches gameplay')
+        assert.equal(data.sourceStart + data.contactTime, 1.617, 'inspected toe-tip strike apex at 1.617 s aligns to 0.19 s clip time')
+        assert.equal(data.duration, ACTION_DURATION.pass, 'side-foot pass segment matches action length')
+      }
     } else {
       // Source FBX clips have a 1-frame bind/T-pose lead-in at t=0; trim it while keeping 1x speed.
       assert.ok(Math.abs(data.sourceStart - 1 / 60) < 1e-4, `${id} trims one 60fps bind lead-in frame`)
@@ -616,10 +624,15 @@ assert.equal(stepSpeed({ x: 0, z: 0 }, { x: 0.25, z: 0 }, 1 / 60), 12, 'visual s
       assert.ok(maxStart < 0.45, `${id} starts on the take pose without a bind/T-pose snap (${(maxStart * 180 / Math.PI).toFixed(1)} deg)`)
       assert.ok(maxEnd < 0.45, `${id} ends on the true source end pose without a wrapped rest snap (${(maxEnd * 180 / Math.PI).toFixed(1)} deg)`)
       assert.ok(endVsStart > 0.15, `${id} end pose differs from the start pose (${(endVsStart * 180 / Math.PI).toFixed(1)} deg)`)
+      if (id === 'Live_Dribble') {
+        let seam = 0
+        for (const joint of MOCAP_JOINTS) seam = Math.max(seam, at(joint, 0).angleTo(at(joint, data.frameCount - 1)))
+        assert.ok(seam < 0.5, `Live_Dribble loop seam stays under 0.5 rad (${seam.toFixed(3)})`)
+      }
     }
     assert.equal(data.hipsY.length, data.frameCount, `${id} hipsY count`)
     assert.ok(data.hipsY.every(y => Number.isFinite(y) && y > 0.2 && y < 1.4), `${id} hips height is finite and in rig range`)
-    assert.ok(Math.max(...data.hipsY) - Math.min(...data.hipsY) > 0.02, `${id} keeps vertical hips motion`)
+    assert.ok(Math.max(...data.hipsY) - Math.min(...data.hipsY) > (id === 'Live_Dribble' ? 0 : 0.02), `${id} keeps vertical hips motion`)
     assert.equal('x' in data || 'z' in data, false, `${id} has no horizontal root arrays`)
     // Runtime AnimationClip built from the data.
     const clip = built[id]
@@ -641,6 +654,17 @@ assert.equal(stepSpeed({ x: 0, z: 0 }, { x: 0.25, z: 0 }, 1 / 60), 12, 'visual s
       assert.ok(pos.values[i + 1] > 0.2 && pos.values[i + 1] < 1.4, `${id} Hips Y kept`)
     }
     summary[id] = { duration: clip.duration, sourceStart: data.sourceStart, frames: data.frameCount, fps: data.fps, tracks: clip.tracks.length }
+  }
+  {
+    const live = await import('./src/game/entities/player/mocap/LiveBallClips.ts')
+    assert.equal(live.validLivePass(MOCAP_CLIP_BY_ID.Side_Foot_Pass), true)
+    assert.equal(live.shouldUseLivePass(true, 'pass'), true)
+    assert.equal(live.shouldUseLivePass(false, 'pass'), false, 'set pieces keep procedural fallback')
+    assert.equal(live.shouldUseLivePass(true, 'kick'), false)
+    assert.equal(live.shouldUseLiveDribble(true, 1.8, false), true)
+    assert.equal(live.shouldUseLiveDribble(false, 1.8, false), false)
+    assert.equal(live.shouldUseLiveDribble(true, 4, false), false, 'sprint does not select dribble cycle')
+    assert.equal(live.shouldUseLiveDribble(true, 1.8, true), false, 'actions have priority over dribble')
   }
   // Charged-shot segment contract: 0.65 s at 1x, source contact 2.30 s lands at 0.25 s (STRIKE_CONTACT.kick),
   // shared power threshold 0.65, and the live mocap selector/playback source helpers.

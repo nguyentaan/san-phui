@@ -5,6 +5,7 @@ import { useStore } from 'zustand'
 import * as THREE from 'three'
 import type { PlayerAnimationState, PlayerMotionSample, PlayerPlaybackSnapshot } from '../../../shared/types/animation'
 import { match } from '../../systems/Match'
+import { gameRuntime } from '../../core/GameRuntime'
 import {
   CLIP_EVENTS, LOOPING_CLIPS, createPlayerClips, createAdditiveClips, strideTimeScale,
   additiveLeanWeight, clavicleMotion, upperArmTwistMotion, dampClavicleAngle, STRIDE_SYNC, type ClipName, type StrideClip,
@@ -14,6 +15,7 @@ import { LocomotionStateMachine, EMPTY_MOTION_SAMPLE, type LocomotionInput } fro
 import { CYCLE_LOCOMOTION, GAITS, LOCOMOTION_CLIPS, LOCOMOTION_SYNC, LOCOMOTION_THRESHOLDS, isPlantLockFeasible, transitionFade, type CycleLocomotionClip } from './LocomotionConfig'
 import { FootPlantIK } from './FootPlantIK'
 import { createPowerKickClip, playbackSource, POWER_KICK_SOURCE } from './mocap/PowerKickClip'
+import { configureLiveAction, createLiveBallClips, shouldUseLiveDribble, shouldUseLivePass } from './mocap/LiveBallClips'
 
 export type PlayerTeam = 'home' | 'away' | 'goalkeeper'
 export interface PlayerAppearance { team?: PlayerTeam; number?: number; jerseyColor?: string; scale?: number }
@@ -40,9 +42,10 @@ const clips = createPlayerClips()
 const additive = createAdditiveClips()
 // Only the small derived 0.65 s charged-shot segment enters the match bundle (not the preview catalog).
 const powerKickClip = createPowerKickClip()
+const liveBallClips = createLiveBallClips()
 /** Internal playback key: 'kick:power' selects the mocap power kick while keeping logical clip 'kick'. */
-type PlaybackKey = ClipName | 'kick:power'
-const logicalClip = (key: PlaybackKey): ClipName => key === 'kick:power' ? 'kick' : key
+type PlaybackKey = ClipName | 'kick:power' | 'pass:mocap' | 'dribble:mocap' | 'touch:mocap'
+const logicalClip = (key: PlaybackKey): ClipName => key === 'kick:power' ? 'kick' : key === 'pass:mocap' ? 'pass' : key === 'dribble:mocap' ? 'walk' : key === 'touch:mocap' ? 'idle' : key
 // Every cyclic Phase 1 clip (forward gaits, strafes, backpedal) is speed-synced by its authored stride reference.
 const stride = new Set<ClipName>(CYCLE_LOCOMOTION)
 const LEAN_CLIPS = new Set<ClipName>(['walk', 'jog', 'run', 'sprint', 'accelerate'])
@@ -52,9 +55,10 @@ const celebrations: ClipName[] = ['celebrate', 'celebrate2', 'celebrate3']
 const styleActions = new Set<ClipName>(['kick', 'pass'])
 
 export function PlayerModel({
-  team = 'home', number = 10, jerseyColor, scale = 1, animation, speed, motion, powerKick, playbackRef, handoffRef, debugKey,
+  team = 'home', number = 10, jerseyColor, scale = 1, animation, speed, motion, powerKick, playbackRef, handoffRef, debugKey, livePass, firstTouchRef,
 }: PlayerAppearance & {
   animation: PlayerAnimationState; speed?: PlayerSpeed; motion?: PlayerMotionRef; powerKick?: PlayerPowerKickRef
+  livePass?: { readonly current: boolean }; firstTouchRef?: { current: boolean }
   playbackRef?: { current: PlayerPlaybackSnapshot }; handoffRef?: { current: PlayerHandoffSeed | null }; debugKey?: string
 }) {
   const root = useMemo(() => buildPlayer(team, number, jerseyColor), [team, number, jerseyColor])
@@ -78,14 +82,20 @@ export function PlayerModel({
     const powerKick = mixer.clipAction(powerKickClip)
     powerKick.setLoop(THREE.LoopOnce, 1)
     powerKick.clampWhenFinished = true
+    const live = {
+      pass: mixer.clipAction(liveBallClips.pass),
+      dribble: mixer.clipAction(liveBallClips.dribble),
+      touch: mixer.clipAction(liveBallClips.touch),
+    }
     return {
-      mixer, actions, lean, powerKick, clavicles, armTwists, face: createFace(root),
+      mixer, actions, lean, powerKick, live, clavicles, armTwists, face: createFace(root),
       machine: new LocomotionStateMachine(),
       footIK: new FootPlantIK(root),
       input: { requested: 'idle', speed: 0, localRight: 0, localForward: 1, acceleration: 0, turnRate: 0, calm: false, hero: false } as LocomotionInput,
     }
   }, [root])
   const active = useRef<PlaybackKey | null>(null)
+  const touchActive = useRef(false)
   const leanOn = useRef(false)
   const leanStrength = useRef(0)
   const clavicleAngles = useRef<[number, number]>([0, 0])
@@ -114,10 +124,19 @@ export function PlayerModel({
       // bind pose for a frame) and do not let the old cleanup effect reset it afterwards.
       activeController.current = controller
       active.current = null
+      touchActive.current = false
       leanOn.current = false
       leanStrength.current = 0
       clavicleAngles.current = [0, 0]
       upperArmTwists.current = [0, 0]
+    }
+    if (state.phase.kind !== 'playing') {
+      touchActive.current = false
+      if (firstTouchRef) firstTouchRef.current = false
+    }
+    if (state.phase.kind === 'playing' && !hero && firstTouchRef?.current) {
+      touchActive.current = true
+      firstTouchRef.current = false
     }
     const feeling = team === 'goalkeeper' ? null : mood(state, team === 'home' ? 1 : -1)
     const rawSpeed = speed?.current ?? 0
@@ -137,6 +156,7 @@ export function PlayerModel({
       clip = wanted === 'celebrate' ? celebrations[Math.floor(number / 3) % 3] : wanted as ClipName
       // Charged open-play shots at >= POWER_SHOT_THRESHOLD play the mocap Power_Kick_Shot segment at 1x.
       key = playbackSource(wanted, powerKick?.current, hero) === POWER_KICK_SOURCE ? 'kick:power' : clip
+      if (wanted === 'pass' && shouldUseLivePass(livePass?.current === true, wanted)) key = 'pass:mocap'
     } else {
       const sample = motion?.current ?? EMPTY_MOTION_SAMPLE
       const input = controller.input
@@ -154,6 +174,11 @@ export function PlayerModel({
       // A beaten idle side still slumps, as before.
       clip = out.clip === 'idle' && wanted === 'idle' && !hero && feeling === 'dismay' ? 'dejected' : out.clip
       key = clip
+      if (touchActive.current) {
+        key = 'touch:mocap'
+      } else if (shouldUseLiveDribble(state.phase.kind === 'playing' && team === 'home' && gameRuntime.controllingBall, groundSpeed, false)) {
+        key = 'dribble:mocap'
+      }
       clipTimeScale = out.timeScale
       fade = out.fade
       if (seed && seedClip) {
@@ -167,11 +192,9 @@ export function PlayerModel({
     if (active.current !== key) {
       const previous = active.current
       const previousClip = previous ? logicalClip(previous) : null
-      const next = key === 'kick:power' ? controller.powerKick : controller.actions[clip]
-      const loop = key === 'kick:power' ? false : LOOPING_CLIPS.has(clip)
-      next.enabled = true
-      next.setLoop(loop ? THREE.LoopRepeat : THREE.LoopOnce, loop ? Infinity : 1)
-      next.clampWhenFinished = !loop
+      const next = key === 'kick:power' ? controller.powerKick : key === 'pass:mocap' ? controller.live.pass : key === 'dribble:mocap' ? controller.live.dribble : key === 'touch:mocap' ? controller.live.touch : controller.actions[clip]
+      const loop = key === 'dribble:mocap' || (key !== 'kick:power' && key !== 'pass:mocap' && key !== 'touch:mocap' && LOOPING_CLIPS.has(clip))
+      configureLiveAction(next, loop)
       next.reset()
       let start: number | null = null
       let startTimeScale: number | null = null
@@ -198,7 +221,7 @@ export function PlayerModel({
         }
       }
       // Mocap Power_Kick_Shot stays at 1x with no stride/phase sync; IK is not applied to actions.
-      if (key !== 'kick:power' && isStride(clip)) Object.assign(next, { timeScale: startTimeScale ?? clipTimeScale })
+      if (key !== 'kick:power' && key !== 'dribble:mocap' && isStride(clip)) Object.assign(next, { timeScale: startTimeScale ?? clipTimeScale })
       else next.timeScale = startTimeScale ?? 1
       if (controllerChanged) {
         // Fresh model/controller: pose it at full weight in this frame instead of fading in from bind pose.
@@ -210,7 +233,7 @@ export function PlayerModel({
         const crossfade = fade > 0 ? fade : transitionFade(clip)
         next.fadeIn(crossfade).play()
         if (previous && previous !== key) {
-          const old = previous === 'kick:power' ? controller.powerKick : controller.actions[previousClip!]
+          const old = previous === 'kick:power' ? controller.powerKick : previous === 'pass:mocap' ? controller.live.pass : previous === 'dribble:mocap' ? controller.live.dribble : previous === 'touch:mocap' ? controller.live.touch : controller.actions[previousClip!]
           old.fadeOut(crossfade)
         }
       }
@@ -219,12 +242,12 @@ export function PlayerModel({
     }
     const activeKey = active.current!
     const activeClip = logicalClip(activeKey)
-    const current = activeKey === 'kick:power' ? controller.powerKick : controller.actions[activeClip]
-    if (isStride(activeClip) && step > 0) {
+    const current = activeKey === 'kick:power' ? controller.powerKick : activeKey === 'pass:mocap' ? controller.live.pass : activeKey === 'dribble:mocap' ? controller.live.dribble : activeKey === 'touch:mocap' ? controller.live.touch : controller.actions[activeClip]
+    if (activeKey !== 'dribble:mocap' && isStride(activeClip) && step > 0) {
       const target = clipTimeScale || strideTimeScale(activeClip, groundSpeed)
       current.timeScale = THREE.MathUtils.damp(current.timeScale, target, LOCOMOTION_SYNC.damp, step)
     }
-    const leanClip = step > 0 && LEAN_CLIPS.has(activeClip) && !hero
+    const leanClip = step > 0 && LEAN_CLIPS.has(activeClip) && !hero && !activeKey.endsWith(':mocap')
     if (leanClip) {
       const lean = controller.lean
       if (!leanOn.current) {
@@ -243,9 +266,10 @@ export function PlayerModel({
       leanStrength.current = 0
     }
     controller.mixer.update(step)
+    if (activeKey === 'touch:mocap' && current.time >= current.getClip().duration) touchActive.current = false
     // Render-only shoulder and upper-arm offsets; keep the derived Power_Kick mocap pose untouched.
     const shoulderPhase = current.getClip().duration > 0 ? current.time / current.getClip().duration : 0
-    if (activeKey === 'kick:power') {
+    if (activeKey === 'kick:power' || activeKey.endsWith(':mocap')) {
       clavicleAngles.current = [0, 0]
       upperArmTwists.current = [0, 0]
     } else {
@@ -261,13 +285,13 @@ export function PlayerModel({
     // Runtime plant-foot lock/IK after the mixer pose, before rendering. Cyclic gaits only lock
     // while the turf speed actually matches their authored stance sweep; otherwise natural 1x
     // playback wins over dragging/pelvis-snapping the short rig.
-    const gait = activeClip in GAITS ? activeClip as CycleLocomotionClip : null
+    const gait = activeKey === 'dribble:mocap' ? null : activeClip in GAITS ? activeClip as CycleLocomotionClip : null
     const wasLocked = controller.footIK.isLocked('left') || controller.footIK.isLocked('right')
     const lockAllowed = !gait || isPlantLockFeasible(gait, groundSpeed, current.timeScale, wasLocked)
-    controller.footIK.update(activeClip, step, !hero, current.time, lockAllowed)
+    controller.footIK.update(activeClip, step, !hero && !activeKey.endsWith(':mocap'), current.time, lockAllowed)
     controller.face(hero ? 'effort' : expressionFor(wanted, feeling), step, hero)
     // Publish the live playback for a possible handoff (FieldBot -> human) and for same-clip phase continuity.
-    const activeLoop = activeKey === 'kick:power' ? false : LOOPING_CLIPS.has(activeClip)
+    const activeLoop = activeKey === 'dribble:mocap' || (activeKey !== 'kick:power' && activeKey !== 'pass:mocap' && activeKey !== 'touch:mocap' && LOOPING_CLIPS.has(activeClip))
     const playbackTime = current.time
     const playbackDuration = current.getClip().duration
     const playbackTimeScale = current.timeScale
@@ -288,7 +312,7 @@ export function PlayerModel({
     // Expose a read-only debug summary on the root for the animation debug tooling/tests.
     const animationState = {
       clip: activeClip,
-      source: activeKey === 'kick:power' ? POWER_KICK_SOURCE : 'procedural',
+      source: activeKey === 'kick:power' ? POWER_KICK_SOURCE : activeKey === 'pass:mocap' ? 'mocap:Side_Foot_Pass' : activeKey === 'dribble:mocap' ? 'mocap:Live_Dribble' : activeKey === 'touch:mocap' ? 'mocap:First_Touch' : 'procedural',
       powerKick: activeKey === 'kick:power',
       requested: wanted,
       time: current.time,

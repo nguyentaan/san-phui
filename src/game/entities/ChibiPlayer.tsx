@@ -35,6 +35,9 @@ export function ChibiPlayer({ spawn, pitch, squad }: { squad?: Squad; spawn: Vec
   const animation = useRef<PlayerAnimationState['current']>('idle')
   /** True while the current charged `kick` action used a power shot (>= POWER_SHOT_THRESHOLD). */
   const powerKick = useRef(false)
+  const livePass = useRef(false)
+  const firstTouch = useRef(false)
+  const seenFirstTouchEvent = useRef(gameRuntime.firstTouchEventId)
   const action = useRef<{ name: keyof typeof ACTION_DURATION; time: number; special?: boolean; powerKick?: boolean } | null>(null)
   /** Incoming receiver playback for the model rebuild on handoff (read once by PlayerModel). */
   const handoffSeed = useRef<PlayerHandoffSeed | null>(null)
@@ -94,6 +97,14 @@ export function ChibiPlayer({ spawn, pitch, squad }: { squad?: Squad; spawn: Vec
   const bounds = getFieldBounds(pitch)
   useGameStep('player', rawDelta => {
     const dt = Math.min(rawDelta, 0.05), state = movement.current
+    if (gameRuntime.action === 'pass' && gameRuntime.strikeKind === 'pass') {
+      gameRuntime.humanPassStrikeId = gameRuntime.strikeId
+      gameRuntime.humanPassStrikeNumber = match.getState().number
+    }
+    if (gameRuntime.firstTouchEventId !== seenFirstTouchEvent.current) {
+      seenFirstTouchEvent.current = gameRuntime.firstTouchEventId
+      firstTouch.current = match.getState().phase.kind === 'playing'
+    } else if (match.getState().phase.kind !== 'playing') firstTouch.current = false
     // Browser input reaches the controlled keeper through InputManager, never a stale scripted override.
     gameRuntime.keeperMove = null
     const sprinting = inputManager.isSprinting()
@@ -151,6 +162,7 @@ export function ChibiPlayer({ spawn, pitch, squad }: { squad?: Squad; spawn: Vec
         timeScale: next.playback.timeScale,
         speed: next.motion?.speed ?? 0,
       } : null
+      livePass.current = false
       gameRuntime.charging = false
       gameRuntime.ballActionConsumed = false
       gameRuntime.playerPosition.set(next.x,BODY_CENTER_Y,next.z)
@@ -294,6 +306,7 @@ export function ChibiPlayer({ spawn, pitch, squad }: { squad?: Squad; spawn: Vec
       // Charged open-play shots at/above the 0.65 power threshold use mocap Power_Kick_Shot; the
       // special X close-up is excluded (it never comes through this release path).
       action.current = { name: strike ?? 'tackle', time: 0, powerKick: selectPowerKick(strike, gameRuntime.shotPower) }
+      livePass.current = strike === 'pass' && !restart
       gameRuntime.ballActionConsumed = false
     }
     // Hold the shooter's feet through the special wind-up until the ball is struck at contact.
@@ -335,6 +348,7 @@ export function ChibiPlayer({ spawn, pitch, squad }: { squad?: Squad; spawn: Vec
       const won = name === 'tackle' && gameRuntime.ballActionConsumed && time >= TACKLE_CONFIG.followThrough
       if (won || time >= ACTION_DURATION[name]) action.current = null
     }
+    if (!action.current) livePass.current = false
     const speed = Math.hypot(state.velocity.x, state.velocity.z)
     groundSpeed.current = speed
     publishMotion(state.velocity.x, state.velocity.z, state.facing, dt, direction.x, direction.z)
@@ -363,7 +377,7 @@ export function ChibiPlayer({ spawn, pitch, squad }: { squad?: Squad; spawn: Vec
     </mesh>
     <group ref={visual}>
       <group position={[0, -BODY_CENTER_Y, 0]}>
-        <PlayerModel team="home" number={number} scale={PLAYER_ASSET_CONFIG.scale} animation={animation} speed={groundSpeed} motion={motion} powerKick={powerKick} handoffRef={handoffSeed} debugKey="human" />
+        <PlayerModel team="home" number={number} scale={PLAYER_ASSET_CONFIG.scale} animation={animation} speed={groundSpeed} motion={motion} powerKick={powerKick} livePass={livePass} firstTouchRef={firstTouch} handoffRef={handoffSeed} debugKey="human" />
       </group>
       <mesh visible={!closeUp} rotation={[-Math.PI / 2, 0, 0]} position={[0, -BODY_CENTER_Y + 0.02, 0]}>
         <ringGeometry args={[0.48, 0.56, 40]} />

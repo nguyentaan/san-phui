@@ -56,6 +56,16 @@ function footballFace(c: CanvasRenderingContext2D, expression: Expression, skin:
   c.quadraticCurveTo(226, 213, 167, 242)
   c.quadraticCurveTo(214, 205, 235, 150)
   c.fill()
+  // Restrained warm cheek tone adds face volume without changing the established eye/mouth identity.
+  c.save()
+  c.globalAlpha = 0.11
+  c.fillStyle = mix(skin, '#D87563', 0.48)
+  for (const x of [76, 180]) {
+    c.beginPath()
+    c.ellipse(x, 166, 17, 6, 0, 0, Math.PI * 2)
+    c.fill()
+  }
+  c.restore()
   for (const side of [-1, 1]) {
     const x = 128 + side * 48, y = 125
     const shut = happy || expression === 'blink' || expression === 'pain'

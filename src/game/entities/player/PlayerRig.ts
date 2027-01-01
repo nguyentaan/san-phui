@@ -340,9 +340,12 @@ function build(team: PlayerTeam, number: number, jerseyColor: string | undefined
       // Painted strand grooves that follow each cut's sweep (soft vertex-colour detail, no extra geometry).
       const sweep = style === 'quiff' ? 2.2 : style === 'fringe' ? -1.4 : style === 'curtain' ? 0.9 : -2.6
       const yaw = Math.atan2(v.x, v.z) + sweep * (v.y - HEAD_CENTER.y) / HEAD.y
-      const stripe = Math.round(yaw / (Math.PI * 2 / W))
-      const height = (v.y - HEAD_CENTER.y) / HEAD.y
-      if (style !== 'buzz' && height > 0.3 && height < 0.82 && (stripe & 1) === 0) color.multiplyScalar(0.93)
+       const stripe = Math.round(yaw / (Math.PI * 2 / W))
+       const height = (v.y - HEAD_CENTER.y) / HEAD.y
+       if (style !== 'buzz' && height > 0.3 && height < 0.82 && (stripe & 1) === 0) color.multiplyScalar(0.93)
+       // Sparse soft strand glints follow the selected cut; deterministic vertex colour only, no added geometry.
+       if (style !== 'buzz' && height > 0.42 && height < 0.82 &&
+         Math.sin(stripe * 0.73 + height * 15 + style.length) > 0.94) color.lerp(tint, 0.08)
       // A narrow dark part groove for the side part, running from the hairline back over the crown.
       const part = Math.atan2(v.x + 0.045, v.z)
       if (style === 'sidepart' && Math.abs(part + 0.42) < 0.12 && v.y > HEAD_CENTER.y + HEAD.y * 0.55) color.multiplyScalar(0.55)

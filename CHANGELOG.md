@@ -1,5 +1,13 @@
 # SÂN PHỦI · Version history
 
+## v0.55.0 - Live ball-action mocap and subtle face polish
+
+- Added a 0.50 s, 1x side-foot pass segment from the licensed local `08_Side_Foot_Kick.fbx` take. Its inspected toe-tip strike apex at source 1.617 s aligns with the existing 0.19 s pass contact; the 0.5 s pass duration and all ball strike/charge/aim behavior are unchanged. Set-piece actions retain their procedural pass.
+- Added a carry-speed-only, root-stripped 1x Dribble 01 cycle segment (0.73333 s) with a checked <0.5 rad loop seam and smooth transition to locomotion. Added a render-only 0.5 s first-touch cue from the dribble take on a successful human control transition for an incoming red pass, whether the receiver was already controlled or just received a player handoff. This source has no clearly distinct trap take; the cue is an in-place touch gesture, not a claim of an authored trapping action.
+- Only three small derived segments are imported by the live player; preview catalog stays in its lazy route. `mocap-retarget.mjs --only` supports reproducible selected-segment regeneration without rewriting the existing six full derived assets.
+- Added restrained deterministic cheek tone to the existing footballFace atlas and sparse vertex-colour hair glints; the five approved short haircuts and face identity remain intact.
+- Added motion checks for segment metadata, 1x/no-root/unit quaternions, pass contact/priority and dribble loop seam. Version synced to **0.55.0**.
+
 ## v0.54.0 - Clavicle render joints and smoother shoulder/waist deformation
 
 - Added `LeftClavicle`/`RightClavicle` between `Spine` and the existing arms at the original shoulder origins; arms remain zero-offset children, preserving rest-world limb anchors and leaving procedural clips and mocap track hierarchies intact.
