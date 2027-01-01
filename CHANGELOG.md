@@ -1,5 +1,11 @@
 # SÂN PHỦI · Version history
 
+## v0.56.1 - Face the ball at every ground restart
+
+- A throw-in, corner or keeperless clearance taker now stands 0.64 m behind the stationary ball in the actual selected delivery direction, looking towards it. The small runoff outside the painted line is available only for the designated dead-ball taker, with the normal B40 fence clearance preserved. Direct shots and changes of aim update the stance rather than leaving the player facing away. Both teams use the same geometry.
+- After release, the taker walks back into the ordinary movement bounds; the existing launch shield and second-touch rules remain intact. At a keeper-held release, the keeper faces the actual selected throw/punt and the ball stays in front of the hands during wind-up. No change to kick power or restart timing.
+- Added deterministic stance, fence-clearance, pitch-reentry and real clearance checks; existing 123-case red set-piece release suite now also checks alignment. Browser staging exercises real boundary crossings in the actual match scene.
+
 ## v0.56.0 - Hẻm Sài Gòn: a second map
 
 - Added a separate neighbourhood venue in the map registry and compact lobby selector, with a remembered choice and the `?map=saigon-street` preview flag. The original venue remains selectable and the pitch geometry, camera, rules, all modes and day/night controls are shared.

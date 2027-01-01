@@ -12,6 +12,10 @@ This file is the verification contract for every requirement in `GOAL.md`. QA mu
 
 ## Global quality gates (apply to every task)
 
+### RST-01 — Restart taker stance
+- Ground line/corner/keeperless clearance: the ball is 0.64 m in front of the taker, aligned with the selected delivery direction, clear of the body and of the B40 fence. Both teams and every pitch size are covered; normal movement bounds resume after release.
+- Keeper-held releases face the actual throw/punt; held-ball positioning, launch power, genuine second-touch/area violations, no-timeout timing and kickoffs remain intact. Build, duel, levels, keeper and targeted browser evidence must be checked.
+
 ### N5 — Hẻm Sài Gòn venue
 - N5-01 (A + M): the lobby can choose either venue, the choice persists after reload and the active scene matches; invalid query/storage falls back safely. No GLB requests in the lobby or original map.
 - N5-02 (A + R + M): four original GLBs are individually valid, ≤ 3,500 triangles each, ≤ 11,000 total, ≤ 650 KB; their footprints do not intersect and stay outside the fence. New shop row replaces procedural buildings, is one static toon mesh and frames the unchanged playable turf; seasonal decoration stays attached.

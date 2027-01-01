@@ -1,5 +1,5 @@
 import type { Vec2 } from '../../shared/types/game'
-import { DEFAULT_PITCH } from '../core/GameConfig'
+import { DEFAULT_PITCH, SET_PIECE_CONFIG } from '../core/GameConfig'
 import { PENALTY_RADIUS, type FieldBounds } from '../core/FieldBounds'
 
 export type Restart = Vec2 & {
@@ -50,6 +50,18 @@ export function restartAngle(r: Restart, direction: Vec2) {
     if (r.kind === 'corner') x = -Math.sign(r.x)*Math.max(0.32,Math.abs(x))
   } else x = r.team*Math.max(0.4,Math.abs(x))
   return Math.atan2(x,z)
+}
+
+/** A stationary outfield taker faces the ball, with the ball between the taker and the target.
+ * Only during a dead ball may this pose use the small runoff outside the painted lines.
+ * Keeper-held releases and the house-rule kickoff retain their own positioning. */
+export function groundRestart(r: Restart, hasKeepers: boolean) {
+  return r.kind === 'line' || r.kind === 'corner' || (!hasKeepers && r.kind === 'clearance')
+}
+
+export function restartTakerPose(r: Restart, angle: number): Vec2 & { facing: number } {
+  const gap = SET_PIECE_CONFIG.stanceGap
+  return { x: r.x - Math.sin(angle) * gap, z: r.z - Math.cos(angle) * gap, facing: angle }
 }
 
 export function indirect(at: Vec2, team: number, field: FieldBounds, post = DEFAULT_PITCH.goalWidth / 2): Restart {

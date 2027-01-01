@@ -15,7 +15,11 @@ export function Football({ pitch, squad, spawn, radius = BALL_CONFIG.radius }: {
   useBeforePhysicsStep(world => {
     if (body.current) {
       // Dev-only handle so browser checks can stage a real physics shot instead of faking the ball.
-      if (import.meta.env.DEV) (window as unknown as { __sanPhuiBallBody?: RapierRigidBody }).__sanPhuiBallBody = body.current
+      if (import.meta.env.DEV) {
+        const debug = window as unknown as { __sanPhuiBallBody?: RapierRigidBody; __sanPhuiSquad?: Squad }
+        debug.__sanPhuiBallBody = body.current
+        debug.__sanPhuiSquad = squad
+      }
       rules.beforePhysics(body.current, world.timestep)
     }
   })

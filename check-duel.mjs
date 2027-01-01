@@ -2666,7 +2666,7 @@ console.log('Headless switch-assist integration passed')
 // SETPIECE-PASS: red throw-ins and corners must release into red play instead of letting the
 // taker's own body deflect the ball into a false double touch or an opponent restart.
 {
-  const {PLAYER_CONFIG}=await import('./src/game/core/GameConfig.ts')
+  const {PLAYER_CONFIG,SET_PIECE_CONFIG}=await import('./src/game/core/GameConfig.ts')
   const stay={move:{x:0,z:0},strike:null}
   const segDist=(p,a,to)=>{
     const dx=to.x-a.x,dz=to.z-a.z,l2=Math.max(0.0001,dx*dx+dz*dz)
@@ -2709,9 +2709,12 @@ console.log('Headless switch-assist integration passed')
     squad.moveForRestart(r,field,10)
     frame(()=>setup)
     const human={x:g.playerPosition.x,z:g.playerPosition.z}
-    assert.ok(Math.abs(human.x)<=field.halfLength-PLAYER_CONFIG.radius+1e-6&&
-      Math.abs(human.z)<=field.halfWidth-PLAYER_CONFIG.radius+1e-6,`${tag}: taker handoff stays inside the pitch`)
+    assert.ok(Math.abs(human.x)<=field.halfLength+1.2-PLAYER_CONFIG.radius-0.12+1e-6&&
+      Math.abs(human.z)<=field.halfWidth+1.2-PLAYER_CONFIG.radius-0.12+1e-6,`${tag}: taker remains clear of the B40 fence`)
     const gap=Math.hypot(human.x-r.x,human.z-r.z)
+    assert.ok(Math.abs(gap-SET_PIECE_CONFIG.stanceGap)<1e-6,`${tag}: taker stands at the correct gap`)
+    const alignment=((r.x-human.x)*Math.sin(g.playerFacing)+(r.z-human.z)*Math.cos(g.playerFacing))/gap
+    assert.ok(alignment>0.999,`${tag}: player faces the ball, directly behind it in the delivery direction`)
     const minGap=PLAYER_CONFIG.radius+b.radius
     assert.ok(gap>minGap,`${tag}: taker stands clear of the ball (${gap.toFixed(2)} m > ${minGap.toFixed(2)} m)`)
     return {frame,ball,squad,field,r,human,mate:squad.restartMate,tag,minGap}
@@ -5320,8 +5323,14 @@ console.log('Blue keeper checks passed')
         const handoff=squad.takeHandoff()
         if(handoff){
           assert.ok(Number.isFinite(handoff.x)&&Number.isFinite(handoff.z)&&Number.isFinite(handoff.facing),'handoff finite')
-          assert.ok(Math.abs(handoff.x)<=field.halfLength-movePlayer.radius+1e-9,`handoff x legal ${size} ${r.kind} ${team}: ${handoff.x}`)
-          assert.ok(Math.abs(handoff.z)<=field.halfWidth-movePlayer.radius+1e-9,`handoff z legal ${size} ${r.kind} ${team}: ${handoff.z}`)
+          const apron=team===1&&(r.kind==='line'||r.kind==='corner')
+          const margin=apron ? -(1.2-movePlayer.radius-0.12) : movePlayer.radius
+          assert.ok(Math.abs(handoff.x)<=field.halfLength-margin+1e-9,`handoff x legal ${size} ${r.kind} ${team}: ${handoff.x}`)
+          assert.ok(Math.abs(handoff.z)<=field.halfWidth-margin+1e-9,`handoff z legal ${size} ${r.kind} ${team}: ${handoff.z}`)
+          if(apron) {
+            const dx=r.x-handoff.x,dz=r.z-handoff.z
+            assert.ok((dx*Math.sin(handoff.facing)+dz*Math.cos(handoff.facing))/Math.hypot(dx,dz)>0.999,'ground restart handoff faces ball')
+          }
         }
       }
       // Blue restarts: the defender cannot enter the exclusion zone while pushing toward the ball.

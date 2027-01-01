@@ -1,5 +1,5 @@
 import type { Squad } from '../systems/Squad'
-import { restartAngle } from '../systems/Restarts'
+import { groundRestart, restartAngle, restartTakerPose } from '../systems/Restarts'
 import { useStore } from 'zustand'
 import { chargeKick, trySpecial } from '../systems/KickControl'
 import { aimAtGoal } from '../systems/BallControlSystem'
@@ -14,7 +14,7 @@ import { gameRuntime } from '../core/GameRuntime'
 import { PLAYER_CONFIG, SET_PIECE_CONFIG, TACKLE_CONFIG } from '../core/GameConfig'
 import { PLAYER_ASSET_CONFIG } from '../core/AssetConfig'
 import { getFieldBounds } from '../core/FieldBounds'
-import { defendRestart, separatePlayers, updateMovement, updateTackle, type MovementState } from '../systems/MovementSystem'
+import { defendRestart, returnRestartTaker, separatePlayers, updateMovement, updateTackle, type MovementState } from '../systems/MovementSystem'
 import type { PlayerAnimation, PlayerAnimationState, PlayerMotionSample } from '../../shared/types/animation'
 import { PlayerModel, type PlayerHandoffSeed } from './player/PlayerModel'
 import { NameTag } from './NameTag'
@@ -223,15 +223,20 @@ export function ChibiPlayer({ spawn, pitch, squad }: { squad?: Squad; spawn: Vec
         defendRestart(state, direction, sprinting, dt, bounds, restart, squad.players)
       } else {
         state.velocity = {x:0,z:0}
-        if (!squad.hasKeepers || (restart.kind !== 'keeper' && restart.kind !== 'clearance')) state.facing = angle
+        if (groundRestart(restart, squad.hasKeepers)) {
+          const pose = restartTakerPose(restart, angle)
+          state.position = { x: pose.x, z: pose.z }
+          state.facing = pose.facing
+        } else if (!keeperHold) state.facing = angle
         gameRuntime.shotAngle = angle
         gameRuntime.action = strike
       }
       if (visual.current) visual.current.rotation.y = state.facing
       if (arrow.current) {
         arrow.current.visible = red && (!squad.hasKeepers || (restart.kind !== 'keeper' && restart.kind !== 'clearance'))
-        arrow.current.position.x = restart.kind === 'kickoff' ? -state.position.x : 0
-        arrow.current.position.z = restart.kind === 'kickoff' ? -state.position.z : 0
+        const atBall = restart.kind === 'kickoff' || groundRestart(restart, squad.hasKeepers)
+        arrow.current.position.x = atBall ? restart.x - state.position.x : 0
+        arrow.current.position.z = atBall ? restart.z - state.position.z : 0
         arrow.current.rotation.y = angle
       }
       const restartSpeed = Math.hypot(state.velocity.x, state.velocity.z)
@@ -312,11 +317,14 @@ export function ChibiPlayer({ spawn, pitch, squad }: { squad?: Squad; spawn: Vec
     // Hold the shooter's feet through the special wind-up until the ball is struck at contact.
     const specialWindup = !!action.current?.special && !gameRuntime.ballActionConsumed
     if (!challenge && !reset && !result && !(squad?.holdingStep && squad.untouched?.team === 1)) {
+      const returning = !specialWindup && returnRestartTaker(state, dt, bounds)
       if (specialWindup) {
         state.velocity = { x: 0, z: 0 }
-      } else if (action.current?.name === 'tackle') updateTackle(state, action.current.time, gameRuntime.ballActionConsumed, dt, bounds.halfLength, bounds.halfWidth)
-      else updateMovement(state, direction, sprinting, dt, bounds.halfLength, bounds.halfWidth, gameRuntime.controllingBall)
-      if (!specialWindup && squad && action.current?.name !== 'tackle') separatePlayers(state, squad.players, bounds)
+      } else if (!returning) {
+        if (action.current?.name === 'tackle') updateTackle(state, action.current.time, gameRuntime.ballActionConsumed, dt, bounds.halfLength, bounds.halfWidth)
+        else updateMovement(state, direction, sprinting, dt, bounds.halfLength, bounds.halfWidth, gameRuntime.controllingBall)
+      }
+      if (!returning && !specialWindup && squad && action.current?.name !== 'tackle') separatePlayers(state, squad.players, bounds)
       // Trapezoidal position integration changed the old displacement/dt shortcut; report the movement state's velocity.
       gameRuntime.playerVelocity.set(state.velocity.x, 0, state.velocity.z)
       if (match.getState().aim !== inputManager.shotDirection()) setShot({ aim: inputManager.shotDirection() })

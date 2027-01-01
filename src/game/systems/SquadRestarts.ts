@@ -3,7 +3,7 @@ import { passSpeed, shootBall, strikeBall } from './BallControlSystem'
 import { beginRestart, match, resumePlay, setControlled } from './Match'
 import { Outfielder } from './Outfielder'
 import type { Restart } from './Restarts'
-import { CENTRE_DROP, inArea, indirect, keeperRestart, restartAngle } from './Restarts'
+import { CENTRE_DROP, groundRestart, inArea, indirect, keeperRestart, restartAngle, restartTakerPose } from './Restarts'
 import type { RapierRigidBody } from '@react-three/rapier'
 import { gameRuntime as game } from '../core/GameRuntime'
 import { DEFAULT_PITCH, PLAYER_CONFIG, SET_PIECE_CONFIG, SWITCH_ASSIST_CONFIG, TACKLE_CONFIG } from '../core/GameConfig'
@@ -76,26 +76,6 @@ export class SquadRestarts {
   protected releaseDelay = 0
   get holdingStep() { return this.releaseDelay > 0 }
 
-  /** Where the human throw-in/corner taker stands: beside the ball, legally inside the pitch and off the mate lanes. */
-  protected humanSetPieceSpot(r: Restart, field: FieldBounds): Vec2 {
-    const inset = PLAYER_CONFIG.radius + 0.03
-    if (r.kind === 'corner') {
-      const sx = Math.sign(r.x) || 1, sz = Math.sign(r.z) || 1
-      return {
-        x: clamp(r.x - sx * SET_PIECE_CONFIG.cornerAlong, -field.halfLength + inset, field.halfLength - inset),
-        z: clamp(r.z - sz * SET_PIECE_CONFIG.cornerInset, -field.halfWidth + inset, field.halfWidth - inset),
-      }
-    }
-    const sz = Math.sign(r.z) || 1
-    // Stand on the own-goal side of the ball; near the goal line that side is out of bounds.
-    const ownGoalSide = r.x - SET_PIECE_CONFIG.lineAlong >= -field.halfLength + inset
-    const along = ownGoalSide ? -SET_PIECE_CONFIG.lineAlong : SET_PIECE_CONFIG.lineFallback
-    return {
-      x: clamp(r.x + along, -field.halfLength + inset, field.halfLength - inset),
-      z: clamp(r.z - sz * SET_PIECE_CONFIG.lineInset, -field.halfWidth + inset, field.halfWidth - inset),
-    }
-  }
-
   /** Active pitch bounds; open play refreshes it from `Squad.update` so pass leads stay pitch-relative. */
   protected field: FieldBounds = getFieldBounds(DEFAULT_PITCH)
   takeHandoff() {
@@ -105,9 +85,12 @@ export class SquadRestarts {
     // The human's handoff is consumed in this frame's player step; release the held swapped-out
     // avatar too so both bodies render their new spots in the same frame.
     for (const p of this.players) p.snapPending = false
-    // The human taker must always be placed legally inside the pitch, even for a corner or throw-in.
-    next.x = clamp(next.x, -this.field.halfLength + PLAYER_CONFIG.radius, this.field.halfLength - PLAYER_CONFIG.radius)
-    next.z = clamp(next.z, -this.field.halfWidth + PLAYER_CONFIG.radius, this.field.halfWidth - PLAYER_CONFIG.radius)
+    const phase = match.getState().phase
+    const taking = phase.kind === 'restart' && phase.restart.team === 1 && groundRestart(phase.restart, this.hasKeepers)
+    // Only the designated dead-ball taker uses the runoff. Other handoffs keep the ordinary pitch bounds.
+    const margin = taking ? -SET_PIECE_CONFIG.stanceGap : PLAYER_CONFIG.radius
+    next.x = clamp(next.x, -this.field.halfLength + margin, this.field.halfLength - margin)
+    next.z = clamp(next.z, -this.field.halfWidth + margin, this.field.halfWidth - margin)
     return next
   }
 
@@ -307,7 +290,7 @@ export class SquadRestarts {
     game.controllingBall = false
     game.strikeKind = null
     const facing = restartAngle(r,{x:0,z:0})
-    const at = { x:r.x-Math.sin(facing)*0.72, z:r.z-Math.cos(facing)*0.72 }
+    const at = groundRestart(r, this.hasKeepers) ? restartTakerPose(r, facing) : { x:r.x-Math.sin(facing)*0.72, z:r.z-Math.cos(facing)*0.72 }
     if (r.kind === 'kickoff') {
       // Stand beside the ball so the return pass clears the taker.
       at.x = -0.08 * r.team
@@ -342,8 +325,7 @@ export class SquadRestarts {
       this.taker = nearest
       Object.assign(nearest,at,{facing})
     } else if (!throwing) {
-      const setPiece = r.kind === 'line' || r.kind === 'corner'
-      const spot = setPiece ? this.humanSetPieceSpot(r, this.field) : at
+      const spot = at
       if (nearest && distance(nearest,r)<distance(game.playerPosition,r)) this.swap(nearest,spot,facing)
       else this.handoff = {...spot,facing}
     }
@@ -407,6 +389,7 @@ export class SquadRestarts {
       p.facing = gap > 0.1 ? Math.atan2(dx,dz) : Math.atan2(r.x-p.x,r.z-p.z)
       p.animation.current = gap > 0.1 ? 'run' : 'idle'
     }
+    if (this.taker && r.team < 0) Object.assign(this.taker, restartTakerPose(r, this.awayRestartAngle(r, true)))
   }
 
   /** The blue keeper throws to the teammate furthest from red. */
@@ -415,7 +398,7 @@ export class SquadRestarts {
     return mate ? distance(mate,r) : 12
   }
 
-  awayRestartAngle(r: Restart) {
+  awayRestartAngle(r: Restart, preview = false) {
     if (this.hasKeepers && keeperRestart(r)) {
       let best = 0, target: Outfielder | undefined
       for (const p of this.players) {
@@ -443,8 +426,10 @@ export class SquadRestarts {
       const candidates = this.players.filter(p => p.side < 0 && p !== this.taker)
       const target = candidates.sort((a,b) => distance(a,r) - distance(b,r))[0]
       if (target) {
-        this.receiver = target
-        this.receiveTime = 1.7
+        if (!preview) {
+          this.receiver = target
+          this.receiveTime = 1.7
+        }
         return Math.atan2(target.x-r.x,target.z-r.z)
       }
     }
@@ -487,6 +472,7 @@ export class SquadRestarts {
     else strikeBall(body,shoot && !thrown ? 'kick' : 'pass',{ x:Math.sin(angle)*speed,y:lift,z:Math.cos(angle)*speed },r.team)
     body.setAngvel({x:0,y:0,z:0},true)
     if (this.taker) {
+      if (groundRestart(r, this.hasKeepers)) Object.assign(this.taker, restartTakerPose(r, angle))
       this.taker.cooldown = this.alone ? 0.3 : 0.65
       this.taker.animation.current='pass'
     }

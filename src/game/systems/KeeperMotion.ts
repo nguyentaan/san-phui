@@ -42,6 +42,8 @@ export class KeeperMotion {
   animationProgress = 0
   prepBlend = 0
   delivery: Delivery | null = null
+  /** World heading of the selected throw/punt, fixed during its wind-up. */
+  distributionAngle: number | null = null
   windup = 0
   advance = 0
   carry = 0
@@ -178,6 +180,7 @@ export class KeeperMotion {
     this.animationProgress = 0
     this.prepBlend = 0
     this.delivery = null
+    this.distributionAngle = null
     this.windup = 0
     this.carry = 0
     this.follow = 0
@@ -808,6 +811,11 @@ export class KeeperMotion {
       this.move(dt, width)
       this.animationProgress = this.state === 'HOLDING_BALL' ? clamp(this.heldTime / 0.32, 0, 1) : this.windup
     }
+    // The carry can face any movement direction; an actual distribution must face its delivery.
+    if (this.distributionAngle !== null && this.delivery) {
+      const local = this.distributionAngle - this.team * Math.PI / 2
+      this.yaw = Math.atan2(Math.sin(local), Math.cos(local))
+    }
   }
 
   update(runtime: GameRuntime, x: number, width: number, dt: number, finished: boolean, skill = 1, team = -1) {
@@ -847,6 +855,7 @@ export class KeeperMotion {
     this.windup = 0
     this.follow = Math.max(0, this.follow - dt * 2.4)
     if (!this.follow) this.delivery = null
+    this.distributionAngle = null
     this.scan -= dt
     const depth = this.startDepth + this.advance
     let scanned = false
