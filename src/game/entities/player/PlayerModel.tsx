@@ -7,7 +7,7 @@ import type { PlayerAnimationState, PlayerMotionSample, PlayerPlaybackSnapshot }
 import { match } from '../../systems/Match'
 import {
   CLIP_EVENTS, LOOPING_CLIPS, createPlayerClips, createAdditiveClips, strideTimeScale,
-  additiveLeanWeight, STRIDE_SYNC, type ClipName, type StrideClip,
+  additiveLeanWeight, clavicleMotion, upperArmTwistMotion, dampClavicleAngle, STRIDE_SYNC, type ClipName, type StrideClip,
 } from './PlayerAnimations'
 import { createFace, expressionFor, mood } from './Face'
 import { LocomotionStateMachine, EMPTY_MOTION_SAMPLE, type LocomotionInput } from './LocomotionStateMachine'
@@ -60,6 +60,16 @@ export function PlayerModel({
   const root = useMemo(() => buildPlayer(team, number, jerseyColor), [team, number, jerseyColor])
   const controller = useMemo(() => {
     const mixer = new THREE.AnimationMixer(root)
+    const clavicles = ['LeftClavicle', 'RightClavicle'].map(name => {
+      const bone = root.getObjectByName(name)
+      if (!(bone instanceof THREE.Bone)) throw new Error(`PlayerModel: missing render bone ${name}`)
+      return bone
+    })
+    const armTwists = ['LeftArmTwist', 'RightArmTwist'].map(name => {
+      const bone = root.getObjectByName(name)
+      if (!(bone instanceof THREE.Bone)) throw new Error(`PlayerModel: missing render bone ${name}`)
+      return bone
+    })
     const actions = Object.fromEntries(Object.entries(clips).map(([name, clip]) => [name, mixer.clipAction(clip)])) as Record<ClipName, THREE.AnimationAction>
     // Additive clip carries AdditiveAnimationBlendMode from AnimationUtils.makeClipAdditive.
     const lean = mixer.clipAction(additive.lean)
@@ -69,7 +79,7 @@ export function PlayerModel({
     powerKick.setLoop(THREE.LoopOnce, 1)
     powerKick.clampWhenFinished = true
     return {
-      mixer, actions, lean, powerKick, face: createFace(root),
+      mixer, actions, lean, powerKick, clavicles, armTwists, face: createFace(root),
       machine: new LocomotionStateMachine(),
       footIK: new FootPlantIK(root),
       input: { requested: 'idle', speed: 0, localRight: 0, localForward: 1, acceleration: 0, turnRate: 0, calm: false, hero: false } as LocomotionInput,
@@ -78,6 +88,8 @@ export function PlayerModel({
   const active = useRef<PlaybackKey | null>(null)
   const leanOn = useRef(false)
   const leanStrength = useRef(0)
+  const clavicleAngles = useRef<[number, number]>([0, 0])
+  const upperArmTwists = useRef<[number, number]>([0, 0])
   /** Controller instance `active` belongs to: a root/number rebuild is a new mixer that must start cleanly. */
   const activeController = useRef<typeof controller | null>(null)
   const lastPlayback = useRef<PlayerPlaybackSnapshot>({ clip: null, time: 0, duration: 1, timeScale: 1, loop: true })
@@ -104,6 +116,8 @@ export function PlayerModel({
       active.current = null
       leanOn.current = false
       leanStrength.current = 0
+      clavicleAngles.current = [0, 0]
+      upperArmTwists.current = [0, 0]
     }
     const feeling = team === 'goalkeeper' ? null : mood(state, team === 'home' ? 1 : -1)
     const rawSpeed = speed?.current ?? 0
@@ -229,6 +243,21 @@ export function PlayerModel({
       leanStrength.current = 0
     }
     controller.mixer.update(step)
+    // Render-only shoulder and upper-arm offsets; keep the derived Power_Kick mocap pose untouched.
+    const shoulderPhase = current.getClip().duration > 0 ? current.time / current.getClip().duration : 0
+    if (activeKey === 'kick:power') {
+      clavicleAngles.current = [0, 0]
+      upperArmTwists.current = [0, 0]
+    } else {
+      for (const side of [0, 1] as const) {
+        clavicleAngles.current[side] = dampClavicleAngle(clavicleAngles.current[side], clavicleMotion(activeClip, shoulderPhase, side), step)
+        upperArmTwists.current[side] = dampClavicleAngle(upperArmTwists.current[side], upperArmTwistMotion(activeClip, shoulderPhase, side), step)
+      }
+    }
+    controller.clavicles[0].rotation.set(0, clavicleAngles.current[0], 0)
+    controller.clavicles[1].rotation.set(0, clavicleAngles.current[1], 0)
+    controller.armTwists[0].rotation.set(0, upperArmTwists.current[0], 0)
+    controller.armTwists[1].rotation.set(0, upperArmTwists.current[1], 0)
     // Runtime plant-foot lock/IK after the mixer pose, before rendering. Cyclic gaits only lock
     // while the turf speed actually matches their authored stance sweep; otherwise natural 1x
     // playback wins over dragging/pelvis-snapping the short rig.

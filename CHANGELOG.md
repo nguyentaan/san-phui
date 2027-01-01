@@ -1,5 +1,13 @@
 # SÂN PHỦI · Version history
 
+## v0.54.0 - Clavicle render joints and smoother shoulder/waist deformation
+
+- Added `LeftClavicle`/`RightClavicle` between `Spine` and the existing arms at the original shoulder origins; arms remain zero-offset children, preserving rest-world limb anchors and leaving procedural clips and mocap track hierarchies intact.
+- Sleeve vertices now blend across arm, clavicle and spine; torso waist vertices blend smoothly between `Hips` and `Spine`. Weights stay normalized and use the existing skeleton.
+- Added standalone `LeftArmTwist`/`RightArmTwist` branches with gradually blended distal upper-arm skin; the forearm/collider chain remains parented to `Arm`. Axial roll support and damped action-aware clavicle/twist follow-through are tuned in `PLAYER_POSE_CONFIG` (`AssetConfig.ts`). Mocap `Power_Kick_Shot` zeros both procedural layers; keeper offsets remain after proxy sampling.
+- Extended `joint-checks.mjs` to measure both arm surfaces through 0–120° twist (minimum section radius 0.65× rest; max local edge stretch 1.144×), anchor invariance, normalized weights, two meshes and triangle budget. `motion-checks.mjs` covers finite transitions, resets and exact mocap bypass. The visible cream band on home #10's left upper arm is the unchanged `#F6EEE1` armband from the v0.53 base, not exposed skin. The preview shows run, raised arms, both shoulder/armpit angles and keeper poses.
+- Version synced to **0.54.0** in `package.json`, both `package-lock.json` root entries and `index.html`.
+
 ## v0.53.0 - Grounded ankle and toe articulation
 
 - Added render-only ankle and toe joints to the procedural player rig. Boot weights blend from the ankle to the toe; the existing shin-based leg IK and gameplay contact remain unchanged.

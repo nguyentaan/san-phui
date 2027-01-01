@@ -4,6 +4,13 @@
 
 ## Snapshot
 
+### Clavicle/twist and shoulder/hip weights — preview, QA visual gate open
+
+- Feature #2 is in `feat/clavicle-twist-weights`, stacked on draft ankle/toe PR #69 (`d1f81fe`) and prepared as v0.54.0. The user approved continuing the character previews on 2027-01-01; no claim of independent in-match visual sign-off.
+- Cycle 1 independent QA **FAIL**: requested upper-arm twist support was missing; the apparent white sleeve gap needed investigation. Cycle 2 adds `LeftArmTwist`/`RightArmTwist` weighted distal upper-arm branches, shoulder and waist blends, damped action offsets with mocap bypass, and deterministic 0–120-degree deformation checks. The cream strip is the unchanged home #10 armband present in the v0.53.0 baseline, not an exposed seam.
+- Cycle 2 QA found no remaining Major code defect and independently passed build, scoped lint, motion checks, duel, keeper arena (easy/normal/hard) and general browser smoke on `http://127.0.0.1:5192/`. Lead independently ran `node joint-checks.mjs` on this tree (exit 0, all 10 models 6,997–7,787 triangles; twist section-radius ratio ≥0.65, edge stretch ≤1.144). QA's own joint-check command was blocked by its shell allowlist; the standalone feature preview was inspected, but in-match shoulder motion and keeper attachment were **NOT VERIFIED** visually. Keep the separate PR in draft; do not mark P8-08 or G-08 fully PASS on these partial results.
+- Feature preview: `http://127.0.0.1:5192/docs/previews/clavicle-weights.html`; images under `C:\Users\Dell\AppData\Local\Temp\opencode\previews\clavicle-weights-cycle2\`. Feature #3 (live mocap/face/hair) remains in its own clean worktree and has not started.
+
 ### Ankle/toe foot-plant upgrade — preview, not released
 
 - Branch `feat/ankle-toe-footplant` (feature #1 of three requested character upgrades), based on v0.52.0. The user approved the preview; the branch is published but not merged. Feature-version metadata was corrected from a patch number to v0.53.0 per `AGENTS.md`. Preview: `http://127.0.0.1:5191/?animDebug=1`.
@@ -268,6 +275,14 @@ No remote push performed or authorized.
 - QA merge review: **PASS**, no Blocker/Major/Minor; all gates exit 0; balance digests identical to pre-merge; browser-check 26 checks true + 13 screenshots inspected. Report: `docs/reviews/2026-12-30-upstream-merge.md`.
 - Merge commit: `e462ac5` (`Merge origin/main (v0.37.1) into feedback sprint; release v0.38.0`).
 
+## P8-08 — clavicle and upper-arm twist rework (v0.54.0, cycle 2)
+
+- **Cycle 1: FAIL (independent QA).** Major: only clavicles were added; upper-arm twist support was missing from implementation and acceptance text. QA also flagged the visible cream stripe on the home #10 left sleeve. Baseline source inspection identifies it as the pre-existing `WHITE` armband mesh (`#F6EEE1`, `PlayerRig.ts`, same code at base `d1f81fe`), not exposed skin; both run and raised-arm previews retain it.
+- **Cycle 2: implementation rework complete; independent QA pending.** Added standalone `LeftArmTwist`/`RightArmTwist` branches under `Arm`, tapered upper-arm skin weights, tiny damped render-only locomotion/action twist, immediate mocap bypass, and neutral keeper twist branches. The forearm chain remains parented directly to `Arm`. P8-08 now explicitly requires twist support, 0–120° measurement, anchor invariance, two meshes and preview coverage.
+- **Current implementation evidence:** `node joint-checks.mjs` exit 0 across 10 variants, two skinned meshes each, 6,997–7,787 triangles; 36 affected vertices per side, max twist weight 0.26, minimum section-radius ratio 0.65 at 120°, maximum local edge stretch 1.144×. Shoulder/elbow/wrist anchors and keeper proxies are asserted unchanged. `node motion-checks.mjs` exit 0; both procedural offsets report `[0, 0]` for `Power_Kick_Shot`; transition/reset checks pass. Build, scoped lint, check-duel, keeper-arena easy/normal/hard, keeper-scenes and browser-check are recorded in the cycle-2 implementer report; this does **not** constitute QA approval.
+- **Visual evidence:** fresh Chrome/SwiftShader captures at 1800×1100 are in `C:\Users\Dell\AppData\Local\Temp\opencode\previews\clavicle-weights-cycle2\` (`run.png`, `raised.png`, `keeper.png`); each shows full body, left/right shoulder-armpit close-ups and torso/waist. Browser smoke screenshots and `summary.json` are in `browser-smoke\`; summary reports WebGL true, character mesh budget true, pass true and errors empty. Preview served from port 5192.
+- **Status:** not Done; awaiting independent cycle-2 QA. No commit or push.
+
 ## Change history of this log
 
 - 2026-12-29 — Created with baseline audit, metrics, agent setup and initialization log.
@@ -280,3 +295,4 @@ No remote push performed or authorized.
 - 2026-12-31 - Main merged PR #53/#58/#59 at `68c1f3e` (v0.49.0), CI/QA green. Started `fix/post-merge-followups`: PROGRESS refreshed, pitch-relative pass lead, keeper-hold restart mocap fix, browser-check 40x22/goal-staging fix + CDP timeouts/state waits, curly-hair budget fix, docs/version 0.49.1. Merged latest main `bb986ce` (PR #61/#36) cleanly at `15c4f13`; QA PASS; CI (`check`, `levels`) green; browser-check 52/52 checks exit 0; PR #62 merged to main at `5ef3e63`.
 - 2026-12-31 - User reported seeing the old model: their approved model (v0.48.2/v0.48.3 art commits) lived only on local `feature/human-hands` (`3313e1b`, worktree port 5186) and was never merged to main. Started `feature/character-model-v050` from main `bc82497`, merged `feature/human-hands` (v0.50.0): simple haircuts/curtain, footballFace, soft joints, human hands, wrist gloves; resolved conflicts keeping main gameplay/browser-check; `joint-checks`, build, lint, motion-checks, check-duel, keeper-arena (3 difficulties), keeper-scenes and browser-check (52/52 checks) pass; QA PASS; CI green incl. `joint-checks.mjs`; PR #63 merged to main at `0fd957e`.
 - 2026-12-31 - User-approved feature wave from 3 parallel preview tasks + follow-up set-piece bug (user asleep: Lead decided/approved after QA): PR #64 switch assist v0.51.0 `7f7961b`; PR #66 set-piece pass fix v0.51.2 `c48e955`; PR #67 receive leg/handoff fix v0.51.3 `f21594a`; PR #68 pass/receive improvement v0.52.0 `7587a33`; all preview artifacts deleted and preview servers 5174/5176/5187 stopped; 5173 serves main.
+- 2027-01-01 — P8-08 cycle 1 QA FAIL (missing upper-arm twist; visible #10 armband flagged); cycle 2 rework adds independent weighted render twist, deterministic 0–120° geometry/motion checks, updated criterion and fresh previews. Verification passed locally; independent QA pending.

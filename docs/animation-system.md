@@ -15,12 +15,13 @@ slightly stronger lean and arm pump in sprint, snappy pivots and stops).
 `src/game/entities/player/PlayerRig.ts` builds one `FootballPlayer` group per team/number/kit:
 
 - `Hips` → `Spine` → `Head` → `Look` → `Face0…N` expression bones.
-- `Spine` → `LeftArm`/`RightArm` → `LeftForearm`/`RightForearm`.
+- `Spine` → `LeftClavicle`/`RightClavicle` → `LeftArm`/`RightArm` → `LeftForearm`/`RightForearm`, with independent `LeftArmTwist`/`RightArmTwist` render branches below each upper arm.
 - `Hips` → `LeftThigh`/`RightThigh` → `LeftShin`/`RightShin`.
 - Each leg now continues through render-only `Ankle` and `Toe` bones below `Shin`. Boot vertices
-  blend from ankle to toe across the forefoot; socks remain on `Shin`. Other vertices are rigidly
-  weighted or use the existing short blended joint transitions on the shared skinned mesh and ink
-  outline mesh. Materials, geometry and skeleton are cached and cloned per player.
+  blend from ankle to toe across the forefoot; socks remain on `Shin`. Each clavicle occupies the
+  former arm origin and the arm is its zero-offset child, preserving arm/forearm/wrist rest-world
+  anchors. Twist bones do not parent the forearm chain; a smoothly tapered share of distal upper-arm skin follows each branch. Sleeves and the torso waist use normalized multi-bone blends on the shared skinned mesh
+  and ink outline mesh. Materials, geometry and skeleton are cached and cloned per player.
 
 Consequences for animation:
 
@@ -164,6 +165,13 @@ and speed derivatives were used raw. The state machine now guards transitions:
   `Thigh`/`Shin` chain toward it. If the hip is too high for the locked foot, the pelvis sinks by
   at most 4 cm per frame with the mixer rewriting height next frame; larger mismatches are
   rejected by the feasibility gate instead of dragging the body.
+- **Render-only shoulder and upper-arm follow-through.** `PlayerModel` applies small damped clavicle
+  and axial upper-arm twist offsets after the mixer for locomotion and procedural kick/pass poses;
+  transitions and idle settle smoothly. Mocap `Power_Kick_Shot` zeros both procedural layers without
+  altering its sampled arm pose. `KeeperRig` applies subtle action-aware clavicle offsets only after
+  sampling its glove/limb proxies, leaving collider and held-ball anchors fixed; keeper twist bones
+  remain neutral. Tuning lives in `PLAYER_POSE_CONFIG` (`AssetConfig.ts`). No clip hierarchy, root motion or
+  gameplay action timing changes.
 - **Teleport-safe plant locks (handoff/receive/restart fix).** Plant locks are world-space, so a
   handoff that moves the rig in one step (pass reception swap, Q switch, restart placement) must
   not keep or seed a lock at the old spot. `FootPlantIK` reads the root from the current frame's
@@ -270,7 +278,7 @@ match bundle; `root.userData.animationState.source` reports `'mocap:Power_Kick_S
   changes to pass/kick physics or timing. Existing action clips are byte-for-byte equivalent in
   timing (`ACTION_DURATION`, `STRIKE_TIMING`, `CONTACT_TIME` unchanged).
 - No character model, hair, clothing, proportions, camera or map changes.
-- No rig extension (no new ankle/toe bones), no mocap locomotion data, no raw FBX in the repo.
+- No mocap locomotion data or raw FBX in the repo.
 - `AnimationDebugPage` plays the authored clips in place for inspection; runtime foot-lock IK is
   not applied on that stage because the debug actor does not travel over the pitch.
 
@@ -308,9 +316,8 @@ Run in the worktree:
 
 Known limits / follow-ups:
 
-- The rig's rigid single-bone skinning and missing ankle bone mean planted feet lock at the sole
-  reference point but shoe pitch still follows the shin; a future rig pass can add `Foot` bones
-  and foot-roll IK without changing silhouettes.
+- Planted feet lock at the sole reference point; ankle/toe orientation is render-only and the
+  gameplay IK/contact chain remains `Thigh`/`Shin`.
 - Because the short semi-chibi legs cannot plant at arcade run/sprint speeds without spinning
   them faster than 1x, locomotion now prioritizes natural 1x cadence; feet can slide somewhat at
   top speed and cyclic gait IK is skipped when the turf speed does not match the authored stance

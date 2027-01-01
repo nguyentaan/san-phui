@@ -1,6 +1,7 @@
 import * as THREE from 'three'
 import { BODY, HEAD_CENTER } from './PlayerRig'
 import { STRIKE_CONTACT } from '../../core/GameConfig'
+import { PLAYER_POSE_CONFIG } from '../../core/AssetConfig'
 import type { PlayerAnimation } from '../../../shared/types/animation'
 import type { AnimationEvent, AnimationMarker, ClipEvents } from './AnimationEvents'
 import {
@@ -48,6 +49,38 @@ export function syncStrideTimeScale(action: THREE.AnimationAction, clip: StrideC
 export function additiveLeanWeight(speed: number): number {
   const value = Number.isFinite(speed) ? Math.max(0, speed) : 0
   return THREE.MathUtils.clamp(value / STRIDE_SYNC.leanFullSpeed, 0, 1)
+}
+
+/** Small render-only shoulder-girdle follow-through; deliberately excluded from mocap Power_Kick. */
+export function clavicleMotion(clip: ClipName, phase: number, side: 0 | 1, powerKick = false): number {
+  if (powerKick) return 0
+  const wave = Math.sin(phase * Math.PI * 2)
+  if (clip === 'walk' || clip === 'jog' || clip === 'run' || clip === 'sprint' || clip in GAITS) {
+    const value = PLAYER_POSE_CONFIG.clavicle.locomotion[side] * wave
+    return Math.abs(value) < 1e-12 ? 0 : value
+  }
+  if (clip === 'kick' || clip === 'pass') {
+    const coil = Math.sin(phase * Math.PI)
+    const value = PLAYER_POSE_CONFIG.clavicle.action[side] * coil
+    return Math.abs(value) < 1e-12 ? 0 : value
+  }
+  return 0
+}
+
+/** Small render-only axial upper-arm roll; Power_Kick leaves the sampled arm pose exact. */
+export function upperArmTwistMotion(clip: ClipName, phase: number, side: 0 | 1, powerKick = false): number {
+  if (powerKick) return 0
+  const locomotion = clip === 'walk' || clip === 'jog' || clip === 'run' || clip === 'sprint' || clip in GAITS
+  const action = clip === 'kick' || clip === 'pass'
+  if (!locomotion && !action) return 0
+  const values = locomotion ? PLAYER_POSE_CONFIG.upperArmTwist.locomotion : PLAYER_POSE_CONFIG.upperArmTwist.action
+  const wave = Math.sin(phase * (locomotion ? Math.PI * 2 : Math.PI))
+  const value = values[side] * wave
+  return Math.abs(value) < 1e-12 ? 0 : value
+}
+
+export function dampClavicleAngle(current: number, target: number, dt: number): number {
+  return dt > 0 ? THREE.MathUtils.damp(current, target, PLAYER_POSE_CONFIG.clavicle.damping, Math.min(dt, 0.05)) : current
 }
 
 /** Actual ground speed between consecutive visual positions, ignoring teleports/restart placements. */
