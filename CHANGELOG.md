@@ -1,5 +1,17 @@
 # SÂN PHỦI · Version history
 
+## v0.60.0 - Keeper footwork and distribution polish
+
+- Distance-synchronised support and swing phases use a two-link leg solve and independently level the boots. Lateral steps close the stance without crossing; forward and retreat steps move with the real body speed. Near a live ball and during a committed save the keeper returns to the original contact pose.
+- Distinguish the five existing delivery styles with a planted support leg, trailing-foot weight transfer, an open side-foot ground pass, an extended punt instep and soft post-release wrist accents. Release timing, held-ball anchor, target selection and velocity are unchanged.
+- Added world-space support-foot measurements on both teams, distribution pose and contact checks, and the two new goalkeeper presentation scripts to CI. No assets, geometry or dependencies added.
+
+## v0.59.0 - Goalkeeper dive and recovery polish
+
+- Anticipating arms, shoulder and hip drive, and trailing-leg takeoff make low and high dives flow more naturally. A free hand braces on the turf as the keeper tucks a knee and gets back to ready; catches keep both hands around the ball.
+- A detached presentation timeline lets an interrupted dive finish after a goal while actual keeper motion and collision anchors remain frozen. Kickoff state and save physics are unchanged.
+- Added deterministic render-pose and frozen-result tests and a real match browser recovery check. No new mesh, texture, animation asset or dependency.
+
 ## v0.58.0 - Living neighbourhood ambience
 
 - Two scooters with seated low-poly helmeted riders circulate on the actual closed road loop in separate right-hand lanes, ease around corners and yield at a crossing. One existing parked scooter is reused as active scenery; no traffic colliders, pathfinding, moving lights or additional shadow casters.

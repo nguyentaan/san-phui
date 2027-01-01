@@ -24,7 +24,12 @@ export function Goalkeeper({ x, pitch }: { x: number; pitch: PitchConfig }) {
   const motion = useMemo(() => Object.assign(new KeeperMotion(), {
     line:halfLength, halfWidth, height:pitch.goalHeight,
   }), [halfLength,halfWidth,pitch.goalHeight])
-  const rig = useMemo(() => createKeeper(team === 1 ? 'coral' : 'mint'), [team])
+  const resultPose = useRef<{ motion: KeeperMotion | null; elapsed: number } | null>(null)
+  const rig = useMemo(() => {
+    const model = createKeeper(team === 1 ? 'coral' : 'mint')
+    model.root.name = team === 1 ? 'home-keeper-visual' : 'away-keeper-visual'
+    return model
+  }, [team])
   // Hidden in the close-up of a special shot, so no one stands before the lens.
   const closeUp = useStore(match, state => !!state.special)
   useEffect(() => () => disposeSkeletons(rig.root), [rig])
@@ -36,9 +41,28 @@ export function Goalkeeper({ x, pitch }: { x: number; pitch: PitchConfig }) {
     if (team === 1) gameRuntime.homeMotion = motion
     else gameRuntime.awayMotion = motion
     const stopped = playStopped()
-    if (!stopped) motion.update(gameRuntime, Math.abs(x), pitch.goalWidth, world.timestep, stopped,
-      team === 1 ? 1 : keeperSkill(), team)
-    rig.pose(motion, x)
+    if (!stopped) {
+      resultPose.current = null
+      motion.update(gameRuntime, Math.abs(x), pitch.goalWidth, world.timestep, stopped,
+        team === 1 ? 1 : keeperSkill(), team)
+      rig.pose(motion, x)
+    } else {
+      // Freeze simulation/collision anchors exactly as before. Only the visible
+      // model completes the committed dive while the result camera is playing.
+      if (!resultPose.current) {
+        rig.pose(motion, x)
+        resultPose.current = {
+          motion: match.getState().phase.kind === 'result' ? motion.forkResultPresentation() : null,
+          elapsed: 0,
+        }
+      }
+      const presentation = resultPose.current
+      if (presentation.motion && !match.getState().paused) {
+        presentation.elapsed += world.timestep
+        presentation.motion.advanceResultPresentation(world.timestep)
+        rig.pose(presentation.motion, x, false, Math.min(1, presentation.elapsed / 0.16), world.timestep)
+      }
+    }
     const hands = x < 0 ? gameRuntime.homeHands : gameRuntime.awayHands
     hands.lerpVectors(rig.sides[0].hand, rig.sides[1].hand, 0.5)
     const diving = motion.locked && motion.reach > 0.2

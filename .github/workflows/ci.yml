@@ -22,6 +22,8 @@ jobs:
       - run: npm run lint
       - run: npm run build
       - run: node joint-checks.mjs
+      - run: node check-keeper-footwork.mjs
+      - run: node check-keeper-presentation.mjs
       - run: node check-duel.mjs
 
   levels:

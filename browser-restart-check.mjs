@@ -275,18 +275,27 @@ async function main() {
   step('verify goalkeeper faces the delivery')
   const keeper=await evaluate(`(async()=>{
     const M=await import('/src/game/systems/Match.ts'),g=window.__sanPhuiRuntime,{inputManager}=await import('/src/game/controls/InputManager.ts')
+    const {getDevScene}=await import('/src/game/core/DevInspector.ts')
     const raf=()=>Promise.race([new Promise(r=>requestAnimationFrame(r)),new Promise(r=>setTimeout(r,250))])
     inputManager.hold('KeyS');for(let n=0;n<5;n++)await raf();inputManager.release('KeyS')
-    let best=null,released=false
+    let best=null,released=false,support=null
     const end=performance.now()+15000
     while(performance.now()<end) {
       const m=g.homeMotion
-      if(m?.distributionAngle!=null&&m.delivery)best={heading:m.distributionAngle,yaw:m.yaw,alignment:Math.cos(m.yaw+Math.PI/2-m.distributionAngle)}
+      if(m?.distributionAngle!=null&&m.delivery){
+        best={heading:m.distributionAngle,yaw:m.yaw,alignment:Math.cos(m.yaw+Math.PI/2-m.distributionAngle)}
+        const root=getDevScene()?.scene.getObjectByName('home-keeper-visual'),ankle=root?.getObjectByName('LeftAnkle')
+        if(ankle && m.windup>.5){
+          const p=ankle.position.clone().set(0,-.072,.04)
+          ankle.localToWorld(p)
+          support={y:p.y,windup:m.windup,delivery:m.delivery}
+        }
+      }
       if(M.match.getState().phase.kind==='playing'){released=true;break}
       await raf()
     }
     inputManager.clearHeld()
-    return {best,released}
+    return {best,released,support}
   })()`)
   summary.keeper=keeper;summary.checks.keeperDelivery=keeper.released&&keeper.best?.alignment>.999
   if(!summary.checks.keeperDelivery)throw new Error(JSON.stringify(keeper))
