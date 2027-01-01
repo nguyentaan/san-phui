@@ -20,6 +20,10 @@ const autoServe = !args.includes('--no-serve')
 const timeOfDay = option('--time', 'night')
 const mapId = option('--map', 'saigon-night')
 const street = mapId === 'saigon-street'
+const matchOnly = args.includes('--match-only')
+const livingCheck = args.includes('--living-check')
+const tetEnabled = !args.includes('--tet-off')
+if (!tetEnabled && !matchOnly) throw new Error('--tet-off requires --match-only')
 if (!['saigon-night', 'saigon-street'].includes(mapId)) throw new Error('Unknown map')
 if (!['day', 'night'].includes(timeOfDay)) throw new Error('Use --time day or --time night')
 const sleep = ms => new Promise(r => setTimeout(r, ms))
@@ -214,51 +218,54 @@ async function main() {
     Object.entries(flags).forEach(([k,v])=>target.searchParams.set(k,v))
     await send('Page.navigate',{url:target.toString()})
   }
-  step('Tet lobby desktop / phone')
-  await setUrl({tet:'1',intro:'0',skipLobby:'0',time:timeOfDay === 'day' ? 'night' : 'day'})
-  await waitFor(()=>evaluate("!!document.querySelector('.street-lobby[data-tet=true]')"))
-  await evaluate(`(()=>{const select=document.querySelector('.lobby-map-select select');select.value='${mapId}';select.dispatchEvent(new Event('change',{bubbles:true}));return true})()`)
-  await waitFor(()=>evaluate(`document.querySelector('.street-lobby')?.dataset.map==='${mapId}'`))
-  summary.selectedMap=await evaluate(`localStorage.getItem('san-phui-map')`)
-  await evaluate(`document.querySelector('.lobby-time-select button:${timeOfDay==='day'?'first':'last'}-child').click()`)
-  await waitFor(()=>evaluate(`document.querySelector('.street-lobby').dataset.time==='${timeOfDay}'`))
-  summary.selected=await evaluate(`localStorage.getItem('san-phui-time-of-day')`)
-  // Reload without the preview override to verify storage actually drives the choice.
-  await setUrl({tet:'1',intro:'0',skipLobby:'0'})
-  await waitFor(()=>evaluate(`document.querySelector('.street-lobby')?.dataset.time==='${timeOfDay}'`))
-  await evaluate(`Promise.all([document.fonts.load('700 italic 24px "Tet Display"'),document.fonts.load('700 24px "Tet Serif"'),document.fonts.load('700 24px "Tet Body"')]).then(()=>true)`)
-  await sleep(240)
-  if (street) await evaluate(`(async()=>{const img=new Image();img.src='/maps/saigon-street/poster-${timeOfDay}.webp';await img.decode();return img.naturalWidth>0})()`)
-  await shot('tet-lobby.png')
   const inspectLobby=()=>evaluate(`(()=>{const root=document.querySelector('.street-lobby'),cta=root?.querySelector('.lobby-cta'),r=cta?.getBoundingClientRect(),mr=root?.querySelector('.lobby-map-select select')?.getBoundingClientRect();return {theme:root?.dataset.tet,map:root?.dataset.map,mapValue:root?.querySelector('.lobby-map-select select')?.value,mapControl:!!mr&&mr.left>=0&&mr.right<=innerWidth&&mr.bottom<=innerHeight,height:mr?.height,coarse:matchMedia('(pointer:coarse)').matches,glbs:performance.getEntriesByType('resource').filter(e=>e.name.endsWith('.glb')).length,time:root?.dataset.time,active:root?.querySelector('.lobby-time-select button[aria-pressed=true]')?.textContent.trim(),mascot:!!root?.querySelector('.tet-goat'),canvas:!!document.querySelector('canvas'),cta:!!r&&r.right<=innerWidth+2&&r.left>=-2&&r.bottom<=innerHeight+2,scrollWidth:root?.scrollWidth,viewport:innerWidth,displayFont:Array.from(document.fonts).some(f=>f.family.includes('Tet Display')&&f.status==='loaded'), poster:getComputedStyle(root.querySelector('.lobby-scene')).backgroundImage.includes('${street ? (timeOfDay === 'day' ? 'poster-day.webp' : 'poster-night.webp') : (timeOfDay === 'day' ? 'saigon-poster-day.webp' : 'saigon-poster.webp')}')}})()`)
-  summary.lobby.desktop=await inspectLobby()
-  await send('Emulation.setDeviceMetricsOverride',{width:844,height:390,deviceScaleFactor:1,mobile:false})
-  await shot('tet-lobby-landscape.png');summary.lobby.landscape=await inspectLobby()
-  await send('Emulation.setDeviceMetricsOverride',{width:390,height:844,deviceScaleFactor:1,mobile:false})
-  await shot('tet-lobby-portrait.png');summary.lobby.portrait=await inspectLobby()
-  await send('Emulation.setDeviceMetricsOverride',{width:1280,height:800,deviceScaleFactor:1,mobile:false})
-  if (args.includes('--lobby-only')) {
-    const desktop = summary.lobby.desktop
-    summary.checks = {
-      selected: desktop.map === mapId && desktop.mapValue === mapId && desktop.time === timeOfDay,
-      poster: desktop.poster && desktop.glbs === 0 && !desktop.canvas,
-      phone: [summary.lobby.landscape,summary.lobby.portrait].every(l=>l.cta&&l.mapControl&&(!args.includes('--touch')||(l.coarse&&l.height>=44))),
+  if (!matchOnly) {
+    step('Tet lobby desktop / phone')
+    await setUrl({tet:'1',intro:'0',skipLobby:'0',time:timeOfDay === 'day' ? 'night' : 'day'})
+    await waitFor(()=>evaluate("!!document.querySelector('.street-lobby[data-tet=true]')"))
+    await evaluate(`(()=>{const select=document.querySelector('.lobby-map-select select');select.value='${mapId}';select.dispatchEvent(new Event('change',{bubbles:true}));return true})()`)
+    await waitFor(()=>evaluate(`document.querySelector('.street-lobby')?.dataset.map==='${mapId}'`))
+    summary.selectedMap=await evaluate(`localStorage.getItem('san-phui-map')`)
+    await evaluate(`document.querySelector('.lobby-time-select button:${timeOfDay==='day'?'first':'last'}-child').click()`)
+    await waitFor(()=>evaluate(`document.querySelector('.street-lobby').dataset.time==='${timeOfDay}'`))
+    summary.selected=await evaluate(`localStorage.getItem('san-phui-time-of-day')`)
+    // Reload without the preview override to verify storage actually drives the choice.
+    await setUrl({tet:'1',intro:'0',skipLobby:'0'})
+    await waitFor(()=>evaluate(`document.querySelector('.street-lobby')?.dataset.time==='${timeOfDay}'`))
+    await evaluate(`Promise.all([document.fonts.load('700 italic 24px "Tet Display"'),document.fonts.load('700 24px "Tet Serif"'),document.fonts.load('700 24px "Tet Body"')]).then(()=>true)`)
+    await sleep(240)
+    if (street) await evaluate(`(async()=>{const img=new Image();img.src='/maps/saigon-street/poster-${timeOfDay}.webp';await img.decode();return img.naturalWidth>0})()`)
+    await shot('tet-lobby.png')
+    summary.lobby.desktop=await inspectLobby()
+    await send('Emulation.setDeviceMetricsOverride',{width:844,height:390,deviceScaleFactor:1,mobile:false})
+    await shot('tet-lobby-landscape.png');summary.lobby.landscape=await inspectLobby()
+    await send('Emulation.setDeviceMetricsOverride',{width:390,height:844,deviceScaleFactor:1,mobile:false})
+    await shot('tet-lobby-portrait.png');summary.lobby.portrait=await inspectLobby()
+    await send('Emulation.setDeviceMetricsOverride',{width:1280,height:800,deviceScaleFactor:1,mobile:false})
+    if (args.includes('--lobby-only')) {
+      const desktop = summary.lobby.desktop
+      summary.checks = {
+        selected: desktop.map === mapId && desktop.mapValue === mapId && desktop.time === timeOfDay,
+        poster: desktop.poster && desktop.glbs === 0 && !desktop.canvas,
+        phone: [summary.lobby.landscape,summary.lobby.portrait].every(l=>l.cta&&l.mapControl&&(!args.includes('--touch')||(l.coarse&&l.height>=44))),
+      }
+      summary.pass = Object.values(summary.checks).every(Boolean)
+      writeFileSync(join(outDir,'summary.json'),JSON.stringify(summary,null,2))
+      console.log(JSON.stringify(summary.checks))
+      if (!summary.pass) process.exitCode=1
+      return
     }
-    summary.pass = Object.values(summary.checks).every(Boolean)
-    writeFileSync(join(outDir,'summary.json'),JSON.stringify(summary,null,2))
-    console.log(JSON.stringify(summary.checks))
-    if (!summary.pass) process.exitCode=1
-    return
   }
   step('5v5 Tet kickoff')
-  await evaluate("document.querySelector('.lobby-cta').click()")
+  if (matchOnly) await setUrl({tet:tetEnabled?'1':'0',intro:'0',skipLobby:'1',map:mapId,time:timeOfDay})
+  else await evaluate("document.querySelector('.lobby-cta').click()")
   await waitFor(()=>evaluate("!!document.querySelector('canvas') && !!window.__sanPhuiRuntime && !document.getElementById('loading')"))
   // Entering from the lobby removes the old loading card before the canvas mounts.
   // Wait for the actual WebGL scene and a composed 5v5 frame, not only the canvas DOM.
   await waitFor(()=>evaluate(`(async()=>{
     const {getDevScene}=await import('/src/game/core/DevInspector.ts')
     const b=getDevScene()
-    return !!b?.scene.getObjectByName('tet-dinh-mui-decor')&&b.gl.info.render.triangles>100000&&(!${street}||!!b.scene.getObjectByName('saigon-street-buildings'))
+    return !!b&&!!b.scene.getObjectByName('tet-dinh-mui-decor')===${tetEnabled}&&!!b.scene.getObjectByName('neighbourhood-wrap')&&b.gl.info.render.triangles>100000&&(!${street}||!!b.scene.getObjectByName('saigon-street-buildings'))
   })()`), 90000)
   await sleep(450)
   summary.rendered=await evaluate(`(async()=>{
@@ -266,15 +273,98 @@ async function main() {
     const b=getDevScene();if(!b)return null
     const m=b.scene.getObjectByName('tet-dinh-mui-decor')
     const streetMesh=b.scene.getObjectByName('saigon-street-buildings')
-    return {streetTriangles:streetMesh?.geometry.index.count/3||0,glbs:performance.getEntriesByType('resource').filter(e=>e.name.endsWith('.glb')).length,background:m?.material?.color ? b.gl.getClearColor(m.material.color.clone()).getHexString() : null,drawCalls:b.gl.info.render.calls,triangles:b.gl.info.render.triangles,decorTriangles:m?.geometry.attributes.position.count/3, name:m?.name, webgl:!b.gl.getContext().isContextLost()}
+    return {wrapTriangles:b.scene.getObjectByName('neighbourhood-wrap')?.geometry.index.count/3||0,streetTriangles:streetMesh?.geometry.index.count/3||0,glbs:performance.getEntriesByType('resource').filter(e=>e.name.endsWith('.glb')).length,background:b.gl.getClearColor(b.scene.getObjectByName('neighbourhood-wrap').material.color.clone()).getHexString(),drawCalls:b.gl.info.render.calls,triangles:b.gl.info.render.triangles,decorTriangles:m?m.geometry.attributes.position.count/3:0, name:m?.name, webgl:!b.gl.getContext().isContextLost()}
   })()`)
   await shot('tet-match.png')
+  if(livingCheck){
+    step('living neighbourhood movement and performance')
+    // Hold the imported module handles in the page. Subsequent CDP evaluations
+    // return synchronous values, avoiding async promise collection at pause/remount.
+    await evaluate(`(async()=>{
+      const {getDevScene}=await import('/src/game/core/DevInspector.ts')
+      const M=await import('/src/game/systems/Match.ts')
+      const snapshot=()=>{
+        const b=getDevScene(),s=b.scene
+        const a=s.getObjectByName('ambient-scooter-a'),d=s.getObjectByName('ambient-scooter-b'),f=s.getObjectByName('ambient-flag'),w=s.getObjectByName('ambient-wires'),p=s.getObjectByName('ambient-steam')
+        const arm=s.getObjectByName('npc-4-arm-1'),glass=s.getObjectByName('npc-8-arm-1'),vendor=s.getObjectByName('npc-14-arm-1')
+        if(!a||!d||!f||!w||!p||!arm||!glass||!vendor)return null
+        return {a:a.position.toArray(),b:d.position.toArray(),flag:f.geometry.attributes.position.getZ(10),
+          wire:w.geometry.attributes.position.getZ(18),steam:p.material.uniforms.time.value,glow:!!s.getObjectByName('ambient-shop-glow'),
+          clap:arm.rotation.x,drink:glass.rotation.x,vendor:vendor.rotation.x,pose:arm.rotation.z}
+      }
+      window.__livingCheck={
+        snapshot,
+        pause:value=>{if(M.match.getState().paused!==value)M.togglePause();return M.match.getState().paused},
+        score:()=>{M.resumePlay();M.score('goal');return M.match.getState().phase.kind},
+        reset:()=>{M.resetPlay();return true},
+        closeUp:()=>{
+          const b=getDevScene(),c=b.camera.clone(),p=b.scene.getObjectByName('ambient-scooter-a')
+          const pos=p.position
+          c.position.set(pos.x+(pos.x<0?5.5:-5.5),3.8,pos.z+6);c.lookAt(pos.x,1.0,pos.z);c.fov=42;c.zoom=1;c.updateProjectionMatrix()
+          b.gl.render(b.scene,c);return b.gl.domElement.toDataURL('image/png').split(',')[1]
+        },
+        geometry:()=>{
+          const b=getDevScene(),root=b.scene.getObjectByName('living-neighbourhood')
+          let meshes=0,triangleCount=0,points=0,shadow=0
+          root.traverseVisible(o=>{if(o.isMesh){meshes++;triangleCount+=(o.geometry.index?.count??o.geometry.attributes.position.count)/3;if(o.castShadow)shadow++}else if(o.isPoints)points+=o.geometry.attributes.position.count})
+          return {meshes,triangleCount,points,shadow}
+        }
+      }
+      return true
+    })()`)
+    const snapshot=()=>evaluate('window.__livingCheck.snapshot()',false)
+    const same=(a,b)=>JSON.stringify(a)===JSON.stringify(b)
+    const distance=(a,b)=>Math.hypot(a[0]-b[0],a[2]-b[2])
+    const first=await snapshot()
+    if(!first)throw new Error('Missing living scenery or crowd joints')
+    let moving
+    await waitFor(async()=>{moving=await snapshot();return !!moving&&moving.steam>first.steam+.18&&distance(first.a,moving.a)>.18&&Math.abs(first.flag-moving.flag)>.0001&&Math.abs(first.wire-moving.wire)>.0001&&Math.abs(first.vendor-moving.vendor)>.0001},35000)
+    summary.living={first,moving,traffic:distance(first.a,moving.a),wind:Math.abs(first.flag-moving.flag),nightGlow:moving.glow}
+    const pause=value=>evaluate(`window.__livingCheck.pause(${value})`,false)
+    await pause(true);await sleep(350)
+    const frozen=await snapshot();await sleep(750);const frozen2=await snapshot()
+    summary.living.paused=same(frozen,frozen2)
+    await send('Emulation.setEmulatedMedia',{features:[{name:'prefers-reduced-motion',value:'reduce'}]})
+    await sleep(300);await pause(false);await sleep(350)
+    const reduced=await snapshot();await sleep(700);summary.living.reduced=same(reduced,await snapshot())
+    await send('Emulation.setEmulatedMedia',{features:[{name:'prefers-reduced-motion',value:'no-preference'}]})
+    await waitFor(async()=>{const v=await snapshot();return v.steam>reduced.steam+.10},25000)
+    await evaluate('window.__livingCheck.score()',false)
+    let cheer
+    await waitFor(async()=>{cheer=await snapshot();return cheer.clap<-.65},30000)
+    summary.living.clap=cheer.clap
+    await evaluate('window.__livingCheck.reset()',false)
+    await sleep(400)
+    // Actual WebGL close view follows a moving scooter for visual review.
+    summary.living.geometry=await evaluate('window.__livingCheck.geometry()',false)
+    const data=await evaluate('window.__livingCheck.closeUp()',false)
+    const f=join(outDir,'ambient-scooter.png');writeFileSync(f,Buffer.from(data,'base64'));summary.screenshots.push(f)
+  }
+  if (args.includes('--venue-views') || args.includes('--road-views')) {
+    step('render real venue from the sidelines and ends')
+    const views=args.includes('--road-views')?[
+      ['left-end',-16.5,18,-16.5,2,5.4,48],
+      ['road-corner',-23,14,-30,-21,15,65],
+      ['venue-layout',0,42,0,-6,35,65],
+    ]:[['left-end',-16.5,18,-16.5,2,5.4,48],['right-end',16.5,18,16.5,2,5.4,48],
+      ['reverse',0,-10.5,0,3,5.4,48],['venue-wide',0,21,0,-4,9,65]]
+    for (const [name,x,z,tx,tz,y,fov] of views) {
+      const data=await evaluate(`(async()=>{
+        const {getDevScene}=await import('/src/game/core/DevInspector.ts')
+        const b=getDevScene(),c=b.camera.clone()
+        c.position.set(${x},${y},${z});c.lookAt(${tx},1.5,${tz});c.fov=${fov};c.zoom=1;c.updateProjectionMatrix()
+        b.gl.render(b.scene,c);return b.gl.domElement.toDataURL('image/png').split(',')[1]
+      })()`)
+      const file=join(outDir,name+'.png')
+      writeFileSync(file,Buffer.from(data,'base64'));summary.screenshots.push(file)
+    }
+  }
   if(args.includes('--poster')){
     step('render clean poster from existing 3D scene')
     const data=await evaluate(`(async()=>{
       const {getDevScene}=await import('/src/game/core/DevInspector.ts')
       const b=getDevScene(), c=b.camera.clone()
-      if (${street}) { c.position.set(-4.6,4.7,-.5);c.lookAt(-3.2,3.4,-21);c.fov=47 }
+      if (${street}) { c.position.set(-7,7.7,19.5);c.lookAt(-2,2.2,-12);c.fov=62 }
       else { c.position.set(-9,5.4,21);c.lookAt(-1.5,2.4,-10);c.fov=48 }
       c.updateProjectionMatrix()
       const hidden=[]
@@ -286,6 +376,21 @@ async function main() {
     })()`)
     writeFileSync(join(outDir,'tet-poster.png'),Buffer.from(data,'base64'))
     summary.screenshots.push(join(outDir,'tet-poster.png'))
+  }
+  if(matchOnly){
+    const r=summary.rendered
+    summary.checks={match:r?.webgl&&r.triangles>100000&&r.triangles<=200000&&r.drawCalls<=200,
+      wrap:r.wrapTriangles>600&&r.wrapTriangles<=1200,
+      map:street?r.streetTriangles===10905&&r.glbs===4:r.streetTriangles===0&&r.glbs===0,
+      time:r.background===(timeOfDay==='day'?'8fd0f5':'151c3b'),
+      tet:tetEnabled?r.decorTriangles>0&&r.decorTriangles<13000:r.decorTriangles===0,
+      noAppErrors:summary.errors.every(e=>typeof e==='object'&&typeof e.url==='string'&&/fonts\.(googleapis|gstatic)\.com/.test(e.url))}
+    if(livingCheck) summary.checks.living=summary.living.traffic>.18&&summary.living.wind>0&&summary.living.paused&&summary.living.reduced&&summary.living.clap<-.65&&summary.living.nightGlow===(timeOfDay==='night')&&summary.living.geometry.triangleCount<4500&&summary.living.geometry.shadow===0
+    summary.pass=Object.values(summary.checks).every(Boolean)
+    writeFileSync(join(outDir,'summary.json'),JSON.stringify(summary,null,2))
+    console.log(JSON.stringify({checks:summary.checks,rendered:r,living:summary.living,errors:summary.errors},null,2))
+    if(!summary.pass)process.exitCode=1
+    return
   }
   step('theme opt-out')
   await setUrl({tet:'0',skipLobby:'0',intro:'0'})

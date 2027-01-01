@@ -1,5 +1,18 @@
 # SÂN PHỦI · Version history
 
+## v0.58.0 - Living neighbourhood ambience
+
+- Two scooters with seated low-poly helmeted riders circulate on the actual closed road loop in separate right-hand lanes, ease around corners and yield at a crossing. One existing parked scooter is reused as active scenery; no traffic colliders, pathfinding, moving lights or additional shadow casters.
+- Existing spectator skeletons add staggered sipping, vendor serving gestures and chest-height claps triggered by goals. No new audience rig, texture or draw.
+- Animated fixed-edge flag and central wire spans, eight GPU steam points from the food cart/phở shop, and night-only warm decals under storefront lighting. The ambient frame callback uses fixed geometry, no per-frame React state, and stops on pause or reduced motion. Cloth and wires update at 20 Hz.
+- Deterministic traffic-envelope, separation and stop checks; real browser movement, goal, pause, reduced-motion and render-budget evidence.
+
+## v0.57.0 - Two distinct, fully framed neighbourhoods
+
+- Hẻm Sài Gòn now has a newer emerald striped artificial-turf surface, clay-coloured runoff, covered spectator stands, original GLB shopfronts and a layered apartment district. Sân khu phố keeps its leafy, lived-in turf and planted side courts.
+- Both maps gain a closed access-road loop behind the shop/house rows, continuous kerbs, sidewalks and crosswalks. Buildings and street furniture are set back from the travel lanes. Quiet corner gardens and a dedicated motorbike parking parcel provide useful open space; residential facades have no repeated shop signs. A low, hazy skyline supplies distant depth. A compact deterministic facade atlas renders the entire neighbourhood in one mesh; no generated external asset, extra light, new dependency or additional model download.
+- Added geometric coverage checks and actual browser venue views (normal, both ends, reverse and wide), preserving day/night, Tết, map choice and existing football behaviour.
+
 ## v0.56.1 - Face the ball at every ground restart
 
 - A throw-in, corner or keeperless clearance taker now stands 0.64 m behind the stationary ball in the actual selected delivery direction, looking towards it. The small runoff outside the painted line is available only for the designated dead-ball taker, with the normal B40 fence clearance preserved. Direct shots and changes of aim update the stance rather than leaving the player facing away. Both teams use the same geometry.

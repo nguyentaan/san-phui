@@ -12,6 +12,16 @@ This file is the verification contract for every requirement in `GOAL.md`. QA mu
 
 ## Global quality gates (apply to every task)
 
+### N7 — Living neighbourhood
+- N7-01 (A + M): exactly two low-poly scooters circulate on opposite right-hand lanes, slow for corners and briefly yield. Validate the entire oriented bike envelope against the existing roads, no teleport between segments, and separation over a five-minute route sample. No physics bodies, pitch interference or extra shadow casters.
+- N7-02 (R + M): the existing two-draw crowd sips, gestures and claps after a genuine match result; flag and central wires move with fixed anchors, one eight-point steam emitter and static warm shop glow only at night. Pause and reduced-motion freeze the ambient layer.
+- N7-03 (A + M): build, lint and regression checks pass; 5v5 with Tết remains within 200 draws / 200,000 triangles on both venues. No new GLBs, generated imagery, runtime dependency, dynamic light, or per-frame React state. Capture actual browser movement, pause, reduced-motion and goal evidence.
+
+### N6 — Distinct venues and continuous streets
+- N6-01 (R + M): garden venue retains leaf shade, worn green turf and open landscaped courts; market venue uses emerald striped turf, covered spectator benches, detailed GLB shops and a taller apartment roofline. Both keep the same field geometry, rules, controls and cameras.
+- N6-02 (A + M): a connected four-sided road loop with sidewalk setbacks and a clear parking entrance; check both actual GLB bounds and procedural/legacy house bounds for intersection. Planned corner gardens/parking, no repeated painted business labels on background houses, quiet distant silhouette. Check 3,240 horizontal rays per venue and real rendered centre, goal-end and elevated street-layout views. No new scenery inside the fence or normal camera volume.
+- N6-03 (A + M): both time choices and Tết opt-out remain functional; no extra model downloads, no added shadow pass, 5v5 ≤200 calls / 200,000 triangles. Build, lint, duel, map/theme and browser checks pass. Update lobby stills from actual game renders.
+
 ### RST-01 — Restart taker stance
 - Ground line/corner/keeperless clearance: the ball is 0.64 m in front of the taker, aligned with the selected delivery direction, clear of the body and of the B40 fence. Both teams and every pitch size are covered; normal movement bounds resume after release.
 - Keeper-held releases face the actual throw/punt; held-ball positioning, launch power, genuine second-touch/area violations, no-timeout timing and kickoffs remain intact. Build, duel, levels, keeper and targeted browser evidence must be checked.

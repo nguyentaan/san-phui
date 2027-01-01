@@ -139,3 +139,27 @@ export function createDapples(halfLength: number, halfWidth: number) {
     }
   })
 }
+
+
+/** Fresh, striped emerald artificial turf for the compact market venue. No tree-shadow overlay. */
+export function createMarketTurf() {
+  return paint((ctx, next) => {
+    for (let i=0;i<12;i++) {
+      ctx.fillStyle=i%2 ? '#389D73' : '#2F8769'
+      ctx.fillRect(i*WIDTH/12,0,WIDTH/12+1,HEIGHT)
+    }
+    for(let i=0;i<5600;i++) {
+      ctx.fillStyle=next()<.5?'#a9dba029':'#164b4430'
+      const x=next()*WIDTH,y=next()*HEIGHT
+      ctx.fillRect(x,y,1+next()*4,.6+next()*1.8)
+    }
+    // Fine seams between rolls, and very slight wear at either goal.
+    ctx.fillStyle='#c2dfbb24'
+    for(let i=1;i<12;i++)ctx.fillRect(i*WIDTH/12,0,1.3,HEIGHT)
+    for(const x of [0,WIDTH]){
+      const g=ctx.createRadialGradient(x,HEIGHT/2,0,x,HEIGHT/2,HEIGHT*.25)
+      g.addColorStop(0,'#bdab7138');g.addColorStop(1,'#bdab7100')
+      ctx.fillStyle=g;ctx.fillRect(x-HEIGHT*.25,HEIGHT*.25,HEIGHT*.5,HEIGHT*.5)
+    }
+  })
+}

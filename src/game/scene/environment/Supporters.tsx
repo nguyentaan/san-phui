@@ -6,6 +6,7 @@ import { face, mapTo, RECT } from '../../entities/player/PlayerArt'
 import { facePatch, HEAD_CENTER, headGeometry, headShape, smoothNormals } from '../../entities/player/PlayerRig'
 import { match } from '../../systems/Match'
 import { fineInk } from '../outline'
+import { useAmbientMotion } from './useAmbientMotion'
 import { celMap, toon } from '../toon'
 
 const SKINS = ['#F6C08F', '#E29E6C', '#FFD0A2']
@@ -87,7 +88,7 @@ const tube = (top: number, bottom: number, height: number, sides = 6) => new THR
 const HEAD_SIZE = 1.08
 
 /** All the neighbours in one skinned mesh and its ink line: a few bones each, two draws in all. */
-function build(fenceHalfW: number) {
+function build(fenceHalfW: number, street: boolean) {
   const root = new THREE.Group()
   root.name = 'supporters'
   const bones: THREE.Bone[] = [], parts: THREE.BufferGeometry[] = [], lines: boolean[] = []
@@ -122,7 +123,9 @@ function build(fenceHalfW: number) {
     lines.push(line)
   }
 
-  const people = PEOPLE.map((p, n) => {
+  const people = PEOPLE.map((original, n) => {
+    // The market vendor stands in the pedestrian gap by the phở shop, never the alley.
+    const p = street && original.extra === 'apron' ? {...original,x:-3.14,d:17.72-fenceHalfW,turn:-.35} : original
     const size = p.size ?? 1, yaw = p.turn ?? -p.x * 0.025
     const z = -(fenceHalfW + p.d)
     const place = (b: THREE.Bone) => {
@@ -194,6 +197,7 @@ function build(fenceHalfW: number) {
 
     const arms = [-1, 1].map(s => {
       const arm = bone(body, s * 0.21, 1.09 - drop)
+      arm.name = 'npc-'+n+'-arm-'+s
       // Held out a little from the body; someone with a glass holds it up in front.
       const holds = p.extra === 'glass' && s > 0
       add(arm, ball(), p.shirt, [0, 0, 0], [0.085, 0.085, 0.085], [0, 0, 0], { line: false })
@@ -205,7 +209,7 @@ function build(fenceHalfW: number) {
       if (holds) add(arm, new THREE.CylinderGeometry(0.05, 0.04, 0.14, 7), '#D9A25A', [hand[0], hand[1] + 0.09, hand[2]])
       return arm
     })
-    return { body, head, arms, faces, sit: !!p.sit, size, yaw, rest: p.arms ?? [0, 0], phase: n * 2.4, lift: 0, holds: p.extra === 'glass' }
+    return { body, head, arms, faces, sit: !!p.sit, size, yaw, rest: p.arms ?? [0, 0], phase: n * 2.4, lift: 0, holds: p.extra === 'glass', vendor: p.extra === 'apron', clap: !p.sit && n%3!==0 && p.extra!=='apron' && p.extra!=='glass' }
   })
 
   const geometry = mergeGeometries(parts)
@@ -236,13 +240,14 @@ function build(fenceHalfW: number) {
 }
 
 /** The neighbours idle softly, and throw up their arms and hop after either side scores. */
-export function Supporters({ fenceHalfW }: { fenceHalfW: number }) {
-  const [crowd] = useState(() => build(fenceHalfW))
+export function Supporters({ fenceHalfW, street = false }: { fenceHalfW: number; street?:boolean }) {
+  const [crowd] = useState(() => build(fenceHalfW,street))
+  const reduced=useAmbientMotion()
   const people = useRef(crowd.people)
   const time = useRef(0)
   useFrame((_, delta) => {
     const { paused, phase } = match.getState()
-    if (paused) return
+    if (paused || reduced.current || match.getState().special) return
     const cheering = phase.kind === 'result' && (phase.result === 'goal' || phase.result === 'away')
     const dt = Math.min(delta, 0.05), t = time.current += dt
     for (const p of people.current) {
@@ -252,14 +257,23 @@ export function Supporters({ fenceHalfW }: { fenceHalfW: number }) {
       p.body.rotation.z = Math.sin(t * 1.3 + p.phase) * 0.025
       p.head.rotation.y = Math.sin(t * 0.55 + p.phase * 1.7) * 0.28 * (1 - p.lift)
       p.head.rotation.z = Math.sin(t * 1.9 + p.phase) * 0.04
-      p.arms.forEach((arm, i) => {
-        const s = i * 2 - 1
-        // The hand with the glass stays low enough not to pour it out.
-        const up = p.holds && s > 0 ? 1.1 : 2.55
-        // A raised hand waves.
-        const rest = p.rest[i] + Math.sin(t * (p.rest[i] > 2 ? 5 : 1.6) + p.phase) * (p.rest[i] > 2 ? 0.2 : 0.03)
-        arm.rotation.z = s * (rest + p.lift * (up + pulse * 0.25 - rest))
-      })
+      // The existing crowd shares the same skeleton and two draw calls. Staggered
+      // sipping/serving cycles and a clap blend add actions without extra meshes.
+      const drinkCycle=(t+p.phase*.87)%10
+      const sip=p.holds && drinkCycle<1.65 ? Math.sin(Math.PI*drinkCycle/1.65) : 0
+      const serve=p.vendor ? .52+.24*Math.sin(t*1.85+p.phase) : 0
+      for(let i=0;i<2;i++){
+        const arm=p.arms[i],s=i*2-1
+        const rest=p.rest[i]+Math.sin(t*(p.rest[i]>2?5:1.6)+p.phase)*(p.rest[i]>2?.2:.03)
+        const up=p.holds&&s>0?1.1:2.55
+        // Clap at chest height: both hands alternate inward and apart, rather
+        // than all spectators performing the same overhead wave.
+        const cheerZ=p.clap?-.54-.40*Math.sin(t*10+p.phase):up+pulse*.25
+        const cheerX=p.clap?-1.32:0
+        const idleX=p.holds&&s>0?-1.13*Number(sip):p.vendor&&s>0?-serve:0
+        arm.rotation.z=s*(rest*(1-p.lift)+cheerZ*p.lift)
+        arm.rotation.x=idleX*(1-p.lift)+cheerX*p.lift
+      }
       p.faces[0].scale.setScalar(cheering ? 0 : 1)
       p.faces[1].scale.setScalar(cheering ? 1 : 0)
     }

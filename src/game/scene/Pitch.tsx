@@ -5,7 +5,7 @@ import { useFrame } from '@react-three/fiber'
 import { CoefficientCombineRule, CuboidCollider, CylinderCollider, RigidBody } from '@react-three/rapier'
 import { useEffect, useMemo, useRef } from 'react'
 import * as THREE from 'three'
-import { createDapples, createTurf } from './environment/Turf'
+import { createDapples, createTurf, createMarketTurf } from './environment/Turf'
 import { Baked } from './environment/Baked'
 import { toon } from './toon'
 import { PALETTE } from '../../shared/constants/palette'
@@ -15,6 +15,8 @@ import { CENTER_RADIUS, PENALTY_RADIUS, getFieldBounds } from '../core/FieldBoun
 import { buildNetMesh, deformNetMesh, resetNetMesh, type NetMesh } from './netMotion'
 
 const APRON = toon({ color: '#5FA83C' })
+const MARKET_APRON = toon({ color: '#287B63' })
+const MARKET_RUNOFF = toon({ color: '#B77B62' })
 const CONCRETE_RUNOFF = toon({ color: '#C4A982' })
 const LINE_MATERIAL = new THREE.MeshBasicMaterial({ color: PALETTE.lineWhite })
 const POST_MATERIAL = toon({ color: '#FFFFFF' })
@@ -37,12 +39,13 @@ const GOAL_POST_GEOMETRY = new THREE.CylinderGeometry(postRadius, postRadius, 1,
 
 interface PitchProps {
   config: PitchConfig
+  street?: boolean
 }
 
 /** 5-a-side artificial turf pitch with coherent futsal-style markings. */
-export function Pitch({ config }: PitchProps) {
+export function Pitch({ config, street = false }: PitchProps) {
   const { halfLength, halfWidth } = getFieldBounds(config)
-  const ground = useMemo(() => createGround(halfLength, halfWidth), [halfLength, halfWidth])
+  const ground = useMemo(() => createGround(halfLength, halfWidth, street), [halfLength, halfWidth, street])
   useEffect(() => () => ground.dispose(), [ground])
   // The leaf shade moves a few centimetres, as if a breeze were in the crowns.
   const still = useMemo(() => window.matchMedia('(prefers-reduced-motion: reduce)').matches, [])
@@ -53,11 +56,11 @@ export function Pitch({ config }: PitchProps) {
   return (
     <group name="pitch">
       {/* Concrete runoff around the turf (typical VN mini-pitch) */}
-      <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, -0.03, 0]} material={CONCRETE_RUNOFF} receiveShadow>
+      <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, -0.03, 0]} material={street ? MARKET_RUNOFF : CONCRETE_RUNOFF} receiveShadow>
         <planeGeometry args={[config.length + 3.2, config.width + 3.2]} />
       </mesh>
       {/* Green apron just outside lines */}
-      <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, -0.015, 0]} material={APRON} receiveShadow>
+      <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, -0.015, 0]} material={street ? MARKET_APRON : APRON} receiveShadow>
         <planeGeometry args={[config.length + 1.8, config.width + 1.8]} />
       </mesh>
 
@@ -75,8 +78,12 @@ export function Pitch({ config }: PitchProps) {
 }
 
 /** Painted turf under a layer of leaf shade. Lines and bodies are drawn over it and stay clean. */
-function createGround(halfLength: number, halfWidth: number) {
-  const turf = createTurf(halfLength, halfWidth)
+function createGround(halfLength: number, halfWidth: number, street: boolean) {
+  const turf = street ? createMarketTurf() : createTurf(halfLength, halfWidth)
+  if (street) {
+    const material = toon({map:turf})
+    return {material, sway:new THREE.Vector2(), dispose:()=>{turf.dispose();material.dispose()}}
+  }
   const dapples = createDapples(halfLength, halfWidth)
   const sway = new THREE.Vector2()
   const material = toon({ map: turf })

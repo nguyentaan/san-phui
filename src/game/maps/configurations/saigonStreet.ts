@@ -7,7 +7,7 @@ const identity = {
   id: SAIGON_STREET_ID,
   name: 'Hẻm Sài Gòn',
   subtitle: 'Saigon Alley',
-  description: 'A street pitch beside a café, phở restaurant, family grocery and motorbike repair shop.',
+  description: 'An emerald artificial-turf pitch enclosed by old shophouses, taller apartments, covered goal-side stands and connected streets.',
   thumbnail: '/maps/saigon-street/poster-night.webp',
 }
 export const saigonStreetNight: MapConfig = { ...saigonNight, ...identity }
