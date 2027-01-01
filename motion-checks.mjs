@@ -19,7 +19,7 @@ globalThis.document ??= { createElement: () => ({ getContext: () => new Proxy({}
 const { buildPlayer, disposeSkeletons } = await import('./src/game/entities/player/PlayerRig.ts')
 const {
   createPlayerClips, createAdditiveClips, ACTION_DURATION, CONTACT_TIME, STRIKE_TIMING,
-  STRIDE_SYNC, strideTimeScale, syncStrideTimeScale, additiveLeanWeight, stepSpeed,
+  STRIDE_SYNC, strideTimeScale, syncStrideTimeScale, additiveLeanWeight, clavicleMotion, upperArmTwistMotion, dampClavicleAngle, stepSpeed,
 } = await import('./src/game/entities/player/PlayerAnimations.ts')
 const { DEFAULT_PITCH, POWER_SHOT_THRESHOLD, STRIKE_CONTACT } = await import('./src/game/core/GameConfig.ts')
 const { getFieldBounds } = await import('./src/game/core/FieldBounds.ts')
@@ -32,6 +32,12 @@ const defaultPitch = {
 const clips = createPlayerClips()
 const additive = createAdditiveClips()
 const metrics = {}
+const claviclePair = (clip, phase, powerKick = false) => [
+  clavicleMotion(clip, phase, 0, powerKick), clavicleMotion(clip, phase, 1, powerKick),
+]
+const twistPair = (clip, phase, powerKick = false) => [
+  upperArmTwistMotion(clip, phase, 0, powerKick), upperArmTwistMotion(clip, phase, 1, powerKick),
+]
 
 function freshRig(team = 'home', number = 10) {
   return buildPlayer(team, number)
@@ -56,6 +62,32 @@ assert.equal(STRIKE_TIMING.kick.contact, 0.25)
 assert.equal(STRIKE_TIMING.pass.contact, 0.19)
 assert.equal(clips.lean, undefined, 'additive clip does not join createPlayerClips')
 assert.equal(typeof additive.lean, 'object')
+for (const phase of Array.from({ length: 13 }, (_, i) => i / 12)) {
+  const motion = claviclePair('run', phase)
+  assert.ok(motion.every(Number.isFinite) && motion.every(value => Math.abs(value) <= 0.025), 'locomotion clavicle follow-through is finite and subtle')
+}
+assert.deepEqual(claviclePair('kick', 0), [0, 0], 'action shoulder motion resets at clip entry')
+assert.deepEqual(claviclePair('kick', 1), [0, 0], 'action shoulder motion resets at clip exit')
+assert.notDeepEqual(claviclePair('kick', 0.5), [0, 0], 'procedural kick has a controlled shoulder follow-through')
+assert.deepEqual(claviclePair('idle', 0.5), [0, 0], 'idle shoulder motion stays neutral')
+assert.deepEqual(claviclePair('kick', 0.5, true), [0, 0], 'mocap Power_Kick bypasses procedural shoulder offsets')
+assert.deepEqual(twistPair('kick', 0.5, true), [0, 0], 'mocap Power_Kick bypasses render-only upper-arm twist')
+for (const phase of Array.from({ length: 13 }, (_, i) => i / 12)) {
+  const twist = twistPair('run', phase)
+  assert.ok(twist.every(Number.isFinite) && twist.every(value => Math.abs(value) <= 0.035), 'locomotion twist stays finite and subtle')
+}
+assert.notDeepEqual(twistPair('kick', 0.5), [0, 0], 'procedural kick drives upper-arm twist')
+assert.deepEqual(twistPair('kick', 0), [0, 0], 'upper-arm action twist resets at clip entry')
+assert.deepEqual(twistPair('kick', 1), [0, 0], 'upper-arm action twist resets at clip exit')
+const shoulderStep = dampClavicleAngle(0, clavicleMotion('kick', 0.5, 0), 1 / 60)
+assert.ok(shoulderStep > 0 && shoulderStep < clavicleMotion('kick', 0.5, 0), 'action transition damps instead of snapping')
+const twistStep = dampClavicleAngle(0, upperArmTwistMotion('kick', 0.5, 0), 1 / 60)
+assert.ok(twistStep > 0 && twistStep < upperArmTwistMotion('kick', 0.5, 0), 'upper-arm twist transition damps instead of snapping')
+assert.equal(dampClavicleAngle(shoulderStep, 0, 0), shoulderStep, 'paused pose is held exactly')
+assert.ok(Math.abs(dampClavicleAngle(shoulderStep, 0, 0.05)) < shoulderStep, 'returning to idle relaxes shoulder pose')
+assert.deepEqual([clavicleMotion('kick', 0.5, 0, true), upperArmTwistMotion('kick', 0.5, 0, true)], [0, 0], 'mocap Power_Kick clears render offsets immediately')
+metrics.clavicleMotion = { runQuarter: claviclePair('run', 0.25), kickPeak: claviclePair('kick', 0.5) }
+metrics.upperArmTwist = { runQuarter: twistPair('run', 0.25), kickPeak: twistPair('kick', 0.5), powerKickBypass: twistPair('kick', 0.5, true) }
 
 // --- 2. Stride timeScale mapping: monotonic in speed, clamped, finite, and phase carried across clips. ---
 assert.ok(STRIDE_SYNC.reference.walk < STRIDE_SYNC.reference.run && STRIDE_SYNC.reference.run < STRIDE_SYNC.reference.sprint)
