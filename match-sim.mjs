@@ -20,8 +20,8 @@ const { KEEPER_BODY } = await load('systems/KeeperConfig.ts')
 const { createKeeper } = await load('entities/player/KeeperRig.ts')
 const { aimAtGoal } = await load('systems/BallControlSystem.ts')
 const { trySpecial } = await load('systems/KickControl.ts')
-const { updateMovement, separatePlayers, defendRestart } = await load('systems/MovementSystem.ts')
-const { keeperRestart } = await load('systems/Restarts.ts')
+const { updateMovement, separatePlayers, defendRestart, returnRestartTaker } = await load('systems/MovementSystem.ts')
+const { keeperRestart, groundRestart, restartTakerPose } = await load('systems/Restarts.ts')
 const { gameRuntime: g } = await load('core/GameRuntime.ts')
 const { DEFAULT_PITCH, PLAYER_CONFIG, SET_PIECE_CONFIG, pitchFor } = await load('core/GameConfig.ts')
 const { BALL_CONFIG: b } = await load('core/AssetConfig.ts')
@@ -190,7 +190,11 @@ export function createRig({ size = 5, arena = false, difficulty = 'normal' } = {
         }
         const angle = squad.aimRestart(restart, input.move, through, input.strike === 'kick', origin)
         state.velocity = { x: 0, z: 0 }
-        if (!squad.hasKeepers || (restart.kind !== 'keeper' && restart.kind !== 'clearance')) state.facing = angle
+        if (groundRestart(restart, squad.hasKeepers)) {
+          const pose = restartTakerPose(restart, angle)
+          state.position = { x:pose.x, z:pose.z }
+          state.facing = pose.facing
+        } else if (!keeperHold) state.facing = angle
         g.shotAngle = angle
         g.action = input.strike
       }
@@ -232,7 +236,7 @@ export function createRig({ size = 5, arena = false, difficulty = 'normal' } = {
     if (size && !reset && !result && !(squad.holdingStep && squad.untouched?.team === 1)) {
       if (specialWindup) {
         state.velocity = { x: 0, z: 0 }
-      } else {
+      } else if (!returnRestartTaker(state, DT, bounds)) {
         updateMovement(state, input.move, true, DT, halfLength, halfWidth, g.controllingBall)
         separatePlayers(state, squad.players, bounds)
       }

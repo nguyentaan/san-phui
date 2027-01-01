@@ -55,6 +55,22 @@ export function updateMovement(
   }
 }
 
+/** Walk the dead-ball taker back from the runoff rather than snapping across the line.
+ * Call only during open play; regular movement still uses the usual pitch clamp. */
+export function returnRestartTaker(state: MovementState, dt: number, bounds: FieldBounds): boolean {
+  const target = { ...state.position }
+  clampToPitch(target, bounds.halfLength, bounds.halfWidth, PLAYER_CONFIG.radius)
+  const dx = target.x - state.position.x, dz = target.z - state.position.z
+  const gap = Math.hypot(dx, dz)
+  if (gap < 1e-7 || dt <= 0) return false
+  const factor = Math.min(1, PLAYER_CONFIG.walkSpeed * dt / gap)
+  state.position.x += dx * factor
+  state.position.z += dz * factor
+  state.velocity = { x: dx * factor / dt, z: dz * factor / dt }
+  state.facing = Math.atan2(dx, dz)
+  return true
+}
+
 /** Slide in a straight line, then stay down. Input cannot steer a committed tackle. After winning the ball, keep pace with it. */
 export function updateTackle(state: MovementState, time: number, won: boolean, dt: number, halfLength: number, halfWidth: number): void {
   // Hold speed early so a slide catches an opponent that running would not.

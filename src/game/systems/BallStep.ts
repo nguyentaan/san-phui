@@ -204,9 +204,12 @@ export class BallStep {
           const offset = red ? hold.holdOffset : hold.aiHoldOffset
           const windup = red ? hold.windupOffset : hold.aiWindupOffset
           const rate = wind ? (red ? hold.windupFollow : hold.aiWindupFollow) : (red ? hold.holdFollow : hold.aiHoldFollow)
+          // While winding up, the ball stays in front of the hands in the actual throw direction.
+          const heading = keeper?.distributionAngle ?? r.team * Math.PI / 2
+          const ahead = offset + wind * windup
           const spot = new Vector3().copy(this.previous).lerp({
-            x:hands.x + r.team*(offset+wind*windup),
-            y:Math.max(this.radius,hands.y*(low ? 1-wind : 1)), z:hands.z
+            x:hands.x + Math.sin(heading)*ahead,
+            y:Math.max(this.radius,hands.y*(low ? 1-wind : 1)), z:hands.z + Math.cos(heading)*ahead
           }, 1-Math.exp(-dt*rate))
           this.previous = spot
           body.setTranslation(spot, true)
@@ -231,6 +234,7 @@ export class BallStep {
           }
           if (keeper.technique) return
           keeper.delivery = this.release.delivery
+          keeper.distributionAngle = this.release.angle
           this.release.time += Math.min(dt,0.05)
           keeper.windup = Math.min(1,this.release.time/keeperConfig.release)
           if (keeper.windup < 1) return
