@@ -1,4 +1,5 @@
 import * as THREE from 'three'
+import type { TimeOfDay } from '../../../shared/types/game'
 import { random } from './Turf'
 
 function canvasTexture(width: number, height: number, draw: (ctx: CanvasRenderingContext2D, w: number, h: number) => void): THREE.CanvasTexture {
@@ -120,16 +121,25 @@ export function createPavingTexture(): THREE.CanvasTexture {
 }
 
 /** Painted blue-hour dome: deep indigo overhead and a soft violet city haze near the horizon. */
-export function createSkyTexture(): THREE.CanvasTexture {
+export function createSkyTexture(timeOfDay: TimeOfDay): THREE.CanvasTexture {
   return canvasTexture(2048, 1024, (ctx, w, h) => {
     // The horizon is halfway down the canvas; the camera sees only the sky just above it.
     const g = ctx.createLinearGradient(0, 0, 0, h)
-    g.addColorStop(0, '#0A1027')
-    g.addColorStop(0.26, '#111B3A')
-    g.addColorStop(0.42, '#1D2B50')
-    g.addColorStop(0.49, '#393958')
-    g.addColorStop(0.5, '#45405E')
-    g.addColorStop(1, '#24263E')
+    if (timeOfDay === 'day') {
+      g.addColorStop(0, '#3F8FE0')
+      g.addColorStop(0.36, '#6FBDF2')
+      g.addColorStop(0.48, '#63B2F0')
+      g.addColorStop(0.493, '#BFE3F2')
+      g.addColorStop(0.5, '#F9DDB2')
+      g.addColorStop(1, '#F6DDB8')
+    } else {
+      g.addColorStop(0, '#0A1027')
+      g.addColorStop(0.26, '#111B3A')
+      g.addColorStop(0.42, '#1D2B50')
+      g.addColorStop(0.49, '#393958')
+      g.addColorStop(0.5, '#45405E')
+      g.addColorStop(1, '#24263E')
+    }
     ctx.fillStyle = g
     ctx.fillRect(0, 0, w, h)
   })

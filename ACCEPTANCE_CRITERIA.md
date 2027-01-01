@@ -12,6 +12,11 @@ This file is the verification contract for every requirement in `GOAL.md`. QA mu
 
 ## Global quality gates (apply to every task)
 
+### N4 — Day/night selection
+- N4-01 (A + M): the lobby offers two labelled, keyboard/touch-accessible options with exactly one pressed. Switching updates the scenery; selection survives a normal reload and the selected map atmosphere carries into a match.
+- N4-02 (R + A): both configurations share identical pitch and spawn points; no camera, simulation or rule changes, one shadow pass and at most 200 draws and 200,000 triangles at 5v5 kickoff. Day and night both work independently of the Tết toggle.
+- N4-03 (M): lobby selector and entry CTA are visible at desktop, 844×390 landscape and 390×844 portrait. Capture real browser screenshots of both selected skies and matches.
+
 ### N3 — Night sky
 - N3-01 (R + M): the map has an indigo sky, cooler ambient haze and visibly lit floodlight panels; the festive lobby poster matches the scene. The pitch, ball, players and HUD remain readable at kickoff.
 - N3-02 (A + R): retain the existing camera, controls, collision and match rules; one shadow-casting light, no new dependencies, and the existing 200-draw / 200,000-triangle scene budget. Build, lint, seasonal geometry and duel checks pass; capture actual browser preview where available.

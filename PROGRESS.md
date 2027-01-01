@@ -4,6 +4,10 @@
 
 ## Snapshot
 
+### Day/night choice (v0.55.0, stacked on the Tết worktree)
+- Product owner requested both modes. The waiting lobby now offers Day/Night buttons (Ngày / Đêm) with a selected state, instant artwork change and a persisted preference. The same choice controls the new match, rematch and non-seasonal lobby; the preview query is `?time=day|night`. All gameplay parameters are shared.
+- Build, lint (existing warnings), day/night preference checks, seasonal date/geometry checks and check-duel passed. Headless Chromium actual 5v5 renders showed day 97 draw calls and night 98, both 195,052 triangles. Desktop, 844×390 and 390×844 lobby controls were visible; touch-pointer emulation independently confirmed 44px selector buttons and a visible CTA at both phone orientations. Tết opt-out also passed. The first browser harness inspected the wrong scene background field; screenshots confirmed both atmospheres, and the assertion now checks the actual renderer clear colour. Independent QA and real iPhone/Safari are not verified; GitHub push/PR still pending.
+
 ### Night sky (v0.54.0, stacked on the Tết worktree)
 - Product-owner request: dark blue-violet sky, dim clouds, sparse stars, warm floodlight illumination, cooler city haze and legible pitch. Updated the seasonal WebP from actual WebGL and the standard lobby sky/copy. No new runtime dependency, geometry assets, physics, camera or controls; the existing LED mesh now uses an emissive material.
 - Local evidence: build, lint (pre-existing warnings), seasonal geometry/date checks and check-duel exit 0. Chromium seasonal browser check passed at desktop and narrow portrait/landscape; the kickoff was 98 draw calls / 195,052 triangles, within the 200 / 200,000 budget. After replacing the poster, targeted lobby browser checks passed at the same three resolutions. Real device/Safari and independent QA not verified; PR/push pending GitHub write access.

@@ -17,6 +17,8 @@ const option = (name, fallback) => {
 const url = option('--url', process.env.SAN_PHUI_URL || 'http://127.0.0.1:5173/')
 const outDir = resolve(option('--out', join(tmpdir(), 'san-phui-browser')))
 const autoServe = !args.includes('--no-serve')
+const timeOfDay = option('--time', 'night')
+if (!['day', 'night'].includes(timeOfDay)) throw new Error('Use --time day or --time night')
 const sleep = ms => new Promise(r => setTimeout(r, ms))
 const chromeCandidates = [
   process.env.CHROME_PATH,
@@ -58,7 +60,7 @@ async function reachable() {
 async function serveIfNeeded() {
   if (await reachable()) return
   if (!autoServe) throw new Error(`No dev server at ${url}`)
-  serverProcess = spawn('npm', ['run', 'dev', '--', '--host', '127.0.0.1', '--port', '5173', '--strictPort'], {
+  serverProcess = spawn('npm', ['run', 'dev', '--', '--host', '127.0.0.1', '--port', new URL(url).port || '5173', '--strictPort'], {
     cwd: root, shell: true, stdio: 'ignore',
   })
   for (let i = 0; i < 80; i++) {
@@ -209,12 +211,18 @@ async function main() {
     await send('Page.navigate',{url:target.toString()})
   }
   step('Tet lobby desktop / phone')
-  await setUrl({tet:'1',intro:'0',skipLobby:'0'})
+  await setUrl({tet:'1',intro:'0',skipLobby:'0',time:timeOfDay === 'day' ? 'night' : 'day'})
   await waitFor(()=>evaluate("!!document.querySelector('.street-lobby[data-tet=true]')"))
+  await evaluate(`document.querySelector('.lobby-time-select button:${timeOfDay==='day'?'first':'last'}-child').click()`)
+  await waitFor(()=>evaluate(`document.querySelector('.street-lobby').dataset.time==='${timeOfDay}'`))
+  summary.selected=await evaluate(`localStorage.getItem('san-phui-time-of-day')`)
+  // Reload without the preview override to verify storage actually drives the choice.
+  await setUrl({tet:'1',intro:'0',skipLobby:'0'})
+  await waitFor(()=>evaluate(`document.querySelector('.street-lobby')?.dataset.time==='${timeOfDay}'`))
   await evaluate(`Promise.all([document.fonts.load('700 italic 24px "Tet Display"'),document.fonts.load('700 24px "Tet Serif"'),document.fonts.load('700 24px "Tet Body"')]).then(()=>true)`)
   await sleep(240)
   await shot('tet-lobby.png')
-  const inspectLobby=()=>evaluate(`(()=>{const root=document.querySelector('.street-lobby'),cta=root?.querySelector('.lobby-cta'),r=cta?.getBoundingClientRect();return {theme:root?.dataset.tet,mascot:!!root?.querySelector('.tet-goat'),canvas:!!document.querySelector('canvas'),cta:!!r&&r.right<=innerWidth+2&&r.left>=-2&&r.bottom<=innerHeight+2,scrollWidth:root?.scrollWidth,viewport:innerWidth,displayFont:Array.from(document.fonts).some(f=>f.family.includes('Tet Display')&&f.status==='loaded'), poster:getComputedStyle(root.querySelector('.lobby-scene')).backgroundImage.includes('saigon-poster.webp')}})()`)
+  const inspectLobby=()=>evaluate(`(()=>{const root=document.querySelector('.street-lobby'),cta=root?.querySelector('.lobby-cta'),r=cta?.getBoundingClientRect();return {theme:root?.dataset.tet,time:root?.dataset.time,active:root?.querySelector('.lobby-time-select button[aria-pressed=true]')?.textContent.trim(),mascot:!!root?.querySelector('.tet-goat'),canvas:!!document.querySelector('canvas'),cta:!!r&&r.right<=innerWidth+2&&r.left>=-2&&r.bottom<=innerHeight+2,scrollWidth:root?.scrollWidth,viewport:innerWidth,displayFont:Array.from(document.fonts).some(f=>f.family.includes('Tet Display')&&f.status==='loaded'), poster:getComputedStyle(root.querySelector('.lobby-scene')).backgroundImage.includes('${timeOfDay === 'day' ? 'saigon-poster-day.webp' : 'saigon-poster.webp'}')}})()`)
   summary.lobby.desktop=await inspectLobby()
   await send('Emulation.setDeviceMetricsOverride',{width:844,height:390,deviceScaleFactor:1,mobile:false})
   await shot('tet-lobby-landscape.png');summary.lobby.landscape=await inspectLobby()
@@ -222,14 +230,21 @@ async function main() {
   await shot('tet-lobby-portrait.png');summary.lobby.portrait=await inspectLobby()
   await send('Emulation.setDeviceMetricsOverride',{width:1280,height:800,deviceScaleFactor:1,mobile:false})
   step('5v5 Tet kickoff')
-  await setUrl({tet:'1',skipLobby:'1',intro:'0'})
+  await evaluate("document.querySelector('.lobby-cta').click()")
   await waitFor(()=>evaluate("!!document.querySelector('canvas') && !!window.__sanPhuiRuntime && !document.getElementById('loading')"))
+  // Entering from the lobby removes the old loading card before the canvas mounts.
+  // Wait for the actual WebGL scene and a composed 5v5 frame, not only the canvas DOM.
+  await waitFor(()=>evaluate(`(async()=>{
+    const {getDevScene}=await import('/src/game/core/DevInspector.ts')
+    const b=getDevScene()
+    return !!b?.scene.getObjectByName('tet-dinh-mui-decor')&&b.gl.info.render.triangles>100000
+  })()`), 90000)
   await sleep(450)
   summary.rendered=await evaluate(`(async()=>{
     const {getDevScene}=await import('/src/game/core/DevInspector.ts')
     const b=getDevScene();if(!b)return null
     const m=b.scene.getObjectByName('tet-dinh-mui-decor')
-    return {drawCalls:b.gl.info.render.calls,triangles:b.gl.info.render.triangles,decorTriangles:m?.geometry.attributes.position.count/3, name:m?.name, webgl:!b.gl.getContext().isContextLost()}
+    return {background:m?.material?.color ? b.gl.getClearColor(m.material.color.clone()).getHexString() : null,drawCalls:b.gl.info.render.calls,triangles:b.gl.info.render.triangles,decorTriangles:m?.geometry.attributes.position.count/3, name:m?.name, webgl:!b.gl.getContext().isContextLost()}
   })()`)
   await shot('tet-match.png')
   if(args.includes('--poster')){
@@ -252,7 +267,7 @@ async function main() {
   await setUrl({tet:'0',skipLobby:'0',intro:'0'})
   await waitFor(()=>evaluate("!!document.querySelector('.street-lobby[data-tet=false]')"))
   summary.lobby.off=await inspectLobby()
-  summary.checks={match:!!summary.rendered?.webgl&&summary.rendered?.decorTriangles<13000&&summary.rendered?.drawCalls<=200&&summary.rendered?.triangles<=200000,lobby:summary.lobby.desktop.mascot&&summary.lobby.desktop.cta&&!summary.lobby.desktop.canvas&&summary.lobby.desktop.displayFont&&summary.lobby.desktop.poster,phone:summary.lobby.landscape.cta&&summary.lobby.portrait.cta,off:summary.lobby.off.theme==='false'&&!summary.lobby.off.mascot&&!summary.lobby.off.poster}
+  summary.checks={time:summary.selected===timeOfDay&&summary.lobby.desktop.time===timeOfDay&&summary.lobby.desktop.active===(timeOfDay==='day'?'Ngày':'Đêm')&&summary.rendered?.background===(timeOfDay==='day'?'8fd0f5':'151c3b'),match:!!summary.rendered?.webgl&&summary.rendered?.decorTriangles>0&&summary.rendered?.decorTriangles<13000&&summary.rendered?.drawCalls>0&&summary.rendered?.drawCalls<=200&&summary.rendered?.triangles>100000&&summary.rendered?.triangles<=200000,lobby:summary.lobby.desktop.mascot&&summary.lobby.desktop.cta&&!summary.lobby.desktop.canvas&&summary.lobby.desktop.displayFont&&summary.lobby.desktop.poster,phone:summary.lobby.landscape.cta&&summary.lobby.portrait.cta,off:summary.lobby.off.theme==='false'&&!summary.lobby.off.mascot&&!summary.lobby.off.poster}
   summary.checks.noAppErrors=summary.errors.every(e=>typeof e==='object'&&typeof e.url==='string'&&/fonts\.(googleapis|gstatic)\.com/.test(e.url))
   summary.pass=Object.values(summary.checks).every(Boolean)
   writeFileSync(join(outDir,'summary.json'),JSON.stringify(summary,null,2))

@@ -20,7 +20,7 @@ One low broadcast camera from the near side ([GameConfig.ts](../src/game/core/Ga
 
 ## Light
 
-Nighttime (v0.54.0, product owner request). A deep indigo sky, subdued clouds and sparse stars sit behind the houses; warm floodlight illumination from the camera side and left is the only shadow caster. A cool hemisphere fill keeps the shade readable, while the facade interiors and lit LED panels give warm accents. Values are in [saigonNight.ts](../src/game/maps/configurations/saigonNight.ts). No tone mapping.
+Day or night selectable at the lobby (v0.55.0, product owner request). Day retains the original afternoon palette with warm clouds and unlit LEDs. Nighttime: A deep indigo sky, subdued clouds and sparse stars sit behind the houses; warm floodlight illumination from the camera side and left is the only shadow caster. A cool hemisphere fill keeps the shade readable, while the facade interiors and lit LED panels give warm accents. Values are in [saigonNight.ts](../src/game/maps/configurations/saigonNight.ts). No tone mapping.
 
 ## Shading
 

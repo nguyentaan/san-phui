@@ -2,6 +2,8 @@ import { useCallback, useEffect, useMemo, useState } from 'react'
 import { attachSound } from '../../game/audio/Sound'
 import { inputManager } from '../../game/controls/InputManager'
 import { getMapConfig } from '../../game/maps/MapRegistry'
+import type { TimeOfDay } from '../../shared/types/game'
+import { readTimeOfDay, writeTimeOfDay } from '../../shared/utils/timeOfDay'
 import { GoalMoment } from '../components/GoalMoment'
 import { SpecialCut } from '../components/SpecialCut'
 import { MatchIntro } from '../components/MatchIntro'
@@ -19,7 +21,6 @@ import {
   type MatchSessionValue,
 } from '../components/matchSession'
 
-const mapConfig = getMapConfig()
 const params = new URLSearchParams(location.search)
 const showFps = params.has('fps')
 /** Query flags: `?skipLobby=1` jumps straight into the match, `?dev=1` opens the inspection overlay. */
@@ -38,6 +39,12 @@ export function MatchPage() {
   // Dev inspection is enabled by `?dev=1` (open by default) or from the pause menu; the pause menu shares this state.
   const [dev, setDev] = useState(() => ({ enabled: devByUrl, open: devByUrl }))
   const [introEnabled, setIntroEnabled] = useState(readIntroEnabled)
+  const [timeOfDay, setTimeOfDay] = useState(readTimeOfDay)
+  const mapConfig = getMapConfig(undefined, timeOfDay)
+  const chooseTimeOfDay = useCallback((value: TimeOfDay) => {
+    setTimeOfDay(value)
+    writeTimeOfDay(value)
+  }, [])
   const onFirstFrame = useCallback(() => setReady(true), [])
 
   // Entering the pitch mounts the canvas and attaches gameplay input. Clear anything held during the lobby
@@ -117,14 +124,14 @@ export function MatchPage() {
   return (
     <GameLayout>
       <SessionContext.Provider value={session}>
-        {!entered ? <StreetLobby onEnter={enterGame} /> : <>
+        {!entered ? <StreetLobby onEnter={enterGame} timeOfDay={timeOfDay} onTimeOfDay={chooseTimeOfDay} /> : <>
           <GameCanvas key={runKey} mapConfig={mapConfig} onFirstFrame={onFirstFrame} />
           {/* Under the HUD, so the splash never runs over the score. */}
           <GoalMoment />
           <SpecialCut />
           {isTouch ? <TouchHUD /> : <HUD mapConfig={mapConfig} />}
           {/* Above the goal cinematic (z-5) and below PauseMenu (z-10); shows on desktop and touch. */}
-          <MatchIntro ready={ready} enabled={introEnabled} />
+          <MatchIntro ready={ready} enabled={introEnabled} timeOfDay={timeOfDay} />
           {dev.enabled && <DevOverlay open={dev.open} onOpenChange={setDevOpen} />}
           {showFps && <FrameMeter />}
         </>}

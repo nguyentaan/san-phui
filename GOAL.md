@@ -2,7 +2,7 @@
 
 ## Vision
 
-Build a **stable, enjoyable 3D anime-style 5v5 football game** in the browser, inspired by Vietnamese amateur street football culture (*bóng đá sân phủi*): a neighbourhood artificial-turf pitch in Saigon after sunset, semi-chibi players with expressive faces, quick small-sided matches, and responsive arcade football that feels good on a keyboard first and remains playable on touch screens where supported.
+Build a **stable, enjoyable 3D anime-style 5v5 football game** in the browser, inspired by Vietnamese amateur street football culture (*bóng đá sân phủi*): a neighbourhood artificial-turf pitch in Saigon by day or night, semi-chibi players with expressive faces, quick small-sided matches, and responsive arcade football that feels good on a keyboard first and remains playable on touch screens where supported.
 
 The project already has a playable v0.34.0 prototype behind this vision. The goal is not to rewrite it; it is to raise each priority area from "works in the prototype" to "proven by measurable acceptance criteria and independent QA".
 

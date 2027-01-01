@@ -1544,7 +1544,67 @@
 }
 
 /* Night sky keeps the existing floodlight bright; only painted street scenery is dimmed. */
-.street-lobby[data-tet="false"] .lobby-skyline,
-.street-lobby[data-tet="false"] .lobby-tree,
-.street-lobby[data-tet="false"] .lobby-props { filter: brightness(.72) saturate(.84); }
-.street-lobby[data-tet="false"] .lobby-birds { display: none; }
+.street-lobby[data-tet="false"][data-time="night"] .lobby-skyline,
+.street-lobby[data-tet="false"][data-time="night"] .lobby-tree,
+.street-lobby[data-tet="false"][data-time="night"] .lobby-props { filter: brightness(.72) saturate(.84); }
+.street-lobby[data-tet="false"][data-time="night"] .lobby-birds { display: none; }
+
+/* Daytime visual treatment; night is the default. */
+.street-lobby[data-tet="false"][data-time="day"] .lobby-scene {
+  position: fixed;
+  inset: 0;
+  z-index: 0;
+  overflow: hidden;
+  pointer-events: none;
+  background:
+    linear-gradient(180deg, #12303f 0%, #24546a 13%, #8f5f6b 27%, #e37153 43%, #f79a52 56%, #ffd078 69%, #ffe7ad 77%, #3c6f47 77%, #1d4634 100%);
+}
+.street-lobby[data-tet="false"][data-time="day"] .lobby-sky {
+  position: absolute;
+  inset: 0;
+  background:
+    radial-gradient(circle at 34% 34%, rgba(255, 247, 214, 0.82) 0 5%, rgba(255, 211, 130, 0.46) 11%, transparent 32%),
+    linear-gradient(180deg, rgba(14, 36, 48, 0.5) 0%, transparent 26%, transparent 70%, rgba(10, 27, 23, 0.25) 100%);
+}
+.street-lobby[data-tet="false"][data-time="day"] .lobby-sun {
+  position: absolute;
+  left: 30%;
+  top: 15%;
+  width: clamp(112px, 15vw, 210px);
+  aspect-ratio: 1;
+  border-radius: 50%;
+  background: radial-gradient(circle at 40% 36%, #fffbe2 0 24%, #ffe08a 55%, #ffb64d 82%, #ff963a 100%);
+  box-shadow: 0 0 0 clamp(8px, 1.1vw, 16px) rgba(255, 224, 140, 0.22), 0 0 70px 26px rgba(255, 162, 72, 0.4);
+  opacity: 0.96;
+}
+.street-lobby[data-tet="false"][data-time="day"] .lobby-sun i {
+  position: absolute;
+  inset: -16%;
+  border-radius: 50%;
+  border: 2px dashed rgba(255, 248, 230, 0.45);
+}
+.street-lobby[data-tet="false"][data-time="day"] .lobby-cloud {
+  position: absolute;
+  height: clamp(22px, 2.7vw, 38px);
+  width: clamp(96px, 13vw, 180px);
+  border-radius: 999px;
+  background: #ffe6c2cc;
+  border: 2px solid #2a3a3a55;
+  box-shadow: 0 4px 0 #2a3a3a22;
+}
+
+/* The two buttons sit with the existing match status, preserving the compact landscape layout. */
+.lobby-session-strip { display:flex; align-items:center; justify-content:space-between; gap:8px; width:100%; min-width:0; }
+.lobby-time-select { display:inline-flex; border:1px solid #94795c65; border-radius:6px; overflow:hidden; flex:none; background:#fff7e7; }
+.lobby-time-select button { display:inline-flex; align-items:center; justify-content:center; gap:5px; padding:6px 11px; min-height:34px; color:#4c3d32; font-size:12px; font-weight:800; background:transparent; }
+.lobby-time-select button + button { border-left:1px solid #94795c65; }
+.lobby-time-select button[aria-pressed="true"] { background:var(--ink); color:var(--paper); }
+.lobby-time-select button svg { width:15px; height:15px; flex:none; }
+.street-lobby[data-tet="true"] .lobby-time-select button[aria-pressed="true"] { background:#772837; color:#fff0c8; }
+@media (pointer:coarse) { .lobby-time-select button { min-height:44px; min-width:64px; } }
+@media (max-height:600px) and (orientation:landscape), (max-height:600px) and (pointer:fine) {
+  .lobby-session-strip { width:auto; flex-wrap:wrap; justify-content:flex-end; gap:2px; }
+  .lobby-time-select button { min-height:30px; padding:3px 8px; font-size:10px; }
+  .lobby-time-select button svg { width:12px; height:12px; }
+}
+@media (max-height:600px) and (pointer:coarse) { .lobby-time-select button { min-height:44px; } }

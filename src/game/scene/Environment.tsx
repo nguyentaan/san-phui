@@ -46,6 +46,7 @@ export function Environment({ config }: { config: MapConfig }) {
   const fenceHeightFar = 2.15
   const fenceHeightNear = 0.25
   const light = config.lighting
+  const day = light.timeOfDay === 'day'
 
   // Street props are laid out as distances outside the far fence or beyond its goal ends,
   // so a different pitch size moves the whole neighbourhood with the fence.
@@ -57,12 +58,12 @@ export function Environment({ config }: { config: MapConfig }) {
   const skyMaterial = useMemo(
     () =>
       new THREE.MeshBasicMaterial({
-        map: createSkyTexture(),
+        map: createSkyTexture(light.timeOfDay),
         side: THREE.BackSide,
         depthWrite: false,
         fog: false,
       }),
-    [],
+    [light.timeOfDay],
   )
 
   // Power pole anchor points (left near parking bay, right near the row of houses)
@@ -102,7 +103,7 @@ export function Environment({ config }: { config: MapConfig }) {
       <mesh geometry={GEO.sphere} material={skyMaterial} scale={[160, 160, 160]} renderOrder={-10} frustumCulled={false} />
 
       {/* Warm floodlight key and cool sky fill. Keep one shadow caster for mobile. */}
-      <hemisphereLight args={['#9BAFEF', '#675B83', light.ambientIntensity]} />
+      <hemisphereLight args={[day ? '#A9B4FF' : '#9BAFEF', day ? '#B98A9E' : '#675B83', light.ambientIntensity]} />
       <directionalLight
         position={[-14, 17, 14]}
         intensity={light.sunIntensity}
@@ -119,7 +120,7 @@ export function Environment({ config }: { config: MapConfig }) {
         shadow-camera-far={90}
       />
 
-      <Backdrop />
+      <Backdrop timeOfDay={light.timeOfDay} />
       <Boughs />
 
       <Baked>
@@ -127,10 +128,10 @@ export function Environment({ config }: { config: MapConfig }) {
       <WildGrass halfLength={halfLength} halfWidth={halfWidth} />
 
       {/* four illuminated floodlight towers around the pitch */}
-      <FloodlightRig position={[-towerX, 0, -towerZ]} height={8.6} />
-      <FloodlightRig position={[towerX, 0, -towerZ]} height={8.6} />
-      <FloodlightRig position={[-towerX, 0, towerZ]} facing={-1} height={8.2} />
-      <FloodlightRig position={[towerX, 0, towerZ]} facing={-1} height={8.2} />
+      <FloodlightRig lit={!day} position={[-towerX, 0, -towerZ]} height={8.6} />
+      <FloodlightRig lit={!day} position={[towerX, 0, -towerZ]} height={8.6} />
+      <FloodlightRig lit={!day} position={[-towerX, 0, towerZ]} facing={-1} height={8.2} />
+      <FloodlightRig lit={!day} position={[towerX, 0, towerZ]} facing={-1} height={8.2} />
 
       {/* ── GROUND / YARD ───────────────────────────────────────────── */}
       <mesh geometry={GEO.plane} material={MAT.street} rotation={[-Math.PI / 2, 0, 0]} position={[0, -0.08, 0]} scale={[220, 220, 1]} receiveShadow />

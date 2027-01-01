@@ -73,3 +73,6 @@ If you are developing a production application, we recommend enabling type-aware
 ```
 
 See the [Oxlint rules documentation](https://oxc.rs/docs/guide/usage/linter/rules) for the full list of rules and categories.
+
+### Day and night
+In the waiting lobby, choose **Ngày** (day) or **Đêm** (night). The choice is stored on the device, changes the lobby scenery immediately, and is carried into the next match. Night is the default. Preview with `?time=day` or `?time=night`; the independent `?tet=0/1` flag still works. Run `node check-time-of-day.mjs` and `node browser-tet-check.mjs --time day`/ `--time night` for verification.

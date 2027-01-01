@@ -1,5 +1,10 @@
 # SÂN PHỦI · Version history
 
+## v0.55.0 - Day / night match atmosphere
+
+- Choose Ngày or Đêm in the waiting lobby, with immediate matching scenery and remembered preference. The selected atmosphere carries into the match and rematches. The same pitch, arena, cameras and game rules apply to both options. The original warm afternoon palette and cloud artwork return in day mode; dark skies and lit LEDs remain in night mode.
+- Both Tết lobby key-art stills are local WebP files; only the selected image and atmosphere render. Tết date/override and day/night are independent; `?time=day` or `?time=night` previews a choice.
+
 ## v0.54.0 - Saigon under the floodlights
 
 - Deep indigo night sky, lavender city haze, sparse stars and dark painted clouds. Warm floodlight panels and a cooler ambient fill retain field and team readability without adding a shadow pass. Painted facade windows mix warm interiors and cool dark glass. Nighttime lobby copy and sky, updated seasonal 3D key art. No changes to physics, controls or camera.
