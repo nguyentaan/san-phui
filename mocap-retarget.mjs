@@ -9,6 +9,7 @@
 //     node mocap-retarget.mjs --in <source.fbx> --out <target.json> [--fps 30]
 //   Phase 2-4 preset (regenerates the committed runtime clip modules under src/):
 //     node mocap-retarget.mjs --pack D:\mocap\Rokoko_Default --out-dir src/game/entities/player/mocap/clips [--fps 30]
+//     add --only Side_Foot_Pass,First_Touch,Live_Dribble to regenerate selected segments only
 import fs from 'node:fs'
 import path from 'node:path'
 import { registerHooks } from 'node:module'
@@ -33,6 +34,7 @@ const input = arg('--in')
 const output = arg('--out')
 const pack = arg('--pack')
 const outDir = arg('--out-dir')
+const onlyIds = (arg('--only', '') || '').split(',').filter(Boolean)
 const fps = Math.max(1, Math.min(120, Number(arg('--fps', '30')) || 30))
 const usage = 'Usage: node mocap-retarget.mjs --in <source.fbx> --out <target.json> [--fps 30]\n' +
   '   or: node mocap-retarget.mjs --pack <pack dir> --out-dir <clip dir> [--fps 30]'
@@ -98,6 +100,12 @@ disposeSkeletons(target)
 const PRESET = [
   { id: 'Dribble_01', label: 'Dribble 01', purpose: 'dribble', role: 'field', rig: { team: 'home', number: 10 }, file: '01_Dribble_01.fbx' },
   { id: 'Side_Foot_Kick', label: 'Side-Foot Kick (pass)', purpose: 'pass', role: 'field', rig: { team: 'home', number: 10 }, file: '08_Side_Foot_Kick.fbx' },
+  // Source 1.427–1.927 s: inspected RightToeTip reaches its forward strike apex at ~1.617 s.
+  // The 0.50 s segment therefore places contact at 0.19 s without time scaling.
+  { id: 'Side_Foot_Pass', label: 'Side-Foot Pass (live segment)', purpose: 'pass', role: 'field', rig: { team: 'home', number: 10 }, file: '08_Side_Foot_Kick.fbx', segment: { start: 1.427, end: 1.927 }, contactTime: 0.19 },
+  // A short in-place touch cue from Dribble 01; rendered only on a receiver handoff.
+  { id: 'First_Touch', label: 'First Touch (derived cue)', purpose: 'dribble', role: 'field', rig: { team: 'home', number: 10 }, file: '01_Dribble_01.fbx', segment: { start: 0.4, end: 0.9 } },
+  { id: 'Live_Dribble', label: 'Dribble (live cycle)', purpose: 'dribble', role: 'field', rig: { team: 'home', number: 10 }, file: '01_Dribble_01.fbx', segment: { start: 2.7, end: 3.43333 } },
   { id: 'Power_Kick', label: 'Power Kick (shot)', purpose: 'shot', role: 'field', rig: { team: 'home', number: 10 }, file: '09_Power_Kick.fbx' },
   // Charged-shot segment of Power_Kick: the kick swing (source 2.05 s -> 2.70 s) at 1x. The source
   // right-toe forward extension peaks at ~2.30-2.37 s, so the ball contact at 2.30 s lands at 0.25 s
@@ -212,6 +220,7 @@ function retargetClip(file, meta) {
     playbackSpeed: 1,
     sourceStart,
     ...(sourceEnd !== null ? { sourceEnd } : {}),
+    ...(meta.contactTime !== undefined ? { contactTime: meta.contactTime } : {}),
     sourceDuration,
     duration,
     frameCount: frames,
@@ -239,6 +248,9 @@ function validate(result) {
   }
   if (Math.abs(result.duration - (spanEnd - result.sourceStart)) > 2e-5) {
     throw new Error(`${result.id}: duration must equal the trimmed source span at 1x`)
+  }
+  if (result.contactTime !== undefined && !(Number.isFinite(result.contactTime) && result.contactTime > 0 && result.contactTime < result.duration)) {
+    throw new Error(`${result.id}: contactTime must be a finite point inside the derived segment`)
   }
   // Inclusive endpoints: frameCount = round(duration * fps) + 1, so (frameCount - 1) / fps lands within half a frame.
   if (Math.abs((n - 1) / result.fps - result.duration) > 1 / result.fps + 1e-5) throw new Error(`${result.id}: frame count does not match duration/fps`)
@@ -279,7 +291,7 @@ function writeTsClip(result, targetDir) {
     result.sourceEnd !== undefined
       ? `// Source: ${result.source} · ${result.fps} fps · ${result.frameCount} samples · 1x real-time (${result.duration} s playback; segment ${result.sourceStart}-${result.sourceEnd} s of ${result.sourceDuration} s source, no time scaling).`
       : `// Source: ${result.source} · ${result.fps} fps · ${result.frameCount} samples · 1x real-time (${result.duration} s playback; source ${result.sourceDuration} s, bind lead-in ${result.sourceStart} s trimmed).`,
-    `// Regenerate: node mocap-retarget.mjs --pack D:\\mocap\\Rokoko_Default --out-dir ${path.relative(process.cwd(), path.resolve(targetDir)).replaceAll('\\', '/')} --fps ${result.fps}`,
+    `// Regenerate: node mocap-retarget.mjs --pack D:\\mocap\\Rokoko_Default --out-dir ${path.relative(process.cwd(), path.resolve(targetDir)).replaceAll('\\', '/')} --fps ${result.fps}${onlyIds.length ? ` --only ${onlyIds.join(',')}` : ''}`,
     `import type { MocapClipData } from '../MocapTypes'`,
     ``,
     `const clip: MocapClipData = {`,
@@ -306,7 +318,7 @@ function writeTsClip(result, targetDir) {
 
 if (pack && outDir) {
   const written = []
-  for (const preset of PRESET) {
+  for (const preset of PRESET.filter(entry => !onlyIds.length || onlyIds.includes(entry.id))) {
     const file = path.join(pack, preset.file)
     if (!fs.existsSync(file)) throw new Error(`retarget: missing pack clip ${file}`)
     const result = retargetClip(file, preset)

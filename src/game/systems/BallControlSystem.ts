@@ -4,7 +4,7 @@ import { gameRuntime } from '../core/GameRuntime'
 import { BALL_CONFIG } from '../core/AssetConfig'
 import { emit } from '../core/GameEvents'
 import { LOB_FLIGHT, PASS_CONFIG, POWER_SHOT_THRESHOLD, SPECIAL_CONFIG, STRIKE_CONTACT, TACKLE_CONFIG } from '../core/GameConfig'
-import { recordStrike } from './Match'
+import { match, recordStrike } from './Match'
 
 /** The goal is always the target. The three aim keys choose a point inside the posts. */
 export function assistedShot(ball: {x:number;z:number}, line: number, width: number, aim: number) {
@@ -232,6 +232,14 @@ export function touchBall(body: RapierRigidBody, time: number, previousTouch: nu
   }
   gameRuntime.curveTime = 0
   gameRuntime.controllingBall = true
+  const sameHumanPasser = gameRuntime.strikeId === gameRuntime.humanPassStrikeId &&
+    match.getState().number === gameRuntime.humanPassStrikeNumber
+  if (!held && receivePass && !sameHumanPasser &&
+      gameRuntime.strikeId !== gameRuntime.lastFirstTouchStrikeId &&
+      match.getState().phase.kind === 'playing') {
+    gameRuntime.lastFirstTouchStrikeId = gameRuntime.strikeId
+    gameRuntime.firstTouchEventId++
+  }
   const movement = gameRuntime.playerVelocity
   const close = speed < 3
   const sprint = gameRuntime.isSprinting && !close

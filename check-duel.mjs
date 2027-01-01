@@ -2247,14 +2247,106 @@ console.log('Face and clip checks passed')
   assert.match(chibi, /powerKick\.current = false/, 'powerKick flag is cleared on reset/restart/special')
   const playerModel = readFileSync('src/game/entities/player/PlayerModel.tsx', 'utf8')
   assert.match(playerModel, /playbackSource\(wanted, powerKick\?\.current, hero\)/, 'PlayerModel picks mocap via the shared selector')
-  assert.match(playerModel, /source: activeKey === 'kick:power' \? POWER_KICK_SOURCE : 'procedural'/, 'debug animationState exposes the playback source')
+  assert.match(playerModel, /source: activeKey === 'kick:power' \? POWER_KICK_SOURCE : activeKey === 'pass:mocap'/, 'debug animationState exposes live mocap action sources')
+  assert.match(playerModel, /activeKey === 'dribble:mocap'/, 'dribble segment uses its own unsynced 1x playback action')
+  assert.match(playerModel, /activeKey === 'touch:mocap'/, 'first-touch cue uses a dedicated one-shot action')
+  const liveBallClips = readFileSync('src/game/entities/player/mocap/LiveBallClips.ts', 'utf8')
+  assert.match(liveBallClips, /contactTime === STRIKE_CONTACT\.pass/, 'live pass contact is tied to the shared gameplay contact constant')
+  assert.match(liveBallClips, /sourceEnd !== undefined/, 'live pass must be a trimmed derived segment')
+  assert.match(liveBallClips, /shouldUseLivePass\(openPlay: boolean/, 'set-piece fallback is an explicit selector condition')
+  assert.match(liveBallClips, /speed <= PLAYER_CONFIG\.walkSpeed/, 'dribble covers normal carry speed but leaves sprint procedural')
+  assert.match(playerModel, /touchActive\.current = false/, 'first-touch one-shot latch resets after its clip completes')
+  const ballStepSource = readFileSync('src/game/systems/BallControlSystem.ts', 'utf8')
+  assert.match(ballStepSource, /!held && receivePass && !sameHumanPasser[\s\S]*strikeId !== gameRuntime\.lastFirstTouchStrikeId[\s\S]*match\.getState\(\)\.phase\.kind === 'playing'[\s\S]*firstTouchEventId\+\+/, 'only a new non-self red-pass control transition in play publishes the cue once per pass')
+  assert.match(ballStepSource, /match\.getState\(\)\.number === gameRuntime\.humanPassStrikeNumber/, 'self-pass suppression is scoped to the passer, not an incoming teammate')
+  assert.match(chibi, /firstTouchEventId !== seenFirstTouchEvent\.current/, 'ChibiPlayer observes each authoritative event once')
+  assert.doesNotMatch(chibi, /next\.firstTouch/, 'handoff payload cannot fire a duplicate cue')
+  // Exercise both real receive paths: already-controlled receiver and a receiver selected via Squad handoff.
+  const receiveBall = x => ({
+    translation: () => ({ x, y: b.radius, z: 0 }),
+    linvel: () => ({ x: 0, y: 0, z: 0 }),
+    mass: () => b.mass,
+    applyImpulse: () => {},
+    setAngvel: () => {},
+  })
+  const prepReceive = () => {
+    Object.assign(g, { action: null, actionTime: 0, ballActionConsumed: false, controllingBall: false, strikeKind: 'pass', strikeTeam: 1,
+      playerFacing: Math.PI / 2, isSprinting: false })
+    g.playerPosition.set(0, 0.66, 0)
+    g.playerVelocity.set(0, 0, 0)
+  }
+  setMode(0); setMode(5)
+  const beforeDirect = g.firstTouchEventId
+  prepReceive()
+  const directBall = receiveBall(0.4)
+  touchBall(directBall, 1, -1, b.radius)
+  assert.equal(g.controllingBall, true, 'direct red-pass receiver gains human control')
+  assert.equal(g.firstTouchEventId, beforeDirect + 1, 'already-controlled human receives one cue event')
+  touchBall(directBall, 1.02, 1, b.radius)
+  assert.equal(g.firstTouchEventId, beforeDirect + 1, 'held-ball dribble ticks do not duplicate the receive event')
+  g.controllingBall = false
+  touchBall(receiveBall(2), 1.04, 1, b.radius)
+  assert.equal(g.controllingBall, false, 'ordinary dribble recapture test first loses control at reach')
+  touchBall(directBall, 1.06, 1, b.radius)
+  assert.equal(g.controllingBall, true, 'ordinary dribble may regain control')
+  assert.equal(g.firstTouchEventId, beforeDirect + 1, 'ordinary dribble recapture of the same pass does not retrigger first-touch')
+  // Exercise Squad's actual receiver handoff, then the same authoritative BallControlSystem touch.
+  const handoffSquad = new Squad(5)
+  const mate = handoffSquad.players.find(p => p.side > 0 && p.number === 7)
+  for (const p of handoffSquad.players) Object.assign(p, p === mate ? { x: 5, z: 0 } : { x: p.side * 18, z: p.side * 8 })
+  handoffSquad.passTarget({ x: 0, z: 0 }, Math.PI / 2)
+  assert.equal(handoffSquad.switchPlayer({ x: 5, z: 0 }), 7, 'pass receiver is selected by the real handoff path')
+  const handoff = handoffSquad.takeHandoff()
+  assert.ok(handoff, 'real Squad handoff payload is consumed')
+  g.strikeId++
+  g.humanPassStrikeId = g.strikeId
+  g.humanPassStrikeNumber = 10
+  prepReceive()
+  g.playerPosition.set(handoff.x, 0.66, handoff.z)
+  const handoffBall = receiveBall(handoff.x + 0.4)
+  const beforeHandoff = g.firstTouchEventId
+  touchBall(handoffBall, 2, -1, b.radius, 1 / 60, handoffSquad)
+  assert.equal(g.controllingBall, true, 'handoff receiver gains control on the real ball touch')
+  assert.equal(g.firstTouchEventId, beforeHandoff + 1, 'handoff receive publishes exactly one event')
+  touchBall(handoffBall, 2.02, 2, b.radius, 1 / 60, handoffSquad)
+  assert.equal(g.firstTouchEventId, beforeHandoff + 1, 'paired handoff/touch cannot duplicate the event')
+  // Rejected cases use the real touchBall path too: blue clearance, shot, own pass wind-up, and restart.
+  const beforeRejected = g.firstTouchEventId
+  for (const opts of [
+    { strikeKind: 'pass', strikeTeam: -1, action: null },
+    { strikeKind: 'kick', strikeTeam: 1, action: null },
+    { strikeKind: 'pass', strikeTeam: 1, action: 'pass' },
+    { strikeKind: 'pass', strikeTeam: 1, action: null, humanPassStrikeId: g.strikeId, humanPassStrikeNumber: match.getState().number },
+  ]) {
+    prepReceive()
+    Object.assign(g, opts)
+    touchBall(receiveBall(0.4), 3, -1, b.radius)
+  }
+  beginRestart(resetPlay())
+  prepReceive()
+  touchBall(receiveBall(0.4), 4, -1, b.radius)
+  assert.equal(g.firstTouchEventId, beforeRejected, 'clearances, shots, own pass wind-up, and restart do not publish a cue')
+  // Actual one-shot mixer playback clamps once, and the same completion condition clears the latch.
+  setMode(0); setMode(5)
+  const { createLiveBallClips, configureLiveAction } = await import('./src/game/entities/player/mocap/LiveBallClips.ts')
+  const touchRig = buildPlayer('home', 10), touchMixer = new AnimationMixer(touchRig)
+  const touchClip = createLiveBallClips().touch, touchAction = touchMixer.clipAction(touchClip)
+  configureLiveAction(touchAction, false)
+  touchAction.play()
+  touchMixer.update(0.49)
+  assert.ok(!touchAction.paused && touchAction.time < touchClip.duration, 'first-touch cue is active before its endpoint')
+  touchMixer.update(0.02)
+  assert.ok(touchAction.paused && Math.abs(touchAction.time - touchClip.duration) < 1e-6, 'first-touch cue clamps once at its 1x endpoint')
+  assert.match(playerModel, /activeKey === 'touch:mocap' && current\.time >= current\.getClip\(\)\.duration\) touchActive\.current = false/, 'PlayerModel resets the cue latch after the one-shot')
+  touchMixer.stopAllAction()
+  disposeSkeletons(touchRig)
   assert.doesNotMatch(playerModel, /from\s+['"][^'"]*MocapClips['"]/, 'PlayerModel must not import the full preview mocap catalog')
   const powerKickModule = readFileSync('src/game/entities/player/mocap/PowerKickClip.ts', 'utf8')
   assert.doesNotMatch(powerKickModule, /from\s+['"][^'"]*MocapClips['"]/, 'PowerKickClip only bundles the derived segment')
   assert.match(powerKickModule, /from '\.\/clips\/Power_Kick_Shot'/, 'PowerKickClip imports the derived segment module')
   assert.match(readFileSync('src/game/entities/player/mocap/MocapClips.ts', 'utf8'), /Power_Kick_Shot/, 'preview catalog includes Power_Kick_Shot')
 }
-console.log('Power kick mocap checks passed')
+console.log('Live mocap ball-action checks passed')
 
 // The ring keeps its promise: high passes and red set pieces reach the ringed teammate.
 {
