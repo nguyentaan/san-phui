@@ -1,6 +1,6 @@
 import * as THREE from 'three'
 import { ACTION_DURATION } from '../PlayerAnimations'
-import { STRIKE_CONTACT } from '../../../core/GameConfig'
+import { PLAYER_CONFIG, STRIKE_CONTACT } from '../../../core/GameConfig'
 import type { MocapClipData } from './MocapTypes'
 import { buildMocapClip } from './MocapBuilder'
 import Side_Foot_Pass from './clips/Side_Foot_Pass'
@@ -22,7 +22,7 @@ export function shouldUseLivePass(openPlay: boolean, action: string): boolean {
 }
 
 export function shouldUseLiveDribble(carrying: boolean, speed: number, action: boolean): boolean {
-  return carrying && !action && Number.isFinite(speed) && speed >= 0.35 && speed <= 3.4
+  return carrying && !action && Number.isFinite(speed) && speed >= 0.35 && speed <= PLAYER_CONFIG.walkSpeed
 }
 
 export function createLiveBallClips() {

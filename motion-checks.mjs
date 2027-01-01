@@ -21,7 +21,7 @@ const {
   createPlayerClips, createAdditiveClips, ACTION_DURATION, CONTACT_TIME, STRIKE_TIMING,
   STRIDE_SYNC, strideTimeScale, syncStrideTimeScale, additiveLeanWeight, clavicleMotion, upperArmTwistMotion, dampClavicleAngle, stepSpeed,
 } = await import('./src/game/entities/player/PlayerAnimations.ts')
-const { DEFAULT_PITCH, POWER_SHOT_THRESHOLD, STRIKE_CONTACT } = await import('./src/game/core/GameConfig.ts')
+const { DEFAULT_PITCH, PLAYER_CONFIG, POWER_SHOT_THRESHOLD, STRIKE_CONTACT } = await import('./src/game/core/GameConfig.ts')
 const { getFieldBounds } = await import('./src/game/core/FieldBounds.ts')
 const defaultField = getFieldBounds(DEFAULT_PITCH)
 const defaultPitch = {
@@ -663,8 +663,16 @@ assert.equal(stepSpeed({ x: 0, z: 0 }, { x: 0.25, z: 0 }, 1 / 60), 12, 'visual s
     assert.equal(live.shouldUseLivePass(true, 'kick'), false)
     assert.equal(live.shouldUseLiveDribble(true, 1.8, false), true)
     assert.equal(live.shouldUseLiveDribble(false, 1.8, false), false)
-    assert.equal(live.shouldUseLiveDribble(true, 4, false), false, 'sprint does not select dribble cycle')
+    assert.equal(live.shouldUseLiveDribble(true, 0, false), false, 'idle does not select dribble cycle')
+    assert.equal(live.shouldUseLiveDribble(true, PLAYER_CONFIG.walkSpeed, false), true, 'sustained normal carry speed selects live dribble')
+    assert.equal(live.shouldUseLiveDribble(true, PLAYER_CONFIG.sprintSpeed, false), false, 'sprint stays on procedural locomotion')
+    assert.equal(live.shouldUseLiveDribble(true, PLAYER_CONFIG.walkSpeed, true), false, 'actions have priority over dribble')
     assert.equal(live.shouldUseLiveDribble(true, 1.8, true), false, 'actions have priority over dribble')
+    assert.ok(MOCAP_CLIP_BY_ID.Live_Dribble.playbackSpeed === 1, 'normal-speed dribble remains at the clip’s authored 1x cadence')
+    const dribbleAction = new THREE.AnimationMixer(new THREE.Group()).clipAction(live.createLiveBallClips().dribble)
+    live.configureLiveAction(dribbleAction, true)
+    assert.equal(dribbleAction.timeScale, 1, 'live carry action stays at 1x rather than freezing at walking speed')
+    assert.equal(dribbleAction.loop, THREE.LoopRepeat, 'live carry cycles continuously while the selector is active')
   }
   // Charged-shot segment contract: 0.65 s at 1x, source contact 2.30 s lands at 0.25 s (STRIKE_CONTACT.kick),
   // shared power threshold 0.65, and the live mocap selector/playback source helpers.

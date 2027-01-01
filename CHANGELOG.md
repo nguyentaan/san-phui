@@ -1,5 +1,10 @@
 # SÂN PHỦI · Version history
 
+## v0.55.1 - Normal-speed live dribble selection
+
+- Expanded the live carry selector through `PLAYER_CONFIG.walkSpeed` (6.4 m/s), so sustained normal-speed possession uses the root-stripped dribble clip at its authored 1x cadence. Sprint above walk speed retains procedural locomotion.
+- Added deterministic checks for normal carry, idle, sprint, action priority, and retained pass-receive one-shot regressions. Version synced to **0.55.1**.
+
 ## v0.55.0 - Live ball-action mocap and subtle face polish
 
 - Added a 0.50 s, 1x side-foot pass segment from the licensed local `08_Side_Foot_Kick.fbx` take. Its inspected toe-tip strike apex at source 1.617 s aligns with the existing 0.19 s pass contact; the 0.5 s pass duration and all ball strike/charge/aim behavior are unchanged. Set-piece actions retain their procedural pass.
