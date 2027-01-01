@@ -1,6 +1,6 @@
 # SÂN PHỦI · Version history
 
-## v0.52.1 - Grounded ankle and toe articulation
+## v0.53.0 - Grounded ankle and toe articulation
 
 - Added render-only ankle and toe joints to the procedural player rig. Boot weights blend from the ankle to the toe; the existing shin-based leg IK and gameplay contact remain unchanged.
 - Planted-foot orientation now derives a ground-facing quaternion from the world-space shin forward vector, avoiding Euler-axis assumptions under root yaw or pitch. Toe roll is bounded and swing poses reset both joints.
