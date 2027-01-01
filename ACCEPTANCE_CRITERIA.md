@@ -12,6 +12,16 @@ This file is the verification contract for every requirement in `GOAL.md`. QA mu
 
 ## Global quality gates (apply to every task)
 
+### GK-F — Keeper footwork and distribution
+- GK-F-01 (A + R): both teams show grounded alternating support and swing on lateral, forward and retreat steps. In eight deterministic scenarios, mean support-sole horizontal displacement < 0.018 m/frame, >= 90% support frames near turf, minimum lateral separation >= 0.12 m, joint step < 0.5 rad. Fade near the incoming ball and during committed saves; physical anchors unchanged.
+- GK-F-02 (A + M): all five deliveries retain release timing and power; visible support sole close to turf throughout the final windup and first follow-through. Ground pass opens boot more than punt; punt extends the instep more than ground pass. Glove stays on the physical release path. Actual browser keeper delivery and original restart rules pass.
+- GK-F-03 (A + R): full keeper matrix and regressions pass. Reuse current geometry, no dynamic lights or asset loads; no per-frame allocations in added leg solve. New footwork and result-presentation checks run in CI.
+
+### GK-P — Dive and recovery presentation
+- GK-P-01 (A + R): existing keeper collision/AI remain unchanged; full deterministic keeper matrix preserves outcomes and has zero false saves or invalid transitions. Dive world joint step <= 0.72 rad; visible glove gap at physical contact <= 0.085 m.
+- GK-P-02 (A + M): interrupted low/high dives continue to land, brace and rise on the visual rig only; real motion, collider anchors and kickoff state remain frozen. Five deterministic result scenarios finish before 1.65 s and joint step <= 0.36 rad. Browser real shot and staged-result recovery check passes.
+- GK-P-03 (A + R + M): build, keeper, duel, level gates pass; no extra mesh, dependency or generated asset, 5v5 scene remains within 200 draws / 200,000 triangles.
+
 ### N7 — Living neighbourhood
 - N7-01 (A + M): exactly two low-poly scooters circulate on opposite right-hand lanes, slow for corners and briefly yield. Validate the entire oriented bike envelope against the existing roads, no teleport between segments, and separation over a five-minute route sample. No physics bodies, pitch interference or extra shadow casters.
 - N7-02 (R + M): the existing two-draw crowd sips, gestures and claps after a genuine match result; flag and central wires move with fixed anchors, one eight-point steam emitter and static warm shop glow only at night. Pause and reduced-motion freeze the ambient layer.

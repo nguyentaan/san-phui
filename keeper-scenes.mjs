@@ -13,6 +13,7 @@ const { saveConfig, keeperAttributes } = await import('./src/game/systems/Keeper
 const { keeperConfig } = await import('./src/game/systems/KeeperConfig.ts')
 const { KeeperMotion } = await import('./src/game/systems/KeeperMotion.ts')
 const { createKeeper } = await import('./src/game/entities/player/KeeperRig.ts')
+const { KEEPER_GLOVE } = await import('./src/game/entities/player/PlayerRig.ts')
 const { CUP } = await import('./src/game/core/CupConfig.ts')
 const { DIFFICULTY_CONFIG, DEFAULT_PITCH } = await import('./src/game/core/GameConfig.ts')
 const { getFieldBounds } = await import('./src/game/core/FieldBounds.ts')
@@ -52,11 +53,14 @@ const JOINT_NAMES = ['Hips', 'Spine', 'Head', 'LeftArm', 'RightArm', 'LeftForear
 
 function sampleJoints(model) {
   const joints = JOINT_NAMES.map(name => model.root.getObjectByName(name))
-  const poses = { rotations: joints.map(() => new Quaternion()), gloves: [new Vector3(), new Vector3()], pelvis: new Vector3() }
+  const poses = { rotations: joints.map(() => new Quaternion()), gloves: [new Vector3(), new Vector3()], visualPalms: [new Vector3(), new Vector3()], pelvis: new Vector3() }
+  const currentPalm = new Vector3()
+  const visualPalm = i => currentPalm.set(0, KEEPER_GLOVE.y, KEEPER_GLOVE.z).applyMatrix4(model.sides[i].elbow.matrixWorld)
   const snapshot = () => {
     joints.forEach((joint, i) => joint.getWorldQuaternion(poses.rotations[i]))
     poses.gloves[0].copy(model.sides[0].hand)
     poses.gloves[1].copy(model.sides[1].hand)
+    for (let i=0;i<2;i++) poses.visualPalms[i].copy(visualPalm(i))
     poses.pelvis.copy(model.root.position)
   }
   snapshot()
@@ -72,10 +76,17 @@ function sampleJoints(model) {
         jointJump = Math.max(jointJump, poses.rotations[i].angleTo(cur))
         poses.rotations[i].copy(cur)
       })
+      let visualGloveJump=0, visualGap=0
+      for(let i=0;i<2;i++){
+        const v=visualPalm(i)
+        visualGloveJump=Math.max(visualGloveJump,poses.visualPalms[i].distanceTo(v))
+        visualGap=Math.max(visualGap,model.sides[i].hand.distanceTo(v))
+        poses.visualPalms[i].copy(v)
+      }
       poses.gloves[0].copy(model.sides[0].hand)
       poses.gloves[1].copy(model.sides[1].hand)
       poses.pelvis.copy(model.root.position)
-      return { gloveJump, pelvisJump, jointJump }
+      return { gloveJump, pelvisJump, jointJump, visualGloveJump, visualGap }
     },
   }
 }
@@ -106,7 +117,7 @@ function runShotScene(scene) {
       attempts: 0, action: null, goal: false, contact: false, saved: false, falseSaves: 0,
       invalidTransitions: 0, onTarget: false, inReach: false, hit: null, flight: null,
       firstResponseMs: null, commitMs: null, states: new Set(), phases: new Set(),
-      maxGloveJump: 0, maxPelvisJump: 0, maxJointJump: 0, maxBoundaryGlove: 0, maxBoundaryPelvis: 0,
+      maxGloveJump: 0, maxPelvisJump: 0, maxJointJump: 0, maxVisualGloveJump: 0, maxVisualGap: 0, maxContactGap: 0, maxBoundaryGlove: 0, maxBoundaryPelvis: 0,
       maxBoundaryJoint: 0, maxRootRoll: 0, maxFootBelow: 0, minProxyY: Infinity,
       maxArc: 0, maxLandBlend: 0, maxRecoverBlend: 0, maxBank: 0, maxAnticipate: 0,
       minRootY: Infinity, maxRootY: -Infinity, landingDrop: 0, actionSet: new Set(), spills: 0,
@@ -162,6 +173,9 @@ function runShotScene(scene) {
         stats.maxGloveJump = Math.max(stats.maxGloveJump, jumps.gloveJump)
         stats.maxPelvisJump = Math.max(stats.maxPelvisJump, jumps.pelvisJump)
         stats.maxJointJump = Math.max(stats.maxJointJump, jumps.jointJump)
+        stats.maxVisualGloveJump=Math.max(stats.maxVisualGloveJump,jumps.visualGloveJump)
+        stats.maxVisualGap=Math.max(stats.maxVisualGap,jumps.visualGap)
+        if(motion.contacts!==previousContacts) stats.maxContactGap=Math.max(stats.maxContactGap,jumps.visualGap)
         if (motion.state !== previousState || motion.savePhase !== previousPhase) {
           stats.maxBoundaryGlove = Math.max(stats.maxBoundaryGlove, jumps.gloveJump)
           stats.maxBoundaryPelvis = Math.max(stats.maxBoundaryPelvis, jumps.pelvisJump)
@@ -332,12 +346,13 @@ for (const r of shotResults) {
 
 const techniqueStats = {}
 for (const r of shotResults) for (const a of r.actions) {
-  const t = techniqueStats[a] ??= { attempts: 0, maxArc: 0, maxLandBlend: 0, maxRecoverBlend: 0, maxJointJump: 0, maxBoundaryJoint: 0, maxGloveJump: 0, maxPelvisJump: 0 }
+  const t = techniqueStats[a] ??= { attempts: 0, maxArc: 0, maxLandBlend: 0, maxRecoverBlend: 0, maxJointJump: 0, maxBoundaryJoint: 0, maxGloveJump: 0, maxPelvisJump: 0, maxVisualGloveJump: 0, maxVisualGap: 0, maxContactGap: 0 }
   t.attempts++
   t.maxArc = Math.max(t.maxArc, r.maxArc); t.maxLandBlend = Math.max(t.maxLandBlend, r.maxLandBlend)
   t.maxRecoverBlend = Math.max(t.maxRecoverBlend, r.maxRecoverBlend)
   t.maxJointJump = Math.max(t.maxJointJump, r.maxJointJump); t.maxBoundaryJoint = Math.max(t.maxBoundaryJoint, r.maxBoundaryJoint)
   t.maxGloveJump = Math.max(t.maxGloveJump, r.maxGloveJump); t.maxPelvisJump = Math.max(t.maxPelvisJump, r.maxPelvisJump)
+  t.maxVisualGloveJump=Math.max(t.maxVisualGloveJump,r.maxVisualGloveJump);t.maxVisualGap=Math.max(t.maxVisualGap,r.maxVisualGap);t.maxContactGap=Math.max(t.maxContactGap,r.maxContactGap)
 }
 console.log(JSON.stringify({
   seed,
@@ -504,6 +519,12 @@ for (const [technique, t] of Object.entries(techniqueStats)) {
   assert.ok(t.maxRecoverBlend >= 0.8, `${technique}: no recovery push (${t.maxRecoverBlend})`)
   assert.ok(t.maxJointJump <= 0.9, `${technique}: joint snap ${t.maxJointJump}`)
   assert.ok(t.maxGloveJump <= 0.7 && t.maxPelvisJump <= 0.7, `${technique}: world jump too large`)
+  if(technique.startsWith('dive')){
+    // v0.58 quick baseline: 0.831 rad; protect the visual improvement, and
+    // bound contact alignment while the real physical hand continues unchanged.
+    assert.ok(t.maxJointJump <= .72, `${technique}: anticipation still snaps (${t.maxJointJump})`)
+    assert.ok(t.maxContactGap <= .085, `${technique}: visible/physical palm mismatch at contact (${t.maxContactGap})`)
+  }
 }
 assert.ok(maxBoundaryJoint <= 0.9, `state-boundary joint pop ${maxBoundaryJoint}`)
 assert.ok(maxBoundaryGlove <= 0.7 && maxBoundaryPelvis <= 0.7, `state-boundary world pop`)
@@ -544,6 +565,10 @@ function runDistribution(expected, distance) {
     const followJoints = ['Spine', 'Head', 'RightArm', 'LeftArm', 'RightThigh'].map(n => model.root.getObjectByName(n))
     const followPose = followJoints.map(() => new Quaternion()), followCur = new Quaternion()
     let followFrames = 0, followTravel = 0, maxFollow = 0, released = false
+    let supportMin = Infinity, supportMax = -Infinity, supportSamples = 0, supportNear = 0
+    let footTwist = 0, footPitch = 0, maxReleasePalmGap = 0
+    const sole = new Vector3()
+    const support = model.sides[0], striking = model.sides[1]
     for (let tick = 0; tick < 300; tick++) {
       const before = M.match.getState().phase
       frame()
@@ -554,6 +579,16 @@ function runDistribution(expected, distance) {
       maxGloveJump = Math.max(maxGloveJump, jump.gloveJump)
       maxPelvisJump = Math.max(maxPelvisJump, jump.pelvisJump)
       maxJointJump = Math.max(maxJointJump, jump.jointJump)
+      if (motion.windup > .55 || motion.follow > .55) {
+        sole.set(0,-.072,.04).applyMatrix4(support.ankle.matrixWorld)
+        supportMin = Math.min(supportMin,sole.y)
+        supportMax = Math.max(supportMax,sole.y)
+        supportSamples++
+        if (sole.y > -.04 && sole.y < .12) supportNear++
+        footTwist = Math.max(footTwist,Math.abs(striking.ankle.rotation.y))
+        footPitch = Math.max(footPitch,Math.abs(striking.ankle.rotation.x))
+        if (motion.windup > .55) maxReleasePalmGap = Math.max(maxReleasePalmGap,jump.visualGap)
+      }
       if (!released && motion.windup > 0 && motion.windup < 1) maxWindupJointJump = Math.max(maxWindupJointJump, jump.jointJump)
       maxWindup = Math.max(maxWindup, motion.windup)
       if (motion.delivery) delivery = motion.delivery
@@ -584,6 +619,8 @@ function runDistribution(expected, distance) {
       maxGloveJump: Number(maxGloveJump.toFixed(3)), maxPelvisJump: Number(maxPelvisJump.toFixed(3)), maxJointJump: Number(maxJointJump.toFixed(3)),
       maxWindupJointJump: Number(maxWindupJointJump.toFixed(3)),
       followThrough: { frames: followFrames, jointTravel: Number(followTravel.toFixed(3)), maxFollow: Number(maxFollow.toFixed(2)) },
+      support: {samples:supportSamples, near:supportNear, min:+supportMin.toFixed(3),max:+supportMax.toFixed(3)},
+      boot: {twist:+footTwist.toFixed(3),pitch:+footPitch.toFixed(3)}, maxReleasePalmGap:+maxReleasePalmGap.toFixed(3),
       rootRoll: Number(rootRoll.toFixed(6)), minProxy: Number(minProxy.toFixed(3)),
       invalidTransitions: motion.invalidTransitions,
     }
@@ -605,12 +642,18 @@ for (const d of distributions) {
   assert.ok(d.followThrough.frames >= 8 && d.followThrough.jointTravel > 0.08, `${d.expected}: follow-through continues after release ${JSON.stringify(d.followThrough)}`)
   assert.ok(d.followThrough.maxFollow >= 0.5, `${d.expected}: follow-through envelope missing`)
   assert.ok(d.rootRoll < 1e-9 && d.minProxy >= -0.25, `${d.expected}: distribution grounded/root check`)
+  assert.ok(d.support.samples>=12 && d.support.near===d.support.samples, `${d.expected}: support foot not near the turf ${JSON.stringify(d.support)}`)
+  assert.ok(d.maxReleasePalmGap<=.05, `${d.expected}: visual hand deviates from release anchor`)
   assert.equal(d.invalidTransitions, 0, `${d.expected}: distribution invalid transitions`)
 }
 {
   // P8/F1 polish: kick deliveries (ground/punt) use a bounded-slope leg wind-up arc; their wind-up per-frame
   // joint jump improves on the previous ~0.26 rad baseline while the held-ball hand midpoint, release pose
   // (fixed throwPhase terms) and release timing stay exactly baseline. Arm deliveries keep their baseline path.
+  const groundKick = distributions.find(d => d.expected === 'ground')
+  const punt = distributions.find(d => d.expected === 'punt')
+  assert.ok(groundKick.boot.twist > punt.boot.twist + .15, 'ground pass must visibly open the boot')
+  assert.ok(punt.boot.pitch > groundKick.boot.pitch + .1, 'punt must visibly extend the instep')
   for (const kind of ['ground', 'punt']) {
     const kick = distributions.find(d => d.expected === kind)
     assert.ok(kick.maxWindupJointJump <= 0.23, `${kind} wind-up joint jump should be <= 0.23 rad, got ${kick.maxWindupJointJump}`)

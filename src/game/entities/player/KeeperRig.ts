@@ -25,7 +25,7 @@ export function createKeeper(gloveStyle: KeeperGloveStyle = 'coral') {
   const head = joint('Head')
   const sides = ['Left', 'Right'].map((side, i) => ({
     sign: i ? 1 : -1, clavicle: joint(side + 'Clavicle'), arm: joint(side + 'Arm'), elbow: joint(side + 'Forearm'), wrist: joint(side + 'Wrist'),
-    thigh: joint(side + 'Thigh'), knee: joint(side + 'Shin'), hand: new Vector3(), roll: 0,
+    thigh: joint(side + 'Thigh'), knee: joint(side + 'Shin'), ankle: joint(side + 'Ankle'), toe: joint(side + 'Toe'), hand: new Vector3(), roll: 0,
   }))
   const center = new Vector3()
   const bodyQuaternion = new Quaternion()
@@ -37,8 +37,231 @@ export function createKeeper(gloveStyle: KeeperGloveStyle = 'coral') {
     { part: 'foot', radius: 0.108, at: new Vector3(), joint: side.knee, y: footY, z: 0.075 },
   ])
   proxies.push({ part: 'chest', radius: 0.225, at: new Vector3(), joint: spine, y: 0.17, z: 0.025 })
-  /** Rest the lowest body part on the ground without moving the pelvis above its saved height. */
-  function pose(m: KeeperMotion, x: number) {
+  // Cache the physical pose's visual palm anchors and the pre-overlay rotations.
+  // No new meshes, allocations or state updates in the per-frame save path.
+  const palmBefore = [new Vector3(), new Vector3()]
+  const palmAfter = new Vector3()
+  const visualJoints = [hips, spine, head, ...sides.flatMap(s => [s.arm, s.elbow, s.wrist])]
+  const beforeRotation = visualJoints.map(() => new Quaternion())
+  const beforeRoot = new Vector3()
+  const ballNow = new Vector3(), ballStep = new Vector3(), relative = new Vector3()
+  // The free-hand brace uses a tiny two-link IK solve during the ground phase.
+  // Its world anchor is planted once per committed save; all temporary vectors
+  // and quaternions are allocated with the rig, not per rendered frame.
+  let braceOwner: KeeperMotion | null = null, braceAttempt = -1
+  let braceSet = false
+  const braceAnchor = new Vector3(), bracePlane = new Vector3(), shoulder = new Vector3(), elbowAt = new Vector3(), palmAt = new Vector3()
+  const direction = new Vector3(), bend = new Vector3(), elbowTarget = new Vector3(), target = new Vector3()
+  const linkFrom = new Vector3(), linkTo = new Vector3()
+  const worldRotation = new Quaternion(), parentRotation = new Quaternion(), turn = new Quaternion()
+  function aimJoint(joint: typeof sides[number]['arm'], from: Vector3, to: Vector3, weight: number) {
+    if (!joint.parent || from.lengthSq() < 1e-8 || to.lengthSq() < 1e-8) return
+    joint.getWorldQuaternion(worldRotation)
+    turn.setFromUnitVectors(from.normalize(), to.normalize()).multiply(worldRotation)
+    joint.parent.getWorldQuaternion(parentRotation).invert()
+    parentRotation.multiply(turn)
+    joint.quaternion.slerp(parentRotation, weight)
+  }
+  function plantFreeHand(m: KeeperMotion, s: typeof sides[number], weight: number, goal: number) {
+    if (weight < 0.001) return
+    if (braceOwner !== m || braceAttempt !== m.attempts) {
+      braceOwner = m; braceAttempt = m.attempts; braceSet = false
+    }
+    s.arm.getWorldPosition(shoulder)
+    s.elbow.getWorldPosition(elbowAt)
+    palmAt.set(0, gloveY, gloveZ).applyMatrix4(s.elbow.matrixWorld)
+    if (!braceSet) {
+      // The free hand plants just in front of the shoulder, on the pitch side.
+      // Keep the target at the turf; the solver clamps temporarily if out of reach.
+      braceAnchor.set(shoulder.x - goal * 0.24, 0.105 * scale, shoulder.z + goal * s.sign * 0.10)
+      // Pick one elbow-bending plane for the support, not a new plane every
+      // frame. A nearly straight arm otherwise flips its elbow mid-recovery.
+      direction.subVectors(braceAnchor, shoulder).normalize()
+      bracePlane.subVectors(elbowAt, shoulder).addScaledVector(direction, -bracePlane.dot(direction))
+      if (bracePlane.lengthSq() < 1e-6) bracePlane.set(-goal, 0.3, goal*s.sign*0.4)
+      bracePlane.normalize()
+      braceSet = true
+    }
+    const a = shoulder.distanceTo(elbowAt), b = elbowAt.distanceTo(palmAt)
+    direction.subVectors(braceAnchor, shoulder)
+    const distance = direction.length()
+    if (distance < 0.001 || a < 0.001 || b < 0.001) return
+    direction.multiplyScalar(1 / distance)
+    const d = MathUtils.clamp(distance, Math.abs(a - b) + 0.005, a + b - 0.005)
+    target.copy(shoulder).addScaledVector(direction, d)
+    const along = (a * a - b * b + d * d) / (2 * d)
+    bend.copy(bracePlane)
+    bend.addScaledVector(direction, -bend.dot(direction))
+    if (bend.lengthSq() < 1e-6) {
+      bend.set(-goal, 0, 0)
+      bend.addScaledVector(direction, -bend.dot(direction))
+      if (bend.lengthSq() < 1e-6) bend.set(0, 0, 1)
+    }
+    bend.normalize()
+    elbowTarget.copy(shoulder).addScaledVector(direction, along).addScaledVector(bend, Math.sqrt(Math.max(0, a * a - along * along)))
+    aimJoint(s.arm, linkFrom.subVectors(elbowAt, shoulder), linkTo.subVectors(elbowTarget, shoulder), weight)
+    root.updateMatrixWorld(true)
+    s.elbow.getWorldPosition(elbowAt)
+    palmAt.set(0, gloveY, gloveZ).applyMatrix4(s.elbow.matrixWorld)
+    aimJoint(s.elbow, linkFrom.subVectors(palmAt, elbowAt), linkTo.subVectors(target, elbowAt), weight)
+    s.wrist.rotation.x = lerp(s.wrist.rotation.x, 0.90, weight)
+    root.updateMatrixWorld(true)
+  }
+
+  // Render-only boot placement. The knee plane is always forward of the
+  // pelvis; the ankle is leveled in world space so a support sole cannot roll
+  // through the turf when the hips bank. All vectors/quaternions are reused.
+  const hipAt = new Vector3(), kneeAt = new Vector3(), ankleAt = new Vector3()
+  const bootTarget = new Vector3(), gaitDirection = new Vector3(), facing = new Vector3()
+  const desiredBoot = new Quaternion(), bootParent = new Quaternion()
+  const soleHeight = 0.072 * scale
+  function placeBoot(s: typeof sides[number], amount: number, toePitch = 0, toeYaw = 0) {
+    if (amount < 0.001) return
+    s.thigh.getWorldPosition(hipAt)
+    s.knee.getWorldPosition(kneeAt)
+    s.ankle.getWorldPosition(ankleAt)
+    const a = hipAt.distanceTo(kneeAt), b = kneeAt.distanceTo(ankleAt)
+    direction.subVectors(bootTarget, hipAt)
+    const distance = direction.length()
+    if (distance < .001 || a < .001 || b < .001) return
+    direction.multiplyScalar(1 / distance)
+    const d = MathUtils.clamp(distance, Math.abs(a-b)+.015, a+b-.012)
+    target.copy(hipAt).addScaledVector(direction, d)
+    const along = (a*a-b*b+d*d)/(2*d)
+    bend.copy(facing).addScaledVector(direction, -facing.dot(direction))
+    if (bend.lengthSq()<1e-6) return
+    bend.normalize()
+    elbowTarget.copy(hipAt).addScaledVector(direction, along)
+      .addScaledVector(bend, Math.sqrt(Math.max(0,a*a-along*along)))
+    aimJoint(s.thigh, linkFrom.subVectors(kneeAt,hipAt), linkTo.subVectors(elbowTarget,hipAt), amount)
+    s.knee.updateWorldMatrix(true, false)
+    s.ankle.getWorldPosition(ankleAt)
+    s.knee.getWorldPosition(kneeAt)
+    aimJoint(s.knee, linkFrom.subVectors(ankleAt,kneeAt), linkTo.subVectors(target,kneeAt), amount)
+    // Orient the boot separately from the bent knee. The swinging toe may tip
+    // up on approach and down on push-off, but the support sole stays flat.
+    s.ankle.parent!.getWorldQuaternion(bootParent).invert()
+    desiredBoot.setFromAxisAngle(upAxis, root.rotation.y + toeYaw)
+    bootParent.multiply(desiredBoot)
+    desiredBoot.setFromAxisAngle(xAxis, toePitch)
+    bootParent.multiply(desiredBoot)
+    s.ankle.quaternion.slerp(bootParent, amount)
+    s.toe.rotation.x = toePitch * 0.3 * amount
+  }
+  const upAxis = new Vector3(0,1,0), xAxis = new Vector3(1,0,0)
+  function bootRest(s: typeof sides[number], width: number, depth: number) {
+    // Root local X is the keeper's lateral axis, local +Z faces the pitch.
+    bootTarget.set(root.position.x + Math.cos(root.rotation.y)*s.sign*width + facing.x*depth,
+      soleHeight, root.position.z - Math.sin(root.rotation.y)*s.sign*width + facing.z*depth)
+  }
+  function footworkPresentation(m: KeeperMotion, goal: number, weight: number) {
+    const speed = Math.hypot(m.forward ?? 0, m.lateral ?? 0)
+    if (speed < .08 || !Number.isFinite(m.locomotionPhase)) return
+    const amount = MathUtils.smoothstep(speed, .08, .65)*weight
+    if (amount < .001) return
+    facing.set(Math.sin(root.rotation.y),0,Math.cos(root.rotation.y))
+    gaitDirection.set(-goal*m.forward,0,goal*m.lateral).normalize()
+    const sideways = Math.abs(m.lateral)/Math.max(.001,speed)
+    // Over the 60% support interval the boot moves backwards relative to the
+    // body at its actual travel speed (one gait cycle covers 2pi/7 metres).
+    // Over the remainder it lifts and moves forward with a smooth swing.
+    const support = .60, travel = 2*Math.PI/7*support
+    for (const s of sides) {
+      const phase = (m.locomotionPhase + (s.sign===1 ? .5 : 0))%1
+      const planted = phase < support
+      const swing = planted ? 0 : (phase-support)/(1-support)
+      const offset = planted ? travel*(.5-phase/support) :
+        travel*(MathUtils.smoothstep(swing,0,1)-.5)
+      bootRest(s,.16+.12*sideways,.09)
+      bootTarget.addScaledVector(gaitDirection,offset)
+      // In a side shuffle the trailing foot closes the stance but never crosses
+      // the other leg, including when the keeper pivots to follow the ball.
+      const lateral = (bootTarget.x-root.position.x)*Math.cos(root.rotation.y) -
+        (bootTarget.z-root.position.z)*Math.sin(root.rotation.y)
+      const correction = s.sign*Math.max(0,.075-lateral*s.sign)
+      bootTarget.x += Math.cos(root.rotation.y)*correction
+      bootTarget.z -= Math.sin(root.rotation.y)*correction
+      const lift = planted ? 0 : Math.sin(Math.PI*swing)**2
+      bootTarget.y += .11*lift
+      placeBoot(s,amount,planted ? 0 : -.18*Math.sin(2*Math.PI*swing))
+    }
+    root.updateMatrixWorld(true)
+  }
+  function distributionPresentation(m: KeeperMotion, weight: number) {
+    if (!m.delivery || weight < .001) return
+    const wind = MathUtils.clamp(m.windup ?? 0,0,1), follow = MathUtils.clamp(m.follow ?? 0,0,1)
+    // The ball and release frame stay exactly as before. Only the visible
+    // stance and free limbs accentuate the distinct delivery techniques.
+    const envelope = Math.max(wind, follow)
+    const amount = MathUtils.smoothstep(envelope,0,.45)*weight
+    const after = Math.sin(Math.PI*follow)
+    const loading = Math.sin(Math.PI*wind)
+    const left = sides[0], right = sides[1]
+    const kick = m.delivery==='ground'||m.delivery==='punt'
+    const low = m.delivery==='ground'||m.delivery==='roll'
+    facing.set(Math.sin(root.rotation.y),0,Math.cos(root.rotation.y))
+    bootRest(left,.18,low ? .16 : .10)
+    placeBoot(left,amount*.82,0,-.16)
+    if (!kick) {
+      bootRest(right,.19,low ? -.14 : -.10)
+      placeBoot(right,amount*.72,.16*loading,.14)
+      // The release hand must stay on the physical path until release. Add
+      // only a soft free-arm counterweight and torso-free wrist accent.
+      left.wrist.rotation.x -= .16*after*weight
+      right.wrist.rotation.x += (m.delivery==='overarm' ? -.24 : .16)*after*weight
+      right.clavicle.rotation.z += .075*after*weight
+    } else {
+      // Side-foot pass opens the boot; the punt extends the instep and
+      // follows upward. The support foot remains close to the release line.
+      right.ankle.rotation.y += (m.delivery==='ground' ? .32 : .06)*envelope*weight
+      right.ankle.rotation.x += (m.delivery==='punt' ? .30 : -.12)*(loading+after)*weight
+      right.toe.rotation.x -= .18*after*weight
+      left.wrist.rotation.z -= .1*after*weight
+    }
+    root.updateMatrixWorld(true)
+  }
+
+  // A goal/result is a free presentation, not a new physics step. Bound
+  // world-space angular speed there so a brace IK solution cannot flip a
+  // shoulder or elbow when the solver crosses a singularity. Remember only
+  // actual committed dive poses during live play; no extra work in idle.
+  const resultJoints = [hips, spine, head, ...sides.flatMap(s =>
+    [s.clavicle, s.arm, s.elbow, s.wrist, s.thigh, s.knee, s.ankle, s.toe])]
+  const resultPrevious = resultJoints.map(() => new Quaternion())
+  const resultTarget = resultJoints.map(() => new Quaternion())
+  const inverseParent = new Quaternion()
+  let remembered = false
+  function finishVisualPose(capturePhysics: boolean, activeDive: boolean, dt: number) {
+    if (capturePhysics) {
+      remembered = activeDive
+      if (activeDive) for (let i = 0; i < resultJoints.length; i++) resultJoints[i].getWorldQuaternion(resultPrevious[i])
+      return
+    }
+    if (!remembered) {
+      for (let i = 0; i < resultJoints.length; i++) resultJoints[i].getWorldQuaternion(resultPrevious[i])
+      remembered = true
+      return
+    }
+    for (let i = 0; i < resultJoints.length; i++) resultJoints[i].getWorldQuaternion(resultTarget[i])
+    const maxTurn = Math.max(0.04, Math.min(0.46, 21 * dt))
+    // Parent order matters: clamp the desired world orientation, then express
+    // it relative to the already-updated parent. This bounds each joint, not
+    // merely the local angle that may compound with the torso.
+    for (let i = 0; i < resultJoints.length; i++) {
+      const j = resultJoints[i], q = resultPrevious[i], desired = resultTarget[i]
+      const angle = q.angleTo(desired)
+      q.slerp(desired, angle > maxTurn ? maxTurn / angle : 1)
+      if (j.parent) {
+        j.parent.getWorldQuaternion(inverseParent).invert().multiply(q)
+        j.quaternion.copy(inverseParent)
+      } else j.quaternion.copy(q)
+      j.updateWorldMatrix(true, false)
+    }
+    root.updateMatrixWorld(true)
+  }
+
+  /** capturePhysics=false is reserved for the detached result presentation. */
+  function pose(m: KeeperMotion, x: number, capturePhysics = true, cinematic = 0, presentationDt = 1/60) {
     const goal = Math.sign(x)
     root.position.set(x - goal * (m.advance ?? 0), (m.y ?? 0.84) * scale, goal * (m.z ?? 0))
     root.rotation.set(0, -goal * Math.PI / 2 + (m.yaw ?? 0), 0, 'XYZ')
@@ -55,6 +278,8 @@ export function createKeeper(gloveStyle: KeeperGloveStyle = 'coral') {
       s.roll = 0
       s.thigh.rotation.set(0, 0, 0)
       s.knee.rotation.set(0, 0, 0)
+      s.ankle.rotation.set(0, 0, 0)
+      s.toe.rotation.set(0, 0, 0)
     }
 
     const state = m.state
@@ -479,9 +704,11 @@ export function createKeeper(gloveStyle: KeeperGloveStyle = 'coral') {
     }
 
     root.updateMatrixWorld(true)
-    spine.getWorldQuaternion(bodyQuaternion)
-    center.set(0, 0.07, 0.02).applyMatrix4(spine.matrixWorld)
-    for (const p of proxies) p.at.set(0, p.y, p.z).applyMatrix4(p.joint.matrixWorld)
+    if (capturePhysics) {
+      spine.getWorldQuaternion(bodyQuaternion)
+      center.set(0, 0.07, 0.02).applyMatrix4(spine.matrixWorld)
+      for (const p of proxies) p.at.set(0, p.y, p.z).applyMatrix4(p.joint.matrixWorld)
+    }
     // Small visible shoulder response follows the already-smoothed keeper action values. Apply
     // only after proxy sampling so glove/limb colliders and the held-ball anchor stay unchanged.
     const claviclePose = PLAYER_POSE_CONFIG.clavicle.keeper
@@ -490,6 +717,136 @@ export function createKeeper(gloveStyle: KeeperGloveStyle = 'coral') {
       s.clavicle.rotation.z = s.sign * (claviclePose.readyRoll * ready + claviclePose.prepRoll * prep + claviclePose.reachRoll * w)
     }
     root.updateMatrixWorld(true)
+
+    // A render-only presentation layer on top of the proven contact pose.
+    // Extend the arm anticipation across the coil, articulate the trailing
+    // push foot, then roll into a brace, tuck one knee and push off that foot.
+    // The physical glove/chest/foot proxies above never read these offsets.
+    if (!dive || !locked) {
+      if (capturePhysics && !locked) {
+        // Fade render offsets near the actual ball: a planted visual boot
+        // never becomes an additional collision volume.
+        const ball = m.view?.ball
+        const distance = ball ? Math.hypot(ball.x-(m.line-Math.abs(root.position.x)),
+          ball.z-m.z,ball.y-.25) : Infinity
+        const clearance = MathUtils.smoothstep(distance,.9,3.3)
+        const delivering = m.delivery && (wind>0 || follow>0)
+        const deliveryBlend = delivering ? MathUtils.smoothstep(Math.max(wind,follow),0,.45) : 0
+        // The visual walk must dissolve into a scoop or a release, not switch
+        // abruptly at a state/threshold boundary while one knee is in flight.
+        const locomotion = (1-MathUtils.smoothstep(scoop,0,.6))*
+          (1-MathUtils.smoothstep(reach,0,.1))*(1-MathUtils.smoothstep(recoverBlend,0,.12))*
+          (1-MathUtils.smoothstep(landBlend,0,.12))*(1-deliveryBlend)
+        footworkPresentation(m,goal,.85*(carry>.1 ? 1 : clearance)*locomotion)
+        if(delivering) distributionPresentation(m,1)
+      }
+      finishVisualPose(capturePhysics, false, presentationDt); return
+    }
+    // As an incoming ball approaches ANY keeper collider (including the next
+    // physics step), converge on the real contact pose. This keeps a cinematic
+    // anticipation lead away from the ball and not at the moment of a save.
+    let clearance = 1
+    if (capturePhysics && m.view?.ball && m.view.velocity) {
+      const b = m.view.ball, v = m.view.velocity
+      ballNow.set(goal * (m.line - b.x), b.y, goal * b.z)
+      ballStep.set(-goal * v.x, v.y, goal * v.z).multiplyScalar(1 / 60)
+      const denom = Math.max(1e-8, ballStep.lengthSq())
+      let near = Infinity
+      for (const p of proxies) {
+        relative.subVectors(p.at, ballNow)
+        const t = MathUtils.clamp(relative.dot(ballStep) / denom, 0, 1)
+        relative.addScaledVector(ballStep, -t)
+        near = Math.min(near, relative.length() - p.radius * scale)
+      }
+      clearance = MathUtils.smoothstep(near, 0.24, 0.86)
+    }
+    const early = (m.diveReachLead ?? 0) * (0.2 + 0.8 * clearance)
+    const drive = (m.diveDrive ?? 0) * (0.2 + 0.8 * clearance)
+    const u = recovery
+    const brace = MathUtils.smoothstep(u, 0, 0.13) * (1 - MathUtils.smoothstep(u, 0.31, 0.66))
+    const tuck = MathUtils.smoothstep(u, 0.16, 0.45) * (1 - MathUtils.smoothstep(u, 0.58, 0.85))
+    const risePush = MathUtils.smoothstep(u, 0.43, 0.70) * (1 - MathUtils.smoothstep(u, 0.82, 1))
+    const landing = landBlend
+    // The palm stays planted across the LANDING -> RECOVERY boundary, rather
+    // than lifting as one sine envelope ends and the next begins.
+    const plantWindow = state === 'LANDING' ? MathUtils.smoothstep(progress, 0.05, 0.82)
+      : state === 'RECOVERY' ? 1 - MathUtils.smoothstep(u, 0.27, 0.76) : 0
+    if (early + drive + brace + tuck + risePush + landing + plantWindow < 0.0001) { finishVisualPose(capturePhysics, true, presentationDt); return }
+
+    for (let i = 0; i < visualJoints.length; i++) beforeRotation[i].copy(visualJoints[i].quaternion)
+    beforeRoot.copy(root.position)
+    for (let i = 0; i < sides.length; i++) palmBefore[i].set(0, gloveY, gloveZ).applyMatrix4(sides[i].elbow.matrixWorld)
+
+    hips.rotation.z -= aim * (0.66 * early + 0.065 * drive + cinematic * (0.24 * landing + 0.22 * brace))
+    spine.rotation.z -= aim * 0.17 * early
+    spine.rotation.x += 0.10 * drive + 0.14 * brace + 0.13 * tuck
+    head.rotation.z += aim * 0.08 * early
+    // Hold the pelvis near the turf while a knee arrives underneath it;
+    // stand up only when the support leg begins extending.
+    root.position.y -= (0.025 + 0.035 * cinematic) * tuck + cinematic * 0.035 * landing
+    for (const s of sides) {
+      const leading = s.sign === lead
+      const free = !caught && leading
+      // Earlier bent-arm anticipation shares the swing over more frames.
+      s.arm.rotation.x -= (leading ? 2.55 : 2.30) * early
+      // Counter-fold at the elbow while the shoulder starts early; the palm
+      // does not take the entire upper-arm swing before the push-off.
+      s.elbow.rotation.x += (leading ? 1.25 : 1.12) * early
+      s.wrist.rotation.y += Math.PI * (MathUtils.smoothstep(Math.min(1, w + early), 0.08, 0.92) - MathUtils.smoothstep(w, 0.08, 0.92))
+      // The far leg drives off the toes; the near knee leads toward the ball.
+      s.thigh.rotation.x += (leading ? -0.18 : 0.18) * drive
+      s.knee.rotation.x += (leading ? 0.32 : -0.40) * drive
+      s.ankle.rotation.x += (leading ? -0.12 : 0.36) * drive
+      s.toe.rotation.x += (leading ? 0 : -0.24) * drive
+      // Shoulder/hip cushioning, one foot stays lower and the other folds in.
+      s.thigh.rotation.x -= (leading ? 0.22 : 0.07) * landing
+      s.knee.rotation.x += (leading ? 0.24 : 0.09) * landing
+      // The lower knee comes underneath; the other leg plants for the rise.
+      s.thigh.rotation.x -= (leading ? 0.28 : 0.09) * tuck
+      s.knee.rotation.x += (leading ? 0.44 : 0.15) * tuck
+      s.thigh.rotation.x += (leading ? 0.08 : 0.18) * risePush
+      s.knee.rotation.x -= (leading ? 0.06 : 0.31) * risePush
+      s.ankle.rotation.x -= (leading ? 0.11 : 0.22) * risePush
+
+      if (free) {
+        // The free arm cushions and braces beside the torso, while a caught
+        // ball keeps both gloves cradled. Stronger gestures only in the result
+        // (the active-ball version remains close to its physical palm anchor).
+        s.arm.rotation.x += (0.20 + 0.85 * cinematic) * landing + (0.42 + 0.90 * cinematic) * brace
+        s.arm.rotation.z -= s.sign * (0.10 + 0.18 * cinematic) * brace
+        s.elbow.rotation.x -= (0.24 + 0.26 * cinematic) * brace
+        s.wrist.rotation.x += 0.28 * brace
+      }
+    }
+    root.updateMatrixWorld(true)
+    if (!caught) {
+      // Blend a real palm plant into the early recovery. The live-ball version
+      // is deliberately small and fades near the ball; the detached result can
+      // finish the full brace without introducing a phantom collision.
+      const plant = plantWindow * (capturePhysics ? 0.42 * clearance : cinematic)
+      const free = sides[lead > 0 ? 1 : 0]
+      plantFreeHand(m, free, plant, goal)
+    }
+    // Bound the distance between the visible and physical reach trajectory.
+    // At the interception the advance is zero; catches preserve the cradle.
+    // The result presentation is independent, so it may make a fuller brace.
+    let maxGap = 0
+    for (let i = 0; i < sides.length; i++) {
+      palmAfter.set(0, gloveY, gloveZ).applyMatrix4(sides[i].elbow.matrixWorld)
+      maxGap = Math.max(maxGap, palmAfter.distanceTo(palmBefore[i]))
+    }
+    const anticipationCap = 0.35 * (1 - MathUtils.smoothstep(w, 0.67, 1))
+    const recoveryCap = caught ? 0.035 : 0.14 * Math.max(landing, brace, tuck)
+    const baseCap = m.outcome && m.reach > 0 ? Math.max(0.035, recoveryCap) : Math.max(0.012, anticipationCap, recoveryCap)
+    const cap = Math.min(baseCap, 0.025 + 0.325 * clearance) + 1.4 * cinematic
+    if (maxGap > cap) {
+      // Blend local quaternions back toward the unchanged contact pose.
+      const correction = Math.max(0, cap / maxGap * 0.92)
+      for (let i = 0; i < visualJoints.length; i++) visualJoints[i].quaternion.slerp(beforeRotation[i], 1 - correction)
+      root.position.lerp(beforeRoot, 1 - correction)
+      root.updateMatrixWorld(true)
+    }
+    finishVisualPose(capturePhysics, true, presentationDt)
   }
   return { root, pose, center, bodyQuaternion, sides, proxies, face: createFace(root) }
 }

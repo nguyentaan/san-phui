@@ -22,6 +22,7 @@ const mapId = option('--map', 'saigon-night')
 const street = mapId === 'saigon-street'
 const matchOnly = args.includes('--match-only')
 const livingCheck = args.includes('--living-check')
+const keeperRecoveryCheck = args.includes('--keeper-recovery-check')
 const tetEnabled = !args.includes('--tet-off')
 if (!tetEnabled && !matchOnly) throw new Error('--tet-off requires --match-only')
 if (!['saigon-night', 'saigon-street'].includes(mapId)) throw new Error('Unknown map')
@@ -340,6 +341,81 @@ async function main() {
     const data=await evaluate('window.__livingCheck.closeUp()',false)
     const f=join(outDir,'ambient-scooter.png');writeFileSync(f,Buffer.from(data,'base64'));summary.screenshots.push(f)
   }
+  if(keeperRecoveryCheck){
+    step('real dive and independent result recovery')
+    await evaluate(`(async()=>{
+      const {getDevScene}=await import('/src/game/core/DevInspector.ts')
+      const M=await import('/src/game/systems/Match.ts')
+      const {strikeBall}=await import('/src/game/systems/BallControlSystem.ts')
+      const {getFieldBounds}=await import('/src/game/core/FieldBounds.ts')
+      const {DEFAULT_PITCH}=await import('/src/game/core/GameConfig.ts')
+      const {BALL_CONFIG}=await import('/src/game/core/AssetConfig.ts')
+      const g=window.__sanPhuiRuntime, ball=window.__sanPhuiBallBody
+      const line=getFieldBounds(DEFAULT_PITCH).halfLength
+      const holder={state:'idle',result:null,frames:[]}
+      window.__keeperRecoveryTest=holder
+      function sample(){
+        const m=g.awayMotion,r=getDevScene().scene.getObjectByName('away-keeper-visual')
+        return {physical:[m.state,m.locked,m.z,m.y,m.reach,m.attempts,m.fatigue,...g.keeperPosition.toArray(),...g.awayHands.toArray()],
+          visual:r.position.toArray(),joint:r.getObjectByName('RightArm').quaternion.toArray(),animation:m.animation,action:m.selectedAction,phase:m.savePhase,match:M.match.getState().phase.kind}
+      }
+      function capture(){
+        const b=getDevScene(),c=b.camera.clone()
+        c.position.set(line-6.6,3.1,5.5);c.lookAt(line-1.0,.9,.55);c.fov=39;c.zoom=1;c.updateProjectionMatrix()
+        b.gl.render(b.scene,c)
+        holder.frames.push(b.gl.domElement.toDataURL('image/jpeg',.82).split(',')[1])
+      }
+      holder.start=()=>{
+        if(M.match.getState().paused)M.togglePause()
+        M.resumePlay()
+        const d=4,z=1.65,ground=BALL_CONFIG.radius+.01,l=BALL_CONFIG.linearDamping,T=Math.hypot(d,z)/(14*.92),D=Math.hypot(d,z),damp=1-Math.exp(-l*T)
+        const vH=D*l/damp
+        const vy=(((.25-ground)+9.81*T/l)*l/damp)-9.81/l
+        const v={x:d/D*vH,y:vy,z:z/D*vH}
+        const p={x:line-d,y:ground,z:0}
+        g.controllingBall=false;g.resetBall=false;g.curveTime=0
+        ball.setEnabled(true);ball.setTranslation(p,true);ball.setAngvel({x:0,y:0,z:0},true)
+        strikeBall(ball,'kick',v,1);g.ballPosition.copy(p);g.ballVelocity.copy(v)
+        holder.state='shot';let initial=null,frozen=null,last=-1,peak=0,heldAction=null,started=performance.now(),advance=0
+        const tick=()=>{
+          try {
+            const a=sample(),m=g.awayMotion
+            if(holder.state==='shot' && m.locked && m.selectedAction?.startsWith('dive')){
+              if(holder.frames.length<3)capture()
+              if(m.reach>.16||M.match.getState().phase.kind==='result'){
+                heldAction=m.selectedAction
+                if(M.match.getState().phase.kind==='playing'){M.score('goal')}
+                if(M.match.getState().phase.kind==='result'){holder.state='result';initial=sample();frozen=JSON.stringify(initial.physical)}
+              }
+            }
+            if(holder.state==='result'){
+              const elapsed=M.celebrationElapsed()
+              const now=sample()
+              if(JSON.stringify(now.physical)!==frozen)throw new Error('Physical keeper moved during stopped play')
+              peak=Math.max(peak,Math.hypot(now.visual[0]-initial.visual[0],now.visual[1]-initial.visual[1],now.visual[2]-initial.visual[2]))
+              if(elapsed-last>=.065 && elapsed<1.5){capture();last=elapsed}
+              if(elapsed>=1.50){
+                holder.result={action:heldAction,elapsed,peak,initial:initial.visual,final:now.visual,frozen:true,frames:holder.frames.length}
+                holder.state='done';return
+              }
+            }
+            if(performance.now()-started>60000){holder.state='failed';holder.result={reason:'Timed out',sample:a,frames:holder.frames.length};return}
+            requestAnimationFrame(tick)
+          }catch(e){holder.state='failed';holder.result={reason:String(e)}}
+        }
+        requestAnimationFrame(tick);return true
+      }
+      return true
+    })()`)
+    await evaluate('window.__keeperRecoveryTest.start()',false)
+    await waitFor(()=>evaluate("['done','failed'].includes(window.__keeperRecoveryTest.state)",false),85000)
+    summary.keeperRecovery=await evaluate('window.__keeperRecoveryTest.result',false)
+    const frames=await evaluate('window.__keeperRecoveryTest.frames',false)
+    const dir=join(outDir,'keeper-frames');mkdirSync(dir,{recursive:true})
+    for(let i=0;i<frames.length;i++)writeFileSync(join(dir,String(i).padStart(3,'0')+'.jpg'),Buffer.from(frames[i],'base64'))
+    if(frames.length>0)summary.screenshots.push(join(dir,'000.jpg'))
+    summary.keeperRecovery.pass=!!summary.keeperRecovery.frozen&&summary.keeperRecovery.peak>.18&&frames.length>=6
+  }
   if (args.includes('--venue-views') || args.includes('--road-views')) {
     step('render real venue from the sidelines and ends')
     const views=args.includes('--road-views')?[
@@ -385,10 +461,11 @@ async function main() {
       time:r.background===(timeOfDay==='day'?'8fd0f5':'151c3b'),
       tet:tetEnabled?r.decorTriangles>0&&r.decorTriangles<13000:r.decorTriangles===0,
       noAppErrors:summary.errors.every(e=>typeof e==='object'&&typeof e.url==='string'&&/fonts\.(googleapis|gstatic)\.com/.test(e.url))}
+    if(keeperRecoveryCheck) summary.checks.keeperRecovery=summary.keeperRecovery.pass
     if(livingCheck) summary.checks.living=summary.living.traffic>.18&&summary.living.wind>0&&summary.living.paused&&summary.living.reduced&&summary.living.clap<-.65&&summary.living.nightGlow===(timeOfDay==='night')&&summary.living.geometry.triangleCount<4500&&summary.living.geometry.shadow===0
     summary.pass=Object.values(summary.checks).every(Boolean)
     writeFileSync(join(outDir,'summary.json'),JSON.stringify(summary,null,2))
-    console.log(JSON.stringify({checks:summary.checks,rendered:r,living:summary.living,errors:summary.errors},null,2))
+    console.log(JSON.stringify({checks:summary.checks,rendered:r,living:summary.living,keeperRecovery:summary.keeperRecovery,errors:summary.errors},null,2))
     if(!summary.pass)process.exitCode=1
     return
   }

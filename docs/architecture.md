@@ -185,7 +185,7 @@ type Phase =
 
 - **Binds:** `Goalkeeper.tsx`, `KeeperMotion.ts`, `match-sim.mjs`, `BallStep.ts`, `ChibiPlayer.tsx`
 - **Prevents:** balance drifting when the goal celebration length changes.
-- **Rule:** `Goalkeeper.tsx` and `match-sim.mjs` skip `KeeperMotion.update` while `playStopped()` (goal result or full time), so keeper state, pose, position, fatigue and timers are frozen for the whole result; `KeeperMotion.update` also early-returns when passed `finished`. On the first frame of every kickoff restart, `KeeperMotion.resetForKickoff()` sets a canonical ready stance/position directly (state `READY`, depth 1, z 0, no lock/reach/action pose) without logging an invalid transition. The squad rests during the result and the ball resets at kickoff, so 1.65 s and 2.8 s results produce identical kickoff conditions (covered by `check-duel.mjs` `Result-duration independence passed`).
+- **Rule:** `Goalkeeper.tsx` and `match-sim.mjs` skip `KeeperMotion.update` while `playStopped()` (goal result or full time), so physical keeper state, collision pose, position, fatigue and timers are frozen for the whole result; a detached render-only presentation can finish a locked dive without updating those values; `KeeperMotion.update` also early-returns when passed `finished`. On the first frame of every kickoff restart, `KeeperMotion.resetForKickoff()` sets a canonical ready stance/position directly (state `READY`, depth 1, z 0, no lock/reach/action pose) without logging an invalid transition. The squad rests during the result and the ball resets at kickoff, so 1.65 s and 2.8 s results produce identical kickoff conditions (covered by `check-duel.mjs` `Result-duration independence passed`).
 
 ### AD-14: A close-up is a freeze, not a phase
 

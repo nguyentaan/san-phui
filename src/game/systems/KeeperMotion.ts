@@ -125,6 +125,12 @@ export class KeeperMotion {
   private interceptY = 0
   private interceptClock = 0
   private interceptFlight = 0
+  private presentationOnly = false
+
+  /** Distance-driven cycle, independent of the save/hold animation progress. */
+  get locomotionPhase() {
+    return ((this.gait / (Math.PI * 2)) % 1 + 1) % 1
+  }
 
   /** Timing plan of the latest committed (or finished) save, in seconds. */
   get savePlan() {
@@ -134,6 +140,70 @@ export class KeeperMotion {
       contactHold: Math.max(0, this.landingAt - this.contactAt),
       landing: this.landingDuration,
       recovery: this.recoveryDuration,
+    }
+  }
+
+  /**
+   * The visible arms begin moving before the short physical extension. This exposes
+   * the committed timing plan without changing the interception timeline or colliders.
+   * A longer anticipation wait still keeps the goalkeeper coiled until the final 0.24 s.
+   */
+  get diveReachLead() {
+    if (!this.locked || !this.selectedAction?.startsWith('dive') || this.saveElapsed >= this.contactAt) return 0
+    const start = Math.max(0, this.contactAt - Math.max(0.24, this.extendTime + 0.12))
+    return Math.max(0, smoothstep(this.saveElapsed, start, this.contactAt) - this.reach)
+  }
+
+  /** Trailing-foot push overlaps the final coil and the first third of extension. */
+  get diveDrive() {
+    if (!this.locked || !this.selectedAction?.startsWith('dive')) return 0
+    const start = Math.max(0, this.extendStart - 0.065)
+    return smoothstep(this.saveElapsed, start, this.extendStart + this.extendTime * 0.13) *
+      (1 - smoothstep(this.saveElapsed, this.extendStart + this.extendTime * 0.21, this.contactAt))
+  }
+
+  /**
+   * Only the rendered actor may finish a committed dive after play stops. Fork the
+   * current pose/timing scalars and any arrays poseSave writes; the real motion, AI,
+   * ball anchors, fatigue, transition log and kickoff reset all stay frozen.
+   */
+  forkResultPresentation(): KeeperMotion | null {
+    if (!this.locked || !this.selectedAction?.startsWith('dive')) return null
+    return Object.assign(new KeeperMotion(), this, {
+      presentationOnly: true,
+      savePhases: [...this.savePhases],
+      transitionLog: [],
+      stateDurations: { ...this.stateDurations },
+      rejectedReasons: [...this.rejectedReasons],
+    })
+  }
+
+  /** Advance only the fork's existing visual plan, with no game state/ball calls. */
+  advanceResultPresentation(dt: number) {
+    if (!this.presentationOnly || !this.locked || !this.selectedAction) return
+    const elapsed = Math.max(0, Math.min(dt, 0.05))
+    this.saveElapsed = Math.min(this.finishAt, this.saveElapsed + elapsed)
+    this.clock += elapsed
+    if (this.saveElapsed >= this.recoveryAt) this.state = 'RECOVERY'
+    else if (this.saveElapsed >= this.landingAt) this.state = 'LANDING'
+    else if (this.saveElapsed >= this.extendStart) this.state = saveStateFor(this.selectedAction)
+    this.poseSave(elapsed)
+    // poseSave has reached the exact end of the recovery envelope. Settle in place
+    // rather than teleporting to centre; actual kickoff remains the simulation's job.
+    if (this.saveElapsed >= this.finishAt) {
+      this.lastSaveAction = this.selectedAction
+      this.selectedAction = null
+      this.technique = null
+      this.locked = false
+      this.state = 'READY'
+      this.savePhase = 'none'
+      this.animationProgress = 0
+      this.reach = 0
+      this.roll = 0
+      this.arc = 0
+      this.prepBlend = 0
+      this.landBlend = 0
+      this.recoverBlend = 0
     }
   }
 
