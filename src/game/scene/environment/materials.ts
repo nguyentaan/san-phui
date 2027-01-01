@@ -36,6 +36,7 @@ export const MAT = {
   wire: new THREE.LineBasicMaterial({ color: '#0D131D' }),
   lampFrame: std('#3B444B'),
   lampWhite: std('#F3EFE2'),
+  lampLit: toon({ color: '#FFF8DE', emissive: '#FFE7AC', emissiveIntensity: 1.15 }),
   warmBulb: toon({ color: '#FFE7B0', emissive: '#FFB655', emissiveIntensity: 0.3 }),
 
   // Walls of the stalls; the houses are painted (facades.ts)

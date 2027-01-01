@@ -25,6 +25,10 @@ Trình duyệt hỗ trợ tay cầm chuẩn (USB/Bluetooth, `mapping: "standard"
 - **RT**: chạy nhanh (giữ).
 - **Start**: tạm dừng / tiếp tục. Khi đang tạm dừng, chỉ **Start** có tác dụng; nhả và nhấn lại nút hành động sau khi tiếp tục để tránh sút nhầm.
 
+### Chủ đề Tết Đinh Mùi 2027
+
+From Jan 1 through Feb 21 (Vietnam time), the street lobby and match use the seasonal Tết visuals. Add `?tet=1` to force the preview or `?tet=0` to restore the standard art. The theme is visual only; controls, rules and match physics are unchanged. Run `node check-tet.mjs` for date/override, geometry budget and field-clearance checks.
+
 ### Sảnh chờ và chế độ dev
 
 Khi mở game, bạn dừng ở sảnh chờ để chọn kèo, xem phím nhanh rồi bấm **VÀO SÂN** (hoặc nhấn **Enter**). Trận đấu chỉ bắt đầu sau khi vào sân. Thêm `?skipLobby=1` vào địa chỉ để vào thẳng, ví dụ cho kiểm thử tự động.
@@ -69,3 +73,6 @@ If you are developing a production application, we recommend enabling type-aware
 ```
 
 See the [Oxlint rules documentation](https://oxc.rs/docs/guide/usage/linter/rules) for the full list of rules and categories.
+
+### Day and night
+In the waiting lobby, choose **Ngày** (day) or **Đêm** (night). The choice is stored on the device, changes the lobby scenery immediately, and is carried into the next match. Night is the default. Preview with `?time=day` or `?time=night`; the independent `?tet=0/1` flag still works. Run `node check-time-of-day.mjs` and `node browser-tet-check.mjs --time day`/ `--time night` for verification.

@@ -6,6 +6,11 @@ import { useMatchSession } from './matchSession'
 import { LEVELS, MODES, RULES } from './modes'
 import { FOCUS, isTouch } from './touch'
 import './streetLobby.css'
+import { tetTheme } from '../../shared/utils/tetTheme'
+import { TetBackdrop, TetBadge } from './TetLobby'
+import { listMapConfigs } from '../../game/maps/MapRegistry'
+import { SAIGON_STREET_ID } from '../../game/maps/configurations/saigonStreet'
+import type { TimeOfDay } from '../../shared/types/game'
 
 /** Clean inline football icon: white ball, dark pentagon panels and seams (no bitmap assets). */
 function FootballIcon({ className }: { className?: string }) {
@@ -33,10 +38,10 @@ function FootballIcon({ className }: { className?: string }) {
 }
 
 /**
- * Pre-game waiting lobby: a late-afternoon Saigon street pitch drawn with CSS/DOM only.
+ * Pre-game waiting lobby: a selectable day/night Saigon street pitch drawn with CSS/DOM only.
  * Nothing from the simulation mounts while it is shown; `onEnter` is the single way into the match.
  */
-export function StreetLobby({ onEnter }: { onEnter: () => void }) {
+export function StreetLobby({ onEnter, timeOfDay, onTimeOfDay, mapId, onMap }: { onEnter: () => void; timeOfDay: TimeOfDay; onTimeOfDay: (value: TimeOfDay) => void; mapId: string; onMap: (id: string) => void }) {
   const [reduced, setReduced] = useState(() => typeof window !== 'undefined' && window.matchMedia('(prefers-reduced-motion: reduce)').matches)
   const size = useStore(match, state => state.size)
   const difficulty = useStore(match, state => state.difficulty)
@@ -73,11 +78,12 @@ export function StreetLobby({ onEnter }: { onEnter: () => void }) {
     return () => window.removeEventListener('keydown', onKey)
   }, [onEnter])
 
+  const street = mapId === SAIGON_STREET_ID
   const mode = challenge ? '5 cú sút' : cup ? `Giải khu phố · Trận ${cup.round + 1}` : MODES[size] ?? 'Sân phủi'
   const level = LEVELS.find(([id]) => id === difficulty)?.[1] ?? ''
 
   return (
-    <section className="street-lobby" aria-labelledby="lobby-title" data-reduced={reduced ? 'true' : 'false'}>
+    <section className="street-lobby" aria-labelledby="lobby-title" data-reduced={reduced ? 'true' : 'false'} data-tet={tetTheme ? 'true' : 'false'} data-time={timeOfDay} data-map={mapId}>
       <div className="lobby-scene" aria-hidden="true">
         <div className="lobby-sky" />
         <div className="lobby-sun"><i /></div>
@@ -130,6 +136,7 @@ export function StreetLobby({ onEnter }: { onEnter: () => void }) {
           <span className="lobby-ball-speed"><i /><i /><i /></span>
           <FootballIcon className="lobby-ball" />
         </div>
+        {tetTheme && <TetBackdrop />}
         <div className="lobby-grain" />
         <div className="lobby-vignette" />
       </div>
@@ -140,21 +147,21 @@ export function StreetLobby({ onEnter }: { onEnter: () => void }) {
             <span className="lobby-crest"><FootballIcon /></span>
             <span>SÂN PHỦI · BÓNG ĐÁ KHU PHỐ SÀI GÒN</span>
           </div>
-          <span className="lobby-open">SÂN ĐÃ SẴN SÀNG · 18:30</span>
+          <span className="lobby-open">{tetTheme ? 'XUÂN 2027 · KHAI SÂN' : (timeOfDay === 'day' ? 'SÂN ĐÃ SẴN SÀNG · 16:30' : 'SÂN ĐÃ SẴN SÀNG · 18:30')}</span>
         </div>
 
         <header className="lobby-hero">
-          <p className="lobby-kicker">Sân phủi Sài Gòn · Bóng đá đường phố · Chiều cuối tuần</p>
+          {tetTheme ? <TetBadge /> : <p className="lobby-kicker">Sân phủi Sài Gòn · Bóng đá đường phố · {timeOfDay === 'day' ? 'Chiều cuối tuần' : 'Kèo đêm'}</p>}
           <h1 id="lobby-title" className="lobby-title"><span>SÂN</span>{' '}<span>PHỦI</span></h1>
-          <p className="lobby-tagline">Hết giờ làm. Tới giờ ra sân.</p>
-          <p className="lobby-lede">Cỏ nhân tạo còn ấm nắng, trà đá đã rót sẵn, kèo chiều nay đang chờ bạn xỏ giày.</p>
+          <p className="lobby-tagline">{tetTheme ? 'Khai xuân lên sân. Cả năm may mắn!' : 'Hết giờ làm. Tới giờ ra sân.'}</p>
+          <p className="lobby-lede">{tetTheme ? 'Mai vàng trước ngõ, đèn lồng rực sắc, anh em tụ họp làm một kèo đầu năm.' : (timeOfDay === 'day' ? 'Cỏ nhân tạo còn ấm nắng, trà đá đã rót sẵn, kèo chiều nay đang chờ bạn xỏ giày.' : 'Đèn sân đã sáng, trà đá đã rót sẵn, kèo tối nay đang chờ bạn xỏ giày.')}</p>
           <div className="lobby-tags" aria-hidden="true">
             <span className="lobby-tag">Đá phủi</span>
-            <span className="lobby-tag lobby-tag-blue">Sài Gòn</span>
-            <span className="lobby-tag lobby-tag-paper">Trà đá 0đ</span>
+            <span className="lobby-tag lobby-tag-blue">{street ? "Hẻm Sài Gòn" : "Sài Gòn"}</span>
+            <span className="lobby-tag lobby-tag-paper">{tetTheme ? 'Lì xì may mắn' : 'Trà đá 0đ'}</span>
           </div>
           {size > 0 && !challenge && <div className="lobby-scoreboard" aria-hidden="true">
-            <span className="lobby-score-label">KÈO CHIỀU NAY</span>
+            <span className="lobby-score-label">{tetTheme ? 'KÈO KHAI XUÂN' : (timeOfDay === 'day' ? 'KÈO CHIỀU NAY' : 'KÈO TỐI NAY')}</span>
             <span className="lobby-score-team lobby-score-red">ĐỎ</span>
             <strong>{size}</strong><i>VS</i><strong>{size}</strong>
             <span className="lobby-score-team lobby-score-blue">XANH</span>
@@ -170,7 +177,22 @@ export function StreetLobby({ onEnter }: { onEnter: () => void }) {
                 <p className="lobby-eyebrow">CHỌN KÈO · XỎ GIÀY · VÀO SÂN</p>
                 <h2 id="lobby-options-title">Kèo hôm nay</h2>
               </div>
-              <span className="lobby-current">{mode}{!challenge && !cup && level ? ` · ${level}` : ''}</span>
+              <div className="lobby-session-strip">
+                <label className="lobby-map-select">
+                  <span className="sr-only">Chọn sân</span>
+                  <select aria-label="Chọn sân" value={mapId} onChange={event => onMap(event.target.value)} className={FOCUS} title={mode + (level ? ` · ${level}` : '')}>
+                    {listMapConfigs().map(map => <option key={map.id} value={map.id}>{map.id === SAIGON_STREET_ID ? map.name : 'Sân khu phố'}</option>)}
+                  </select>
+                </label>
+                <div className="lobby-time-select" role="group" aria-label="Thời gian thi đấu">
+                  <button type="button" aria-pressed={timeOfDay === 'day'} className={FOCUS} onClick={() => onTimeOfDay('day')}>
+                    <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v3m0 14v3M2 12h3m14 0h3M4.9 4.9 7 7m10 10 2.1 2.1m0-14.2L17 7M7 17l-2.1 2.1"/></svg>Ngày
+                  </button>
+                  <button type="button" aria-pressed={timeOfDay === 'night'} className={FOCUS} onClick={() => onTimeOfDay('night')}>
+                    <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M21 13.4A9 9 0 0 1 10.6 3 9 9 0 1 0 21 13.4Z"/></svg>Đêm
+                  </button>
+                </div>
+              </div>
             </div>
             <MatchOptions />
           </section>
@@ -207,8 +229,8 @@ export function StreetLobby({ onEnter }: { onEnter: () => void }) {
           <div className="lobby-cta-row">
             <button type="button" autoFocus className={`lobby-cta ${FOCUS}`} onClick={onEnter}>
               <span className="lobby-cta-label">VÀO SÂN</span>
-              <span className="lobby-cta-sub" aria-hidden="true">Vào trận ngay</span>
-              <span className="lobby-cta-arrow" aria-hidden="true">↗</span>
+              <span className="lobby-cta-sub" aria-hidden="true">{tetTheme ? 'Khai xuân ngay' : 'Vào trận ngay'}</span>
+              <span className="lobby-cta-arrow" aria-hidden="true">{tetTheme ? <svg width="24" height="24" viewBox="0 0 24 24"><path d="M5 19 19 5 M8 5h11v11" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"/></svg> : '↗'}</span>
             </button>
             <p className="lobby-cta-hint">{!isTouch && <>Nhấn <kbd>Enter</kbd> hoặc chạm để vào sân · </>}Trận đấu bắt đầu sau khi bạn vào</p>
           </div>

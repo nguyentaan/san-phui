@@ -1,6 +1,7 @@
 import { useMemo, useRef } from 'react'
 import { useFrame } from '@react-three/fiber'
 import * as THREE from 'three'
+import type { TimeOfDay } from '../../../shared/types/game'
 import { INK, stroke, type Ctx } from './paint'
 import { random } from './Turf'
 
@@ -12,8 +13,8 @@ function texture(width: number, height: number, draw: (ctx: Ctx, next: () => num
   return map
 }
 
-/** One heaped cloud: a flat violet base, a warm body and cream crowns lit from the upper left. */
-function cloud(ctx: Ctx, next: () => number, cx: number, base: number, r: number) {
+/** One quiet nocturnal cloud with a blue-violet body and soft moonlit crown. */
+function cloud(ctx: Ctx, next: () => number, cx: number, base: number, r: number, day: boolean) {
   const puffs = Array.from({ length: 9 }, (_, i) => {
     const t = i / 8 * 2 - 1, size = r * (0.34 + 0.4 * (1 - t * t) + next() * 0.16)
     return [cx + t * r * 1.7, base - size * (0.55 + (1 - t * t) * 0.6 + next() * 0.25), size]
@@ -22,7 +23,8 @@ function cloud(ctx: Ctx, next: () => number, cx: number, base: number, r: number
   ctx.beginPath()
   ctx.rect(0, 0, ctx.canvas.width, base)
   ctx.clip()
-  for (const [color, dx, dy, scale] of [['#B7B2E6', 0, 0, 1], ['#F7DCC4', -0.07, -0.13, 0.9], ['#FFF6E4', -0.16, -0.27, 0.68]] as const) {
+  const tones = day ? [['#B7B2E6', 0, 0, 1], ['#F7DCC4', -0.07, -0.13, 0.9], ['#FFF6E4', -0.16, -0.27, 0.68]] as const : [['#242C4B', 0, 0, 1], ['#343C60', -0.07, -0.13, 0.9], ['#414A6A', -0.16, -0.27, 0.68]] as const
+  for (const [color, dx, dy, scale] of tones) {
     ctx.fillStyle = color
     ctx.beginPath()
     for (const [x, y, s] of puffs) {
@@ -34,17 +36,26 @@ function cloud(ctx: Ctx, next: () => number, cx: number, base: number, r: number
   ctx.restore()
 }
 
-/** Big warm clouds far behind the houses, in the band of sky the low camera sees. */
-export function Backdrop() {
+/** Stars and quiet painted clouds far behind the houses. No extra geometry or frame updates. */
+export function Backdrop({ timeOfDay }: { timeOfDay: TimeOfDay }) {
+  const day = timeOfDay === 'day'
   const material = useMemo(() => new THREE.MeshBasicMaterial({
     transparent: true, depthWrite: false, fog: false,
     // 12.8 pixels per metre; the camera's horizon is 70 pixels above the bottom.
     map: texture(2048, 460, (ctx, next) => {
-      for (let i = 0; i < 12; i++) cloud(ctx, next, 60 + i * 176 + next() * 70, 352 - next() * 30 - (i % 3) * 12, 30 + next() * 22 + (i % 2) * 14)
+      // Sparse stars in the visible sky band. The deterministic seed avoids flicker.
+      for (let i = 0; !day && i < 105; i++) {
+        const x = next() * 2048, y = 20 + next() * 310, r = 0.5 + next() * 1.2
+        ctx.fillStyle = `rgba(205,220,255,${0.2 + next() * 0.55})`
+        ctx.beginPath()
+        ctx.arc(x, y, r, 0, Math.PI * 2)
+        ctx.fill()
+      }
+      for (let i = 0; i < 12; i++) cloud(ctx, next, 60 + i * 176 + next() * 70, 352 - next() * 30 - (i % 3) * 12, (day ? 30 + next() * 22 + (i % 2) * 14 : 20 + next() * 15 + (i % 2) * 10), day)
       // Higher ones for upright phones, which see further up.
-      for (let i = 0; i < 6; i++) cloud(ctx, next, 150 + i * 350 + next() * 90, 150 + (i % 2) * 60, 26 + next() * 20)
+      for (let i = 0; i < 6; i++) cloud(ctx, next, 150 + i * 350 + next() * 90, 150 + (i % 2) * 60, 26 + next() * 20, day)
     }),
-  }), [])
+  }), [day])
   return (
     <mesh material={material} position={[0, 18, -70]} renderOrder={-9}>
       <planeGeometry args={[160, 36]} />

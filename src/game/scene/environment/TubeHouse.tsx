@@ -4,6 +4,7 @@ import { Card } from './Card'
 import { backRect, FRONT, frontRect, GROUND_H, FLOOR_H, houseHeight, paintedBox, sideRect, SWATCH, type House } from './facades'
 import { GEO, MAT } from './materials'
 import { FACADE } from './paint'
+import type { SignName } from './signs'
 import { SignBoard } from './VenueSignage'
 
 /** Bits shared by every house. */
@@ -15,8 +16,9 @@ const swatchBox = (name: keyof typeof SWATCH) =>
  * A Vietnamese tube house: one box with its façade painted on, and real geometry only where the outline or a shadow
  * needs it (roof, balcony, awning, sign, tank).
  */
-export function TubeHouse({ house, z }: { house: House; z: number }) {
+export function TubeHouse({ house, z, signOverride }: { house: House; z: number; signOverride?: SignName }) {
   const front = FRONT.includes(house)
+  const sign = signOverride ?? house.sign
   const { width, depth = 5.2, roof = 'flat', color } = house
   const height = houseHeight(house)
   const side = sideRect(color)
@@ -71,7 +73,7 @@ export function TubeHouse({ house, z }: { house: House; z: number }) {
           <Card cell={house.awning} position={[0, 2.77, face + 1.04]} width={width * 0.93} height={0.26} />
         </>
       )}
-      {house.sign && <SignBoard position={[house.signX ?? 0, house.signY ?? 3.8, face + 0.12]} width={3.8} height={1.07} sign={house.sign} backing={MAT.trimDark} />}
+      {sign && <SignBoard position={[house.signX ?? 0, house.signY ?? 3.8, face + 0.12]} width={3.8} height={1.07} sign={sign} backing={MAT.trimDark} />}
 
       {front && house.seed % 2 === 0 && (
         <mesh geometry={swatchBox('ac')} material={FACADE} position={[width / 2 - 0.45, height - 1.1, face + 0.14]} scale={[0.66, 0.42, 0.28]} castShadow />

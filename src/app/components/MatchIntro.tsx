@@ -4,6 +4,8 @@ import { CUP } from '../../game/core/CupConfig'
 import { match } from '../../game/systems/Match'
 import { MODES } from './modes'
 import './matchIntro.css'
+import { tetTheme } from '../../shared/utils/tetTheme'
+import type { TimeOfDay } from '../../shared/types/game'
 
 /** Playable time of the intro; the CSS wipe, hold and exit use the same duration. */
 const INTRO_MS = 2600
@@ -15,7 +17,7 @@ const MOTION_QUERY = '(prefers-reduced-motion: reduce)'
  * Display only: it never pauses or changes match rules. Skips on the Bỏ qua button, tap/click or any key press;
  * the skip is consumed by the overlay and never becomes a gameplay charge or shot.
  */
-export function MatchIntro({ ready = true, enabled = true }: { ready?: boolean; enabled?: boolean }) {
+export function MatchIntro({ ready = true, enabled = true, timeOfDay = 'night' }: { ready?: boolean; enabled?: boolean; timeOfDay?: TimeOfDay }) {
   const serial = useStore(match, state => state.matchSerial)
   const size = useStore(match, state => state.size)
   const challenge = useStore(match, state => !!state.challenge)
@@ -77,7 +79,7 @@ export function MatchIntro({ ready = true, enabled = true }: { ready?: boolean; 
     : size === 0 ? 'Đỏ vs Thủ môn'
     : size === 1 ? 'Đỏ vs Xanh · Gôn nhỏ'
     : 'Đỏ vs Xanh'
-  const label = `Sân Phủi. ${mode}. Vào trận! ${teams}. Nhấn phím, chạm hoặc chọn Bỏ qua để bỏ qua.`
+  const label = `${tetTheme ? 'Tết Đinh Mùi 2027. ' : ''}Sân Phủi. ${mode}. Vào trận! ${teams}. Nhấn phím, chạm hoặc chọn Bỏ qua để bỏ qua.`
   const skip = () => setRun(null)
 
   return (
@@ -97,11 +99,11 @@ export function MatchIntro({ ready = true, enabled = true }: { ready?: boolean; 
         <i className="match-intro-sheet match-intro-sheet-c" />
       </div>
       <div className="match-intro-card" aria-hidden="true">
-        <span className="match-intro-kicker">Sân phủi Sài Gòn · Kèo chiều nay</span>
+        <span className="match-intro-kicker">{tetTheme ? 'Tết Đinh Mùi · Khai xuân 2027' : (timeOfDay === 'day' ? 'Sân phủi Sài Gòn · Kèo chiều nay' : 'Sân phủi Sài Gòn · Kèo tối nay')}</span>
         <strong className="match-intro-title">SÂN PHỦI</strong>
         <span className="match-intro-mode">{mode}</span>
         <span className="match-intro-versus"><b>VÀO TRẬN!</b><span>{teams}</span></span>
-        <span className="match-intro-stamp">ĐÁ PHỦI · 18:30</span>
+        <span className="match-intro-stamp">{tetTheme ? 'KHAI XUÂN · 2027' : (timeOfDay === 'day' ? 'ĐÁ PHỦI · 16:30' : 'ĐÁ PHỦI · 18:30')}</span>
         <span className="match-intro-skip">Chạm hoặc nhấn phím để bỏ qua</span>
       </div>
       <button type="button" className="match-intro-skip-btn"

@@ -14,13 +14,19 @@ Sân Phủi should feel like a playable Vietnamese animated film: cel-shaded, ha
 
 Strong red and blue belong to the players. The crowd wears pastels.
 
+## Hẻm Sài Gòn venue (v0.56.0)
+
+The new selectable venue places four genuinely modelled, modular Vietnamese shopfronts beyond the B40 fence: a mint café with balcony, tall phở house, single-storey grocery with sloped tiled roof, and a repair bay with corrugated shade. Their varied silhouette replaces the old facade strip, keeping the original scene available. A slim alley with a curb and crossing, distinct shop signs and night-only emissive bulbs support the visual story. No additional dynamic lights, colliders or camera changes. Tết remains an independent theme, with the centre garland supported by its own cable. Local WebP lobby stills show the real new venue in both atmospheres.
+
+The GLBs contain no textures, external URIs or decoder extensions and use packed vertex colours. The active model row is merged once into the existing cel-shaded material. Source and rebuild notes: [street asset sources](assets/saigon-street/README.md).
+
 ## Camera
 
 One low broadcast camera from the near side ([GameConfig.ts](../src/game/core/GameConfig.ts), `CAMERA_CONFIG`): 5.4 m up, 15.8 m back, aimed 1.5 m above the grass, fov 42. It only translates, so arrow keys stay screen-relative. It follows the ball 5.5 m towards the near touchline (a ball there stays above the radar and key help) and 3 m towards the far one (near players would stand against the lens), and in matches 16.5 m towards either goal line (the challenge is not limited), following the 40×22 m pitch introduced with F5-04. The sky it sees is the band from the horizon up, about the top sixth of a wide screen.
 
 ## Light
 
-Late afternoon. One warm sun from the camera side and left, the only light that casts shadows, and a violet hemisphere fill, so shade is coloured and never black. Values are in [saigonNight.ts](../src/game/maps/configurations/saigonNight.ts). No tone mapping.
+Day or night selectable at the lobby (v0.55.0, product owner request). Day retains the original afternoon palette with warm clouds and unlit LEDs. Nighttime: A deep indigo sky, subdued clouds and sparse stars sit behind the houses; warm floodlight illumination from the camera side and left is the only shadow caster. A cool hemisphere fill keeps the shade readable, while the facade interiors and lit LED panels give warm accents. Values are in [saigonNight.ts](../src/game/maps/configurations/saigonNight.ts). No tone mapping.
 
 ## Shading
 
@@ -117,4 +123,11 @@ The special shot cuts to a three-quarter close-up of the shooter, slightly low, 
 
 ## Avoid
 
-Photorealism, Western stadiums, faceted low-poly shapes, flat shading, night lighting, black shadows, and scenery that is louder than a shirt, the ball, the lines or the player ring.
+Photorealism, Western stadiums, faceted low-poly shapes, flat shading, unlit pitch, black shadows, and scenery that is louder than a shirt, the ball, the lines or the player ring.
+
+
+## Seasonal Tết Đinh Mùi 2027
+
+From Jan 1 through Feb 21 Vietnam time, the Saigon neighbourhood celebrates Lunar New Year. A batched static toon mesh places muted red lanterns, golden mai blossoms, a goat mascot in a red ao dai and banh chung packages behind the far fence; the existing painted sign atlas gains a festive venue banner. The mesh has no colliders, lights, animation or gameplay state. The display-only match intro carries the same seasonal wording.
+
+The lobby uses a single 1280×800 WebP rendered from the real game scene (see the optional `--poster` capture in `browser-tet-check.mjs`), not another 3D canvas. Layered gradients, an original goat SVG, seasonal lanterns, and local Vietnamese-capable OFL display/serif/body font subsets form a warm burgundy-and-gold poster. The five fonts and their licenses are under `public/tet/fonts`; the key art is `public/tet/saigon-poster.webp`. This is intentionally not an external image-generation asset. Use `?tet=0` to compare the regular look, or `?tet=1` to preview the season outside the date window.

@@ -1,4 +1,4 @@
-﻿import { useMemo } from 'react'
+import { useMemo } from 'react'
 import * as THREE from 'three'
 import type { MapConfig } from '../../shared/types/game'
 import { getFieldBounds } from '../core/FieldBounds'
@@ -21,7 +21,11 @@ import { createSkyTexture } from './environment/textures'
 import { ArecaPalm, BananaPlant, PottedPlant, TropicalTree } from './environment/TropicalTree'
 import { TubeHouse } from './environment/TubeHouse'
 import { UtilityPole, PowerLines } from './environment/UtilityPole'
-import { BannerStand, FlagPole } from './environment/VenueSignage'
+import { BannerStand, FlagPole, VenueBanner } from './environment/VenueSignage'
+import { TetDecor } from './environment/TetDecor'
+import { SaigonStreet } from './environment/SaigonStreet'
+import { SAIGON_STREET_ID, STREET_BUILDINGS } from '../maps/configurations/saigonStreet'
+import { tetTheme } from '../../shared/utils/tetTheme'
 
 const FRONT_Z = -21.0
 const BACK_Z = -28.4
@@ -31,7 +35,7 @@ const LOW_WIRE_OFFSETS = [-0.78, 0.78]
 
 /**
  * Map 01 — Saigon street football.
- * A neighbourhood mini-pitch in the late afternoon: artificial turf inside a B40 fence, ringed by
+ * A neighbourhood mini-pitch after dark: artificial turf inside a B40 fence, ringed by
  * Vietnamese tube houses, a banner stand, drink shop, motorbike shed, floodlights,
  * power poles, tropical trees and plastic street furniture. Every object is built
  * from reusable components, kept outside the pitch and merged into a few meshes after mount.
@@ -44,6 +48,8 @@ export function Environment({ config }: { config: MapConfig }) {
   const fenceHeightFar = 2.15
   const fenceHeightNear = 0.25
   const light = config.lighting
+  const day = light.timeOfDay === 'day'
+  const street = config.id === SAIGON_STREET_ID
 
   // Street props are laid out as distances outside the far fence or beyond its goal ends,
   // so a different pitch size moves the whole neighbourhood with the fence.
@@ -55,12 +61,12 @@ export function Environment({ config }: { config: MapConfig }) {
   const skyMaterial = useMemo(
     () =>
       new THREE.MeshBasicMaterial({
-        map: createSkyTexture(),
+        map: createSkyTexture(light.timeOfDay),
         side: THREE.BackSide,
         depthWrite: false,
         fog: false,
       }),
-    [],
+    [light.timeOfDay],
   )
 
   // Power pole anchor points (left near parking bay, right near the row of houses)
@@ -99,8 +105,8 @@ export function Environment({ config }: { config: MapConfig }) {
       <fog attach="fog" args={[light.fogColor, light.fogNear, light.fogFar]} />
       <mesh geometry={GEO.sphere} material={skyMaterial} scale={[160, 160, 160]} renderOrder={-10} frustumCulled={false} />
 
-      {/* late afternoon: a warm sun from the camera side and left, and a violet fill that colours the shade */}
-      <hemisphereLight args={['#A9B4FF', '#B98A9E', light.ambientIntensity]} />
+      {/* Warm floodlight key and cool sky fill. Keep one shadow caster for mobile. */}
+      <hemisphereLight args={[day ? '#A9B4FF' : '#9BAFEF', day ? '#B98A9E' : '#675B83', light.ambientIntensity]} />
       <directionalLight
         position={[-14, 17, 14]}
         intensity={light.sunIntensity}
@@ -117,18 +123,18 @@ export function Environment({ config }: { config: MapConfig }) {
         shadow-camera-far={90}
       />
 
-      <Backdrop />
+      <Backdrop timeOfDay={light.timeOfDay} />
       <Boughs />
 
       <Baked>
       <FarBoards z={-fenceHalfW + 0.14} />
       <WildGrass halfLength={halfLength} halfWidth={halfWidth} />
 
-      {/* four floodlight towers around the pitch, unlit until evening */}
-      <FloodlightRig position={[-towerX, 0, -towerZ]} height={8.6} />
-      <FloodlightRig position={[towerX, 0, -towerZ]} height={8.6} />
-      <FloodlightRig position={[-towerX, 0, towerZ]} facing={-1} height={8.2} />
-      <FloodlightRig position={[towerX, 0, towerZ]} facing={-1} height={8.2} />
+      {/* four illuminated floodlight towers around the pitch */}
+      <FloodlightRig lit={!day} position={[-towerX, 0, -towerZ]} height={8.6} />
+      <FloodlightRig lit={!day} position={[towerX, 0, -towerZ]} height={8.6} />
+      <FloodlightRig lit={!day} position={[-towerX, 0, towerZ]} facing={-1} height={8.2} />
+      <FloodlightRig lit={!day} position={[towerX, 0, towerZ]} facing={-1} height={8.2} />
 
       {/* ── GROUND / YARD ───────────────────────────────────────────── */}
       <mesh geometry={GEO.plane} material={MAT.street} rotation={[-Math.PI / 2, 0, 0]} position={[0, -0.08, 0]} scale={[220, 220, 1]} receiveShadow />
@@ -151,15 +157,15 @@ export function Environment({ config }: { config: MapConfig }) {
       </group>
 
       {/* ── VENUE STALLS & SIGNAGE ──────────────────────────────────── */}
-      <BannerStand position={[0, farZ(2.45)]} />
+      {street ? <VenueBanner street position={[12.5, farZ(2.5)]} width={5.8} height={1.45} bannerY={4.7} /> : <BannerStand position={[0, farZ(2.45)]} />}
 
-      <DrinkShop position={[8.85, farZ(3.55)]} assets={assets} />
-      <CafeTables z={farZ(1.2)} />
-      <FoodCart position={[-10.1, 0, farZ(2.1)]} />
+      {!street && <DrinkShop position={[8.85, farZ(3.55)]} assets={assets} />}
+      {!street && <CafeTables z={farZ(1.2)} />}
+      {!street && <FoodCart position={[-10.1, 0, farZ(2.1)]} />}
 
-      <ParkingShed position={[-18.8, farZ(3.05)]} assets={assets} />
+      {!street && <ParkingShed position={[-18.8, farZ(3.05)]} assets={assets} />}
       <PottedPlant position={[-endX(1.35), 0, farZ(1.4)]} scale={0.9} rotation={0.3} />
-      <PottedPlant position={[-14.6, 0, farZ(5.0)]} scale={0.85} pot="concrete" rotation={-0.4} />
+      {!tetTheme && <PottedPlant position={[-14.6, 0, farZ(5.0)]} scale={0.85} pot="concrete" rotation={-0.4} />}
 
       <FlagPole position={[endX(0.45), 0, farZ(4.05)]} flag={assets.flag} height={7.2} />
 
@@ -169,19 +175,19 @@ export function Environment({ config }: { config: MapConfig }) {
       ))}
 
       {/* ── TREES & PLANTS ──────────────────────────────────────────── */}
-      <TropicalTree position={[-9, 0, farZ(3.9)]} scale={1.12} rotation={0.35} planter />
+      <TropicalTree position={[street ? -17 : -9, 0, farZ(3.9)]} scale={street ? .90 : 1.12} rotation={0.35} planter />
       <TropicalTree position={[-endX(10.0), 0, farZ(2.4)]} scale={0.8} rotation={1.9} planter />
       <TropicalTree position={[endX(8.8), 0, farZ(4.0)]} scale={0.82} rotation={-0.7} planter />
       <TropicalTree position={[endX(14.1), 0, farZ(3.4)]} scale={0.72} rotation={2.6} planter />
 
-      <ArecaPalm position={[-12.2, 0, farZ(4.6)]} height={5.4} />
+      <ArecaPalm position={[street ? -20.2 : -12.2, 0, farZ(4.6)]} height={5.4} />
       <ArecaPalm position={[11.8, 0, farZ(5.5)]} height={6.2} />
-      <BananaPlant position={[5.6, 0, farZ(3.8)]} />
+      <BananaPlant position={[street ? 10.1 : 5.6, 0, farZ(3.8)]} />
       <BananaPlant position={[-15.6, 0, farZ(5.8)]} scale={1.15} />
 
       {/* far-side accent plants around the shops */}
-      <PottedPlant position={[6.02, 0, farZ(2.55)]} scale={0.95} rotation={0.2} />
-      <PottedPlant position={[17.1, 0, farZ(3.15)]} scale={0.9} pot="concrete" rotation={1.1} />
+      {!tetTheme && <PottedPlant position={[6.02, 0, farZ(2.55)]} scale={0.95} rotation={0.2} />}
+      {!tetTheme && <PottedPlant position={[17.1, 0, farZ(3.15)]} scale={0.9} pot="concrete" rotation={1.1} />}
       <PottedPlant position={[13.1, 0, farZ(0.6)]} scale={0.85} rotation={-0.4} />
 
       {/* ── UTILITY POLES + OVERHEAD WIRES ──────────────────────────── */}
@@ -201,8 +207,24 @@ export function Environment({ config }: { config: MapConfig }) {
       <PowerLines from={[poleB.x, lowWireY, poleB.z]} to={[20.4, 7.8, -18.3]} offsets={[0]} axis="x" sag={0.5} segments={12} />
 
       {/* ── NEIGHBOURHOOD TUBE HOUSES ───────────────────────────────── */}
-      {FRONT.map((house) => <TubeHouse key={house.x} house={house} z={FRONT_Z} />)}
-      {BACK.map((house) => <TubeHouse key={house.x} house={house} z={BACK_Z} />)}
+      {FRONT.filter(house => !street || !STREET_BUILDINGS.some(b => b.x === house.x)).map((house) => <TubeHouse key={house.x} house={house} z={FRONT_Z} signOverride={street && house.sign === 'pho' ? 'rice' : street && house.sign === 'repair' ? 'bakery' : undefined} />)}
+      {BACK.map((house) => <TubeHouse key={house.x} house={house} z={street && Math.abs(house.x) < 12 ? BACK_Z - 12 : BACK_Z} />)}
+
+      {street && <>
+        {STREET_BUILDINGS.map(({ x, z, scale }, index) => [-1, 1].map(side => {
+          const y = [2.22, 2.47, 2.19, 2.69][index] * scale
+          const front = z + [2.85, 2.95, 2.72, 2.82][index] * scale
+          const lx = x + side * 1.30 * scale
+          return <group key={`${x}-${side}`} position={[lx,y,front]}>
+            <mesh geometry={GEO.cylLow} material={MAT.steelDark} position={[0,-.06,0]} scale={[.09,.12,.09]} />
+            <mesh geometry={GEO.sphere} material={day ? MAT.lampWhite : MAT.warmBulb} position={[0,-.19,0]} scale={[.11,.14,.11]} />
+          </group>
+        }))}
+        {/* Narrow asphalt alley and painted drain/curb between spectators and the shop aprons. */}
+        <mesh geometry={GEO.box} material={MAT.street} position={[0, .007, -15.8]} scale={[40, .014, 2.7]} receiveShadow />
+        <mesh geometry={GEO.box} material={MAT.concreteLight} position={[0, .04, -17.22]} scale={[40, .08, .18]} />
+        {Array.from({ length: 5 }, (_, i) => <mesh key={i} geometry={GEO.box} material={MAT.concreteLight} position={[10.6 + i * .31, .024, -15.8]} scale={[.15, .012, 2.1]} />)}
+      </>}
 
       {/* ── NEAR-SIDE SIDEWALK LIFE (foreground, outside pitch) ─────── */}
       <PottedPlant position={[10.35, 0, nearZ(1.4)]} scale={1.12} rotation={0.25} />
@@ -220,6 +242,8 @@ export function Environment({ config }: { config: MapConfig }) {
       <PlasticStool position={[-6.45, 0, nearZ(2.3)]} color="blue" scale={1.15} />
       <PlasticStool position={[-4.6, 0, nearZ(1.95)]} color="red" rotation={0.5} />
       </Baked>
+      {street && <SaigonStreet />}
+      {tetTheme && <TetDecor fenceHalfL={fenceHalfL} fenceHalfW={fenceHalfW} street={street} />}
       <Supporters fenceHalfW={fenceHalfW} />
     </group>
   )

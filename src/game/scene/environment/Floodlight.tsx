@@ -6,10 +6,11 @@ interface FloodlightRigProps {
   /** +1 when the lamps face +Z (far side of pitch), -1 when they face -Z. */
   facing?: 1 | -1
   height?: number
+  lit: boolean
 }
 
-/** Tall floodlight tower with a 2×2 cluster of LED panels, switched off in daylight. */
-export function FloodlightRig({ position, facing = 1, height = 8.6 }: FloodlightRigProps) {
+/** Tall floodlight tower with a 2×2 cluster of LED panels, lit for evening matches. */
+export function FloodlightRig({ position, facing = 1, height = 8.6, lit }: FloodlightRigProps) {
   return (
     <group position={position} name="floodlight-rig">
       {/* concrete footing */}
@@ -29,7 +30,7 @@ export function FloodlightRig({ position, facing = 1, height = 8.6 }: Floodlight
           {/* 2 × 2 LED panels */}
           {([-0.38, 0.38] as const).map((x) =>
             ([-0.25, 0.25] as const).map((y) => (
-              <mesh key={`${x}-${y}`} geometry={GEO.box} material={MAT.lampWhite} position={[x, y, 0.02]} scale={[0.66, 0.38, 0.07]} />
+              <mesh key={`${x}-${y}`} geometry={GEO.box} material={lit ? MAT.lampLit : MAT.lampWhite} position={[x, y, 0.02]} scale={[0.66, 0.38, 0.07]} />
             )),
           )}
           {/* small top visor */}

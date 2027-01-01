@@ -16,7 +16,10 @@ export interface PitchConfig {
   lineWidth: number
 }
 
+export type TimeOfDay = 'day' | 'night'
+
 export interface MapLightingConfig {
+  timeOfDay: TimeOfDay
   background: string
   fogColor: string
   fogNear: number

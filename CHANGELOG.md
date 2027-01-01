@@ -1,5 +1,26 @@
 # SÂN PHỦI · Version history
 
+## v0.56.0 - Hẻm Sài Gòn: a second map
+
+- Added a separate neighbourhood venue in the map registry and compact lobby selector, with a remembered choice and the `?map=saigon-street` preview flag. The original venue remains selectable and the pitch geometry, camera, rules, all modes and day/night controls are shared.
+- Four original low-poly, texture-free GLBs (phở house, café, repair shop and new single-storey grocery) replace old facade houses; one merged toon mesh uses their packed vertex colours. Added a narrow alley, curb and crossing, street-specific signage, lit shop bulbs at night, wider skyline gaps and properly supported seasonal lanterns. The models load only when the new match scene mounts; lobby uses actual 3D WebP stills.
+- Four models total 10,905 triangles / 639,868 bytes before browser transport compression. Blender source and GLB optimiser are under `docs/assets/saigon-street/`. No new dependency, decoder, texture, dynamic light, collider or animation required.
+
+### Day / night match atmosphere (included in v0.56.0)
+
+- Choose Ngày or Đêm in the waiting lobby, with immediate matching scenery and remembered preference. The selected atmosphere carries into the match and rematches. The same pitch, arena, cameras and game rules apply to both options. The original warm afternoon palette and cloud artwork return in day mode; dark skies and lit LEDs remain in night mode.
+- Both Tết lobby key-art stills are local WebP files; only the selected image and atmosphere render. Tết date/override and day/night are independent; `?time=day` or `?time=night` previews a choice.
+
+### Saigon under the floodlights (included in v0.56.0)
+
+- Deep indigo night sky, lavender city haze, sparse stars and dark painted clouds. Warm floodlight panels and a cooler ambient fill retain field and team readability without adding a shadow pass. Painted facade windows mix warm interiors and cool dark glass. Nighttime lobby copy and sky, updated seasonal 3D key art. No changes to physics, controls or camera.
+
+### Tết Đinh Mùi 2027 seasonal street art (included in v0.56.0)
+
+- Seasonal waiting lobby: a lightweight still rendered from the decorated 3D neighbourhood, local Vietnamese-capable OFL display/serif/body fonts, original inked goat mascot, red and gold lanterns, gold apricot branches and Vietnamese New Year copy through the waiting and match-intro cards. The existing controls and modes are unchanged.
+- Seasonal pitch surroundings: batched static red lanterns, yellow mai blossoms, a decorative goat in red ao dai, banh chung gift packages, and a new banner cell in the existing sign atlas. No extra physics, audio, lights, dependencies or external textures.
+- Automatically enabled during Jan 1–Feb 21 Vietnam time; `?tet=1` previews the theme and `?tet=0` restores the regular visual treatment.
+
 ## v0.55.1 - Normal-speed live dribble selection
 
 - Expanded the live carry selector through `PLAYER_CONFIG.walkSpeed` (6.4 m/s), so sustained normal-speed possession uses the root-stripped dribble clip at its authored 1x cadence. Sprint above walk speed retains procedural locomotion.

@@ -12,6 +12,21 @@ This file is the verification contract for every requirement in `GOAL.md`. QA mu
 
 ## Global quality gates (apply to every task)
 
+### N5 — Hẻm Sài Gòn venue
+- N5-01 (A + M): the lobby can choose either venue, the choice persists after reload and the active scene matches; invalid query/storage falls back safely. No GLB requests in the lobby or original map.
+- N5-02 (A + R + M): four original GLBs are individually valid, ≤ 3,500 triangles each, ≤ 11,000 total, ≤ 650 KB; their footprints do not intersect and stay outside the fence. New shop row replaces procedural buildings, is one static toon mesh and frames the unchanged playable turf; seasonal decoration stays attached.
+- N5-03 (A + M): day/night and Tết choices remain independent; actual 5v5 kickoff at most 200 draws / 200,000 triangles; desktop and phone-sized lobby selector/CTA remain accessible. Build, scoped lint, duel, map and seasonal checks pass. Actual match and lobby captures for both times of day.
+
+### N4 — Day/night selection
+- N4-01 (A + M): the lobby offers two labelled, keyboard/touch-accessible options with exactly one pressed. Switching updates the scenery; selection survives a normal reload and the selected map atmosphere carries into a match.
+- N4-02 (R + A): both configurations share identical pitch and spawn points; no camera, simulation or rule changes, one shadow pass and at most 200 draws and 200,000 triangles at 5v5 kickoff. Day and night both work independently of the Tết toggle.
+- N4-03 (M): lobby selector and entry CTA are visible at desktop, 844×390 landscape and 390×844 portrait. Capture real browser screenshots of both selected skies and matches.
+
+### N3 — Night sky
+- N3-01 (R + M): the map has an indigo sky, cooler ambient haze and visibly lit floodlight panels; the festive lobby poster matches the scene. The pitch, ball, players and HUD remain readable at kickoff.
+- N3-02 (A + R): retain the existing camera, controls, collision and match rules; one shadow-casting light, no new dependencies, and the existing 200-draw / 200,000-triangle scene budget. Build, lint, seasonal geometry and duel checks pass; capture actual browser preview where available.
+
+
 ### HH2 — Soft anime keeper hands
 
 - HH2-01 (R + M): both gloves show four connected, individually proportioned fingers and an opposing thumb; rounded palm/wrist and soft anime silhouette are visible in full-body and close-up previews.
@@ -176,10 +191,10 @@ This file is the verification contract for every requirement in `GOAL.md`. QA mu
 | ID | Criterion | Evidence |
 |---|---|---|
 | P10-01 | Scene identity matches the brief: Saigon neighbourhood artificial-turf pitch in late afternoon with tube houses, B40 fence, food cart, pavement drink shop, plastic furniture, motorbikes, floodlight towers (off), tropical trees/plants, power lines, banner/flags and neighbours watching; invented Vietnamese team/shop names with full diacritics, no real brands, phone numbers or real-club crests. | R + M |
-| P10-02 | Map data path: `saigonNight` remains the only registered config and is fully data-driven; `GameScene` loads only the active map; adding a new config under `maps/configurations/` + `MapRegistry.ts` requires no gameplay-logic edits. | R + A |
+| P10-02 | Map data path: `saigonNight` and the new alley venue are registered and fully data-driven; `GameScene` loads only the active map; adding a new config under `maps/configurations/` + `MapRegistry.ts` requires no gameplay-logic edits. | R + A |
 | P10-03 | Visual/physics consistency: the physics fence matches the visual fence footprint; near fence stays low so the camera view is not blocked; pitch markings, goals, nets and bounds agree with `DEFAULT_PITCH`/`getFieldBounds` (28 × 18 m, 4.4 × 2.1 m goals, lines, 3 m centre circle, 6 m penalty arc). | A + R + M |
 | P10-04 | Vietnamese UI/atmosphere copy stays in Vietnamese and is not broken by changes; all player-visible signs/labels render with diacritics (no missing glyphs) at desktop and narrow viewports; web font loading is non-blocking. | M + R |
-| P10-05 | Performance budget: environment stays within the art-direction static-scene budget (≤ 200 draw calls, ≤ 200,000 triangles at 5v5 kickoff; static scenery inside `<Baked>`), procedural atlases are created once per mount and disposed, and no per-frame allocations grow without bound. | A + R + M |
+| P10-05 | Performance budget: environment stays within the art-direction static-scene budget (≤ 200 draw calls, ≤ 200,000 triangles at 5v5 kickoff; static scenery inside `<Baked>` or an equivalent merged GLB batch), procedural atlases are created once per mount and disposed, and no per-frame allocations grow without bound. | A + R + M |
 | P10-06 | No authored-asset claims: docs/UI/changelog describe the environment honestly as procedural/code-painted unless actual licensed assets are added in a future task. | R |
 | P10-07 | Manual environment check at 1280×800 and a phone-sized viewport: the pitch and players remain the visual focus, no scenery occludes the ball or lines at the match camera, no obvious z-fighting, missing textures, or frame-rate collapse during a 3-minute 5v5. | M |
 
@@ -319,3 +334,14 @@ A requirement in `GOAL.md` / `ROADMAP.md` is marked **Done** in `PROGRESS.md` on
 4. `PROGRESS.md` records the cycle, evidence, verdict, and any residual risk.
 
 If after **5** implementation-review cycles the requirement is not passing, the Lead marks it **BLOCKED**, records the unresolved criteria and attempts, reports the blocker, and stops work on that requirement rather than lowering the bar.
+
+
+## TET-2027 — Seasonal visual theme
+
+| ID | Contract | Verification |
+|---|---|---|
+| TET-01 | Lobby displays a goat mascot, festive text, actual scene key art and local Vietnamese typography. It has no WebGL canvas and the entry CTA is usable. | `browser-tet-check.mjs` and desktop/phone screenshots |
+| TET-02 | Date window follows Vietnam time, force-on/off toggles restore the appropriate presentation. | `check-tet.mjs`, browser opt-out |
+| TET-03 | Lanterns, mai and goat props are static, beyond the far fence, with no colliders or additional lights; <13,000 seasonal triangles and 5v5 within 200,000 total triangles / 200 draws at kickoff. | `check-tet.mjs`, browser scene inspection |
+| TET-04 | Preserve match rules, controls and animation timings. | Build, lint, `check-duel.mjs`; inspect visual-only diff |
+| TET-05 | Actual iOS/Android play remains readable and smooth. | Real-device review, pending |
