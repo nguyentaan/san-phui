@@ -113,3 +113,10 @@ The special shot cuts to a three-quarter close-up of the shooter, slightly low, 
 ## Avoid
 
 Photorealism, Western stadiums, faceted low-poly shapes, flat shading, night lighting, black shadows, and scenery that is louder than a shirt, the ball, the lines or the player ring.
+
+
+## Seasonal Tết Đinh Mùi 2027
+
+From Jan 1 through Feb 21 Vietnam time, the Saigon neighbourhood celebrates Lunar New Year. A batched static toon mesh places muted red lanterns, golden mai blossoms, a goat mascot in a red ao dai and banh chung packages behind the far fence; the existing painted sign atlas gains a festive venue banner. The mesh has no colliders, lights, animation or gameplay state. The display-only match intro carries the same seasonal wording.
+
+The lobby uses a single 1280×800 WebP rendered from the real game scene (see the optional `--poster` capture in `browser-tet-check.mjs`), not another 3D canvas. Layered gradients, an original goat SVG, seasonal lanterns, and local Vietnamese-capable OFL display/serif/body font subsets form a warm burgundy-and-gold poster. The five fonts and their licenses are under `public/tet/fonts`; the key art is `public/tet/saigon-poster.webp`. This is intentionally not an external image-generation asset. Use `?tet=0` to compare the regular look, or `?tet=1` to preview the season outside the date window.

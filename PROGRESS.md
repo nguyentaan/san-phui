@@ -4,6 +4,13 @@
 
 ## Snapshot
 
+### Seasonal art - Tết Đinh Mùi 2027 (v0.53.0, feature/tet-dinh-mui-2027)
+
+- User requested a festive waiting lobby, in-match Vietnamese New Year props, a goat mascot, and a separate worktree/PR. The block-built first lobby was revised after the user's feedback: a WebP key-art still from the actual 3D scene, self-hosted Vietnamese-capable OFL display and serif typography, a refined ticket panel, lanterns and golden apricot branches.
+- Visual-only theme is active Jan 1–Feb 21 Vietnam time, with `?tet=1` and `?tet=0` overrides. The existing map, camera, physical pitch/fence, all modes, controls and gameplay commands are untouched.
+- Local evidence (2027-01-01): `npm ci` (writable temp cache), `npm run build`, `npm run lint` (existing immutability warnings only), `node check-duel.mjs`, `node check-tet.mjs` and `node browser-tet-check.mjs` passed. Actual headless Chromium rendered 5v5 at 96 draws / 194,932 triangles (the seasonal batch is 11,932 triangles); lobby controls visible at 1280×800, 844×390 and 390×844; the off toggle restores the standard lobby; local display font loaded. Existing Google Fonts requests failed in this environment but the seasonal local font and poster rendered. Real phone/Safari, complete long browser smoke after final visual edits and independent QA were not verified. PR review requested; not claimed merged or Done.
+
+
 ### Character model v2 - `feature/human-hands` art integrated into main (v0.50.0)
 
 - The user-approved character model from local `feature/human-hands` (commits `344cd16`, `4c1691b`, `0142e3e`, `115aa90`, `5304d62`, `3313e1b`; local branch versions v0.48.1-v0.48.3) is integrated onto latest `main` on branch `feature/character-model-v050` (release **0.50.0**).

@@ -6,6 +6,7 @@ import { SIGN } from './paint'
 import { PlasticStool } from './PlasticFurniture'
 import { signPlane, type SignName } from './signs'
 import { PottedPlant } from './TropicalTree'
+import { tetTheme } from '../../../shared/utils/tetTheme'
 
 type V3 = [number, number, number]
 
@@ -75,7 +76,7 @@ export function VenueBanner({
 
       {/* banner panel, facing the camera (+Z) */}
       <mesh geometry={GEO.box} material={MAT.bannerBack} position={[x, bannerY, z - 0.07]} scale={[width + 0.12, height + 0.12, 0.1]} castShadow />
-      <mesh geometry={signPlane('banner')} material={SIGN} position={[x, bannerY, z - 0.012]} scale={[width, height, 1]} />
+      <mesh geometry={signPlane(tetTheme ? 'tetBanner' : 'banner')} material={SIGN} position={[x, bannerY, z - 0.012]} scale={[width, height, 1]} />
       {/* thin top-mounted banner lamps */}
       {([-width * 0.28, width * 0.28] as const).map((lx) => (
         <mesh key={lx} geometry={GEO.box} material={MAT.lampFrame} position={[x + lx, bannerY + height / 2 + 0.14, z + 0.1]} rotation={[0.5, 0, 0]} scale={[0.7, 0.08, 0.14]} />

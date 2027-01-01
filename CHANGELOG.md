@@ -1,5 +1,11 @@
 # SÂN PHỦI · Version history
 
+## v0.53.0 - Tết Đinh Mùi 2027 seasonal street art
+
+- Seasonal waiting lobby: a lightweight still rendered from the decorated 3D neighbourhood, local Vietnamese-capable OFL display/serif/body fonts, original inked goat mascot, red and gold lanterns, gold apricot branches and Vietnamese New Year copy through the waiting and match-intro cards. The existing controls and modes are unchanged.
+- Seasonal pitch surroundings: batched static red lanterns, yellow mai blossoms, a decorative goat in red ao dai, banh chung gift packages, and a new banner cell in the existing sign atlas. No extra physics, audio, lights, dependencies or external textures.
+- Automatically enabled during Jan 1–Feb 21 Vietnam time; `?tet=1` previews the theme and `?tet=0` restores the regular visual treatment.
+
 ## v0.52.0 - Stronger ground/lofted passes and smoother receiving
 
 - Added `PASS_CONFIG` in `GameConfig.ts` centralising open-play passing/receiving tuning: pass charge hold 0.6 s (shots keep 0.95 s), ground pass speed 10.4–16.4 m/s (was 9.36–15.36), pass selection range up to 19 m, receiver run time 1.8 s / through 2.5 s, moving-receiver lead 0.26 s / max 2 m, loft flight scaling with distance (`flightPerMetre 0.015`, clamp 0.9–1.3 s, lead share 0.6 / max 3.2 m), human first-touch trap on red passes (`trapReach 1.18`, `trapSpeed 17`, `trapLift 5.5`, `softTouchSpeed 9.5`) and red AI receive speed 18. Removed stale `BALL_CONFIG.passSpeed` from `AssetConfig.ts`.

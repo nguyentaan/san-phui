@@ -25,6 +25,10 @@ Trình duyệt hỗ trợ tay cầm chuẩn (USB/Bluetooth, `mapping: "standard"
 - **RT**: chạy nhanh (giữ).
 - **Start**: tạm dừng / tiếp tục. Khi đang tạm dừng, chỉ **Start** có tác dụng; nhả và nhấn lại nút hành động sau khi tiếp tục để tránh sút nhầm.
 
+### Chủ đề Tết Đinh Mùi 2027
+
+From Jan 1 through Feb 21 (Vietnam time), the street lobby and match use the seasonal Tết visuals. Add `?tet=1` to force the preview or `?tet=0` to restore the standard art. The theme is visual only; controls, rules and match physics are unchanged. Run `node check-tet.mjs` for date/override, geometry budget and field-clearance checks.
+
 ### Sảnh chờ và chế độ dev
 
 Khi mở game, bạn dừng ở sảnh chờ để chọn kèo, xem phím nhanh rồi bấm **VÀO SÂN** (hoặc nhấn **Enter**). Trận đấu chỉ bắt đầu sau khi vào sân. Thêm `?skipLobby=1` vào địa chỉ để vào thẳng, ví dụ cho kiểm thử tự động.

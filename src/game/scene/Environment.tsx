@@ -22,6 +22,8 @@ import { ArecaPalm, BananaPlant, PottedPlant, TropicalTree } from './environment
 import { TubeHouse } from './environment/TubeHouse'
 import { UtilityPole, PowerLines } from './environment/UtilityPole'
 import { BannerStand, FlagPole } from './environment/VenueSignage'
+import { TetDecor } from './environment/TetDecor'
+import { tetTheme } from '../../shared/utils/tetTheme'
 
 const FRONT_Z = -21.0
 const BACK_Z = -28.4
@@ -159,7 +161,7 @@ export function Environment({ config }: { config: MapConfig }) {
 
       <ParkingShed position={[-18.8, farZ(3.05)]} assets={assets} />
       <PottedPlant position={[-endX(1.35), 0, farZ(1.4)]} scale={0.9} rotation={0.3} />
-      <PottedPlant position={[-14.6, 0, farZ(5.0)]} scale={0.85} pot="concrete" rotation={-0.4} />
+      {!tetTheme && <PottedPlant position={[-14.6, 0, farZ(5.0)]} scale={0.85} pot="concrete" rotation={-0.4} />}
 
       <FlagPole position={[endX(0.45), 0, farZ(4.05)]} flag={assets.flag} height={7.2} />
 
@@ -180,8 +182,8 @@ export function Environment({ config }: { config: MapConfig }) {
       <BananaPlant position={[-15.6, 0, farZ(5.8)]} scale={1.15} />
 
       {/* far-side accent plants around the shops */}
-      <PottedPlant position={[6.02, 0, farZ(2.55)]} scale={0.95} rotation={0.2} />
-      <PottedPlant position={[17.1, 0, farZ(3.15)]} scale={0.9} pot="concrete" rotation={1.1} />
+      {!tetTheme && <PottedPlant position={[6.02, 0, farZ(2.55)]} scale={0.95} rotation={0.2} />}
+      {!tetTheme && <PottedPlant position={[17.1, 0, farZ(3.15)]} scale={0.9} pot="concrete" rotation={1.1} />}
       <PottedPlant position={[13.1, 0, farZ(0.6)]} scale={0.85} rotation={-0.4} />
 
       {/* ── UTILITY POLES + OVERHEAD WIRES ──────────────────────────── */}
@@ -220,6 +222,7 @@ export function Environment({ config }: { config: MapConfig }) {
       <PlasticStool position={[-6.45, 0, nearZ(2.3)]} color="blue" scale={1.15} />
       <PlasticStool position={[-4.6, 0, nearZ(1.95)]} color="red" rotation={0.5} />
       </Baked>
+      {tetTheme && <TetDecor fenceHalfL={fenceHalfL} fenceHalfW={fenceHalfW} />}
       <Supporters fenceHalfW={fenceHalfW} />
     </group>
   )

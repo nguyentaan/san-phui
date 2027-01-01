@@ -317,3 +317,14 @@ A requirement in `GOAL.md` / `ROADMAP.md` is marked **Done** in `PROGRESS.md` on
 4. `PROGRESS.md` records the cycle, evidence, verdict, and any residual risk.
 
 If after **5** implementation-review cycles the requirement is not passing, the Lead marks it **BLOCKED**, records the unresolved criteria and attempts, reports the blocker, and stops work on that requirement rather than lowering the bar.
+
+
+## TET-2027 — Seasonal visual theme
+
+| ID | Contract | Verification |
+|---|---|---|
+| TET-01 | Lobby displays a goat mascot, festive text, actual scene key art and local Vietnamese typography. It has no WebGL canvas and the entry CTA is usable. | `browser-tet-check.mjs` and desktop/phone screenshots |
+| TET-02 | Date window follows Vietnam time, force-on/off toggles restore the appropriate presentation. | `check-tet.mjs`, browser opt-out |
+| TET-03 | Lanterns, mai and goat props are static, beyond the far fence, with no colliders or additional lights; <13,000 seasonal triangles and 5v5 within 200,000 total triangles / 200 draws at kickoff. | `check-tet.mjs`, browser scene inspection |
+| TET-04 | Preserve match rules, controls and animation timings. | Build, lint, `check-duel.mjs`; inspect visual-only diff |
+| TET-05 | Actual iOS/Android play remains readable and smooth. | Real-device review, pending |
