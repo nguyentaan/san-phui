@@ -98,7 +98,7 @@ export function MatchIntro({ ready = true, enabled = true }: { ready?: boolean; 
         <i className="match-intro-sheet match-intro-sheet-c" />
       </div>
       <div className="match-intro-card" aria-hidden="true">
-        <span className="match-intro-kicker">{tetTheme ? 'Tết Đinh Mùi · Khai xuân 2027' : 'Sân phủi Sài Gòn · Kèo chiều nay'}</span>
+        <span className="match-intro-kicker">{tetTheme ? 'Tết Đinh Mùi · Khai xuân 2027' : 'Sân phủi Sài Gòn · Kèo tối nay'}</span>
         <strong className="match-intro-title">SÂN PHỦI</strong>
         <span className="match-intro-mode">{mode}</span>
         <span className="match-intro-versus"><b>VÀO TRẬN!</b><span>{teams}</span></span>

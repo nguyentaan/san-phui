@@ -8,7 +8,7 @@ interface FloodlightRigProps {
   height?: number
 }
 
-/** Tall floodlight tower with a 2×2 cluster of LED panels, switched off in daylight. */
+/** Tall floodlight tower with a 2×2 cluster of LED panels, lit for evening matches. */
 export function FloodlightRig({ position, facing = 1, height = 8.6 }: FloodlightRigProps) {
   return (
     <group position={position} name="floodlight-rig">

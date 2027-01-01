@@ -4,6 +4,10 @@
 
 ## Snapshot
 
+### Night sky (v0.54.0, stacked on the Tết worktree)
+- Product-owner request: dark blue-violet sky, dim clouds, sparse stars, warm floodlight illumination, cooler city haze and legible pitch. Updated the seasonal WebP from actual WebGL and the standard lobby sky/copy. No new runtime dependency, geometry assets, physics, camera or controls; the existing LED mesh now uses an emissive material.
+- Local evidence: build, lint (pre-existing warnings), seasonal geometry/date checks and check-duel exit 0. Chromium seasonal browser check passed at desktop and narrow portrait/landscape; the kickoff was 98 draw calls / 195,052 triangles, within the 200 / 200,000 budget. After replacing the poster, targeted lobby browser checks passed at the same three resolutions. Real device/Safari and independent QA not verified; PR/push pending GitHub write access.
+
 ### Seasonal art - Tết Đinh Mùi 2027 (v0.53.0, feature/tet-dinh-mui-2027)
 
 - User requested a festive waiting lobby, in-match Vietnamese New Year props, a goat mascot, and a separate worktree/PR. The block-built first lobby was revised after the user's feedback: a WebP key-art still from the actual 3D scene, self-hosted Vietnamese-capable OFL display and serif typography, a refined ticket panel, lanterns and golden apricot branches.

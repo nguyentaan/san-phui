@@ -1,5 +1,9 @@
 # SÂN PHỦI · Version history
 
+## v0.54.0 - Saigon under the floodlights
+
+- Deep indigo night sky, lavender city haze, sparse stars and dark painted clouds. Warm floodlight panels and a cooler ambient fill retain field and team readability without adding a shadow pass. Painted facade windows mix warm interiors and cool dark glass. Nighttime lobby copy and sky, updated seasonal 3D key art. No changes to physics, controls or camera.
+
 ## v0.53.0 - Tết Đinh Mùi 2027 seasonal street art
 
 - Seasonal waiting lobby: a lightweight still rendered from the decorated 3D neighbourhood, local Vietnamese-capable OFL display/serif/body fonts, original inked goat mascot, red and gold lanterns, gold apricot branches and Vietnamese New Year copy through the waiting and match-intro cards. The existing controls and modes are unchanged.

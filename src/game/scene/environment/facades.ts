@@ -185,8 +185,8 @@ function shadeUnder(ctx: Ctx, x: number, y: number, w: number, depth: number) {
 function glass(ctx: Ctx, next: () => number, x: number, y: number, w: number, h: number) {
   const lit = next() < 0.4
   const g = ctx.createLinearGradient(x, y, x + w * 0.4, y + h)
-  g.addColorStop(0, lit ? '#D9924F' : '#3F6275')
-  g.addColorStop(1, lit ? '#F6D08A' : '#86B4C0')
+  g.addColorStop(0, lit ? '#F3AE53' : '#26354E')
+  g.addColorStop(1, lit ? '#FFE0A6' : '#506784')
   box(ctx, next, x, y, w, h, g as unknown as string)
   // A slant of sky in the pane, or a curtain drawn to one side.
   if (next() < 0.5) {

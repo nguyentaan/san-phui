@@ -33,7 +33,7 @@ const LOW_WIRE_OFFSETS = [-0.78, 0.78]
 
 /**
  * Map 01 — Saigon street football.
- * A neighbourhood mini-pitch in the late afternoon: artificial turf inside a B40 fence, ringed by
+ * A neighbourhood mini-pitch after dark: artificial turf inside a B40 fence, ringed by
  * Vietnamese tube houses, a banner stand, drink shop, motorbike shed, floodlights,
  * power poles, tropical trees and plastic street furniture. Every object is built
  * from reusable components, kept outside the pitch and merged into a few meshes after mount.
@@ -101,8 +101,8 @@ export function Environment({ config }: { config: MapConfig }) {
       <fog attach="fog" args={[light.fogColor, light.fogNear, light.fogFar]} />
       <mesh geometry={GEO.sphere} material={skyMaterial} scale={[160, 160, 160]} renderOrder={-10} frustumCulled={false} />
 
-      {/* late afternoon: a warm sun from the camera side and left, and a violet fill that colours the shade */}
-      <hemisphereLight args={['#A9B4FF', '#B98A9E', light.ambientIntensity]} />
+      {/* Warm floodlight key and cool sky fill. Keep one shadow caster for mobile. */}
+      <hemisphereLight args={['#9BAFEF', '#675B83', light.ambientIntensity]} />
       <directionalLight
         position={[-14, 17, 14]}
         intensity={light.sunIntensity}
@@ -126,7 +126,7 @@ export function Environment({ config }: { config: MapConfig }) {
       <FarBoards z={-fenceHalfW + 0.14} />
       <WildGrass halfLength={halfLength} halfWidth={halfWidth} />
 
-      {/* four floodlight towers around the pitch, unlit until evening */}
+      {/* four illuminated floodlight towers around the pitch */}
       <FloodlightRig position={[-towerX, 0, -towerZ]} height={8.6} />
       <FloodlightRig position={[towerX, 0, -towerZ]} height={8.6} />
       <FloodlightRig position={[-towerX, 0, towerZ]} facing={-1} height={8.2} />

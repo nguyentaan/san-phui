@@ -12,6 +12,11 @@ This file is the verification contract for every requirement in `GOAL.md`. QA mu
 
 ## Global quality gates (apply to every task)
 
+### N3 — Night sky
+- N3-01 (R + M): the map has an indigo sky, cooler ambient haze and visibly lit floodlight panels; the festive lobby poster matches the scene. The pitch, ball, players and HUD remain readable at kickoff.
+- N3-02 (A + R): retain the existing camera, controls, collision and match rules; one shadow-casting light, no new dependencies, and the existing 200-draw / 200,000-triangle scene budget. Build, lint, seasonal geometry and duel checks pass; capture actual browser preview where available.
+
+
 ### HH2 — Soft anime keeper hands
 
 - HH2-01 (R + M): both gloves show four connected, individually proportioned fingers and an opposing thumb; rounded palm/wrist and soft anime silhouette are visible in full-body and close-up previews.

@@ -35,7 +35,7 @@ function FootballIcon({ className }: { className?: string }) {
 }
 
 /**
- * Pre-game waiting lobby: a late-afternoon Saigon street pitch drawn with CSS/DOM only.
+ * Pre-game waiting lobby: a nighttime Saigon street pitch drawn with CSS/DOM only.
  * Nothing from the simulation mounts while it is shown; `onEnter` is the single way into the match.
  */
 export function StreetLobby({ onEnter }: { onEnter: () => void }) {
@@ -150,7 +150,7 @@ export function StreetLobby({ onEnter }: { onEnter: () => void }) {
           {tetTheme ? <TetBadge /> : <p className="lobby-kicker">Sân phủi Sài Gòn · Bóng đá đường phố · Chiều cuối tuần</p>}
           <h1 id="lobby-title" className="lobby-title"><span>SÂN</span>{' '}<span>PHỦI</span></h1>
           <p className="lobby-tagline">{tetTheme ? 'Khai xuân lên sân. Cả năm may mắn!' : 'Hết giờ làm. Tới giờ ra sân.'}</p>
-          <p className="lobby-lede">{tetTheme ? 'Mai vàng trước ngõ, đèn lồng rực sắc, anh em tụ họp làm một kèo đầu năm.' : 'Cỏ nhân tạo còn ấm nắng, trà đá đã rót sẵn, kèo chiều nay đang chờ bạn xỏ giày.'}</p>
+          <p className="lobby-lede">{tetTheme ? 'Mai vàng trước ngõ, đèn lồng rực sắc, anh em tụ họp làm một kèo đầu năm.' : 'Đèn sân đã sáng, trà đá đã rót sẵn, kèo tối nay đang chờ bạn xỏ giày.'}</p>
           <div className="lobby-tags" aria-hidden="true">
             <span className="lobby-tag">Đá phủi</span>
             <span className="lobby-tag lobby-tag-blue">Sài Gòn</span>

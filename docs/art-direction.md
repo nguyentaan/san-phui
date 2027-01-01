@@ -20,7 +20,7 @@ One low broadcast camera from the near side ([GameConfig.ts](../src/game/core/Ga
 
 ## Light
 
-Late afternoon. One warm sun from the camera side and left, the only light that casts shadows, and a violet hemisphere fill, so shade is coloured and never black. Values are in [saigonNight.ts](../src/game/maps/configurations/saigonNight.ts). No tone mapping.
+Nighttime (v0.54.0, product owner request). A deep indigo sky, subdued clouds and sparse stars sit behind the houses; warm floodlight illumination from the camera side and left is the only shadow caster. A cool hemisphere fill keeps the shade readable, while the facade interiors and lit LED panels give warm accents. Values are in [saigonNight.ts](../src/game/maps/configurations/saigonNight.ts). No tone mapping.
 
 ## Shading
 
@@ -112,7 +112,7 @@ The special shot cuts to a three-quarter close-up of the shooter, slightly low, 
 
 ## Avoid
 
-Photorealism, Western stadiums, faceted low-poly shapes, flat shading, night lighting, black shadows, and scenery that is louder than a shirt, the ball, the lines or the player ring.
+Photorealism, Western stadiums, faceted low-poly shapes, flat shading, unlit pitch, black shadows, and scenery that is louder than a shirt, the ball, the lines or the player ring.
 
 
 ## Seasonal Tết Đinh Mùi 2027
