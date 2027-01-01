@@ -1,5 +1,11 @@
 # SÂN PHỦI · Version history
 
+## v0.52.1 - Grounded ankle and toe articulation
+
+- Added render-only ankle and toe joints to the procedural player rig. Boot weights blend from the ankle to the toe; the existing shin-based leg IK and gameplay contact remain unchanged.
+- Planted-foot orientation now derives a ground-facing quaternion from the world-space shin forward vector, avoiding Euler-axis assumptions under root yaw or pitch. Toe roll is bounded and swing poses reset both joints.
+- Added joint hierarchy/weight/finite-geometry checks and direct skinned-outsole measurements for run, stop and pivot poses at four root yaws, plus pitched-root orientation assertions.
+
 ## v0.52.0 - Stronger ground/lofted passes and smoother receiving
 
 - Added `PASS_CONFIG` in `GameConfig.ts` centralising open-play passing/receiving tuning: pass charge hold 0.6 s (shots keep 0.95 s), ground pass speed 10.4–16.4 m/s (was 9.36–15.36), pass selection range up to 19 m, receiver run time 1.8 s / through 2.5 s, moving-receiver lead 0.26 s / max 2 m, loft flight scaling with distance (`flightPerMetre 0.015`, clamp 0.9–1.3 s, lead share 0.6 / max 3.2 m), human first-touch trap on red passes (`trapReach 1.18`, `trapSpeed 17`, `trapLift 5.5`, `softTouchSpeed 9.5`) and red AI receive speed 18. Removed stale `BALL_CONFIG.passSpeed` from `AssetConfig.ts`.

@@ -17,15 +17,16 @@ slightly stronger lean and arm pump in sprint, snappy pivots and stops).
 - `Hips` → `Spine` → `Head` → `Look` → `Face0…N` expression bones.
 - `Spine` → `LeftArm`/`RightArm` → `LeftForearm`/`RightForearm`.
 - `Hips` → `LeftThigh`/`RightThigh` → `LeftShin`/`RightShin`.
-- There are no ankle, toe, clavicle or clothing bones. Boots and socks are rigidly weighted to
-  `Shin`; every vertex has one bone with weight 1 (`skinWeight = 1`), on the shared skinned mesh
-  and its ink outline mesh. Materials, geometry and skeleton are cached and cloned per player.
+- Each leg now continues through render-only `Ankle` and `Toe` bones below `Shin`. Boot vertices
+  blend from ankle to toe across the forefoot; socks remain on `Shin`. Other vertices are rigidly
+  weighted or use the existing short blended joint transitions on the shared skinned mesh and ink
+  outline mesh. Materials, geometry and skeleton are cached and cloned per player.
 
 Consequences for animation:
 
-- Leg articulation is a two-bone chain (`Thigh` + `Shin`); the foot orientation follows the shin.
-  A flat planted foot with an articulated ankle would need new foot bones and re-weighting, which
-  is deliberately left out of this Phase 1 change to preserve the 19-bone semi-chibi rig.
+- Leg articulation is a two-bone IK chain (`Thigh` + `Shin`) followed by render-only ankle/toe
+  articulation. Planted feet counter the solved shin pitch at the ankle, with a small toe roll;
+  gameplay contacts and the IK sole lock remain on the existing leg chain.
 - All motion must stay in `Hips.position[y]`, quaternion tracks and squash/stretch tracks. Root
   `position[x/z]` is never animated, so gameplay movement is the single source of translation
   (no double movement/root motion).
@@ -193,9 +194,10 @@ and speed derivatives were used raw. The state machine now guards transitions:
     same-controller transition that arrives without a machine fade (for example a held one-shot
     after a cyclic seed frame) uses `transitionFade(clip)` so it still crossfades instead of cutting.
     Same-clip rebuilds (e.g. the swapped-out AI body) also carry their normalized phase.
-- The IK uses no per-frame allocations and does not add bones or geometry. Because the rig has no
-  ankle/foot bone, foot pitch still follows the authored shin; flat-foot roll would require a
-  future rig extension and re-weighting.
+- The IK uses no per-frame allocations. `Ankle` and `Toe` are render-only joints: they do not
+  change root motion, collision, ball contact or animation clip timing. Boot weights blend across
+  the forefoot, while the ankle counter-rotates the shin during stance and the toe follows a
+  bounded heel-to-toe roll; swing resets both joints to neutral.
 
 ### Markers and ball contact
 

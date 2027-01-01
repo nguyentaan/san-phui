@@ -4,6 +4,14 @@
 
 ## Snapshot
 
+### Ankle/toe foot-plant upgrade — preview, not released
+
+- Branch `feat/ankle-toe-footplant` (feature #1 of three requested character upgrades), based on v0.52.0. Version 0.52.1 is prepared in this worktree only; no commit, PR, or merge yet. Preview: `http://127.0.0.1:5191/?animDebug=1`.
+- Cycle 1 QA **FAIL**: world-Euler ankle angle was applied locally; shin-space lock tests did not prove that the skinned sole was grounded. Cycle 2 QA **FAIL**: untracked ankle/toe rotations survived a transition to non-IK/mocap. Cycle 3 QA **FAIL for delivery**: code transition checks passed, but progress evidence and visual verification were missing. The progress entry is supplied here; visual sign-off remains **NOT VERIFIED**.
+- Cycle 3 Lead verification on the current worktree: `npm run build`, `npm run lint`, `node joint-checks.mjs`, `node motion-checks.mjs`, `node check-duel.mjs`, and `node keeper-arena.mjs --difficulty easy|normal|hard --seed 1729` exited 0. Independent QA ran build, scoped lint and check-duel (exit 0), reviewed version sync, and reported no remaining code defect; QA could not run joint checks and its browser-check attempt timed out starting a separate Vite server. Lead's in-app Chromium opened the existing 5191 preview, stepped the `run` clip to 0.15 s, and observed no console errors. The lab's standalone rig does not run gameplay `FootPlantIK`, so neither that running screenshot nor the stored `ankle-toe-animation-debug.png` athletic-ready screenshot proves in-match sole placement.
+- Added deterministic skinned-outsole checks for both sides across run/stop/pivot and four yaws: 1,056 locked samples, 0 m penetration, max clearance 0.0502 m; IK lock max error 0.0026 m. Transition checks cover reset, non-IK clip, lock disallow, inactive, paused hold and resume. Ten roster/glove models remain below 8,000 triangles (largest keeper 7,739).
+- The user approved the previews on 2027-01-01. QA's bounded cycle-3 recheck found no remaining code defect and independently passed build, scoped lint, duel and browser smoke; the feature-specific in-match IK visual remains **NOT VERIFIED by QA**, so this is not an unconditional QA PASS. Next: open a separate draft PR and retain the visual caveat until independently verified; features #2 (clavicle/twist) and #3 (mocap/face/hair) remain in separate, unchanged worktrees and will be handled sequentially with only one subagent at a time.
+
 ### Character model v2 - `feature/human-hands` art integrated into main (v0.50.0)
 
 - The user-approved character model from local `feature/human-hands` (commits `344cd16`, `4c1691b`, `0142e3e`, `115aa90`, `5304d62`, `3313e1b`; local branch versions v0.48.1-v0.48.3) is integrated onto latest `main` on branch `feature/character-model-v050` (release **0.50.0**).

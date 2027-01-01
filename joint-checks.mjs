@@ -18,6 +18,35 @@ for (const [team, number, style] of [
   const triangles = meshes.reduce((total, part) => total + part.geometry.index.count / 3, 0)
   assert.ok(triangles <= 8000, `${team} ${number} ${style}: ${triangles} triangles`)
   const { position, skinIndex, skinWeight } = mesh.geometry.attributes
+  const soleSamples = { Left: [], Right: [] }
+  const boneIndex = new Map(mesh.skeleton.bones.map((bone, index) => [bone.name, index]))
+  root.updateMatrixWorld(true)
+  for (const side of ['Left', 'Right']) {
+    const shin = root.getObjectByName(`${side}Shin`), ankle = root.getObjectByName(`${side}Ankle`), toe = root.getObjectByName(`${side}Toe`)
+    assert.equal(ankle.parent, shin, `${team}: ${side}Ankle is parented to Shin`)
+    assert.equal(toe.parent, ankle, `${team}: ${side}Toe is parented to Ankle`)
+    assert.ok(Math.abs(ankle.position.y + 0.37) < 1e-8, `${team}: ${side}Ankle rest offset`)
+    assert.ok(Math.abs(toe.position.z - 0.105) < 1e-8, `${team}: ${side}Toe rest offset`)
+    const oldBootCenter = new Vector3(0, -0.368, 0.038).applyMatrix4(shin.matrixWorld)
+    const newBootCenter = new Vector3(0, -0.43 + 0.37 + 0.062, 0.038).applyMatrix4(ankle.matrixWorld)
+    assert.ok(oldBootCenter.distanceTo(newBootCenter) < 1e-6, `${team}: ${side} boot rest center is unchanged`)
+  }
+  for (let i = 0; i < position.count; i++) {
+    const xyz = [position.getX(i), position.getY(i), position.getZ(i)]
+    const normal = mesh.geometry.attributes.normal
+    const nxyz = [normal.getX(i), normal.getY(i), normal.getZ(i)]
+    assert.ok([...xyz, ...nxyz].every(Number.isFinite), `${team}: vertex ${i} has finite position and normal`)
+    const ids = [0, 1, 2, 3].map(k => skinIndex.getComponent(i, k))
+    assert.ok(ids.every(index => index < mesh.skeleton.bones.length), `${team}: vertex ${i} references an existing bone`)
+    for (const side of ['Left', 'Right']) {
+      const x = position.getX(i), y = position.getY(i), z = position.getZ(i)
+      const footIds = new Set([boneIndex.get(`${side}Ankle`), boneIndex.get(`${side}Toe`)])
+      if (ids.some(index => footIds.has(index)) && y <= 0.025 && Math.abs(x - (side === 'Left' ? -0.098 : 0.098)) < 0.07 && z > -0.09 && z < 0.17) {
+        soleSamples[side].push(i)
+      }
+    }
+  }
+  for (const side of ['Left', 'Right']) assert.ok(soleSamples[side].length >= 3, `${team}: ${side} has real skinned outsole samples`)
   const blends = new Map()
   for (let i = 0; i < position.count; i++) {
     const weights = [0, 1, 2, 3].map(k => skinWeight.getComponent(i, k))
@@ -29,7 +58,7 @@ for (const [team, number, style] of [
     }
   }
   for (const side of ['Left', 'Right']) {
-    for (const pair of [[`${side}Arm`, 'Spine'], [`${side}Arm`, `${side}Forearm`], [`${side}Thigh`, `${side}Shin`]]) {
+    for (const pair of [[`${side}Arm`, 'Spine'], [`${side}Arm`, `${side}Forearm`], [`${side}Thigh`, `${side}Shin`], [`${side}Ankle`, `${side}Toe`]]) {
       assert.ok(blends.get(pair.sort().join('/')) >= 8, `${team}: missing soft ${pair} transition`)
     }
   }
@@ -42,6 +71,8 @@ for (const [team, number, style] of [
       root.getObjectByName(`${side}Forearm`).rotation.x = -bend
       root.getObjectByName(`${side}Thigh`).rotation.x = -bend * 0.4
       root.getObjectByName(`${side}Shin`).rotation.x = bend
+      root.getObjectByName(`${side}Ankle`).rotation.x = -bend * 0.35
+      root.getObjectByName(`${side}Toe`).rotation.x = bend * 0.15
     }
     root.updateMatrixWorld(true)
     mesh.skeleton.update()
@@ -62,7 +93,7 @@ for (const [team, number, style] of [
     }
   }
   assert.ok(maxStretch < 3, `${team}: joint surface stretched ${maxStretch}x`)
-  stats.push({ team, number, style, triangles, maxStretch: +maxStretch.toFixed(3) })
+  stats.push({ team, number, style, triangles, soleSamples: { Left: soleSamples.Left.length, Right: soleSamples.Right.length }, maxStretch: +maxStretch.toFixed(3) })
 }
 const coral = buildPlayer('goalkeeper', 1), mint = buildPlayer('goalkeeper', 1, undefined, 'mint')
 const body = root => root.children.find(child => child.isSkinnedMesh)
