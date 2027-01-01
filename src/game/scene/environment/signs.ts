@@ -24,6 +24,9 @@ export const SLOGANS: Array<[string, string]> = [
 const FIXED = {
   banner: [0, 0, 1024, 256],
   tetBanner: [0, 1024, 1024, 256],
+  streetBanner: [0, 1280, 1024, 256],
+  rice: [0, 1536, 512, 144],
+  bakery: [512, 1536, 512, 144],
   grocery: [0, 256, 512, 144],
   barber: [512, 256, 512, 144],
   tea: [0, 400, 512, 144],
@@ -232,9 +235,16 @@ function paint(c: Ctx, next: () => number) {
   board(c, next, CELLS.tetBanner, '#A33831', '#EAC368')
   words(c, 'CHÚC MỪNG NĂM MỚI', 512, 1084, 56, 845, '#FFF2C9')
   words(c, 'TẾT ĐINH MÙI 2027', 512, 1203, 95, 870, '#FFD66D')
+
+  // Separate venue's lettering lives in unused atlas space; previous cells remain untouched.
+  board(c, next, CELLS.streetBanner, '#32615B', '#E7BB77')
+  words(c, 'SÂN BÓNG MINI', 512, 1342, 58, 870, '#FFF2C9')
+  words(c, 'HẺM SÀI GÒN', 512, 1458, 103, 890, '#FFD66D')
+  shop(c, next, CELLS.rice, '#9C563C', '#EBC67F', 'CƠM TẤM', '#FFF6E0', 'bowl')
+  shop(c, next, CELLS.bakery, '#54736D', '#F2D8A1', 'BÁNH MÌ', '#FFF6E0', 'bread')
 }
 
-const TEXT = 'CHÚC MỪNG NĂM MỚI TẾT ĐINH MÙI 2027 SÂN BÓNG MINI SÀI GÒN TẠP HÓA HỚT TÓC TRÀ SỮA PHỞ BÒ SỬA XE CÀ PHÊ CÔ TƯ BÁNH MÌ GIỮ XE THỰC ĐƠN cà phê sữa đá bạc xỉu trà nước mía chua ' + SLOGANS.map(([text]) => text).join(' ')
+const TEXT = 'HẺM SÀI GÒN CƠM TẤM CHÚC MỪNG NĂM MỚI TẾT ĐINH MÙI 2027 SÂN BÓNG MINI SÀI GÒN TẠP HÓA HỚT TÓC TRÀ SỮA PHỞ BÒ SỬA XE CÀ PHÊ CÔ TƯ BÁNH MÌ GIỮ XE THỰC ĐƠN cà phê sữa đá bạc xỉu trà nước mía chua ' + SLOGANS.map(([text]) => text).join(' ')
 
 /**
  * Paints the sign atlas at once, then again when the web font arrives: its style sheet loads late (index.html), so on

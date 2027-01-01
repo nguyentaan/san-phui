@@ -8,6 +8,8 @@ import { FOCUS, isTouch } from './touch'
 import './streetLobby.css'
 import { tetTheme } from '../../shared/utils/tetTheme'
 import { TetBackdrop, TetBadge } from './TetLobby'
+import { listMapConfigs } from '../../game/maps/MapRegistry'
+import { SAIGON_STREET_ID } from '../../game/maps/configurations/saigonStreet'
 import type { TimeOfDay } from '../../shared/types/game'
 
 /** Clean inline football icon: white ball, dark pentagon panels and seams (no bitmap assets). */
@@ -39,7 +41,7 @@ function FootballIcon({ className }: { className?: string }) {
  * Pre-game waiting lobby: a selectable day/night Saigon street pitch drawn with CSS/DOM only.
  * Nothing from the simulation mounts while it is shown; `onEnter` is the single way into the match.
  */
-export function StreetLobby({ onEnter, timeOfDay, onTimeOfDay }: { onEnter: () => void; timeOfDay: TimeOfDay; onTimeOfDay: (value: TimeOfDay) => void }) {
+export function StreetLobby({ onEnter, timeOfDay, onTimeOfDay, mapId, onMap }: { onEnter: () => void; timeOfDay: TimeOfDay; onTimeOfDay: (value: TimeOfDay) => void; mapId: string; onMap: (id: string) => void }) {
   const [reduced, setReduced] = useState(() => typeof window !== 'undefined' && window.matchMedia('(prefers-reduced-motion: reduce)').matches)
   const size = useStore(match, state => state.size)
   const difficulty = useStore(match, state => state.difficulty)
@@ -76,11 +78,12 @@ export function StreetLobby({ onEnter, timeOfDay, onTimeOfDay }: { onEnter: () =
     return () => window.removeEventListener('keydown', onKey)
   }, [onEnter])
 
+  const street = mapId === SAIGON_STREET_ID
   const mode = challenge ? '5 cú sút' : cup ? `Giải khu phố · Trận ${cup.round + 1}` : MODES[size] ?? 'Sân phủi'
   const level = LEVELS.find(([id]) => id === difficulty)?.[1] ?? ''
 
   return (
-    <section className="street-lobby" aria-labelledby="lobby-title" data-reduced={reduced ? 'true' : 'false'} data-tet={tetTheme ? 'true' : 'false'} data-time={timeOfDay}>
+    <section className="street-lobby" aria-labelledby="lobby-title" data-reduced={reduced ? 'true' : 'false'} data-tet={tetTheme ? 'true' : 'false'} data-time={timeOfDay} data-map={mapId}>
       <div className="lobby-scene" aria-hidden="true">
         <div className="lobby-sky" />
         <div className="lobby-sun"><i /></div>
@@ -154,7 +157,7 @@ export function StreetLobby({ onEnter, timeOfDay, onTimeOfDay }: { onEnter: () =
           <p className="lobby-lede">{tetTheme ? 'Mai vàng trước ngõ, đèn lồng rực sắc, anh em tụ họp làm một kèo đầu năm.' : (timeOfDay === 'day' ? 'Cỏ nhân tạo còn ấm nắng, trà đá đã rót sẵn, kèo chiều nay đang chờ bạn xỏ giày.' : 'Đèn sân đã sáng, trà đá đã rót sẵn, kèo tối nay đang chờ bạn xỏ giày.')}</p>
           <div className="lobby-tags" aria-hidden="true">
             <span className="lobby-tag">Đá phủi</span>
-            <span className="lobby-tag lobby-tag-blue">Sài Gòn</span>
+            <span className="lobby-tag lobby-tag-blue">{street ? "Hẻm Sài Gòn" : "Sài Gòn"}</span>
             <span className="lobby-tag lobby-tag-paper">{tetTheme ? 'Lì xì may mắn' : 'Trà đá 0đ'}</span>
           </div>
           {size > 0 && !challenge && <div className="lobby-scoreboard" aria-hidden="true">
@@ -175,7 +178,12 @@ export function StreetLobby({ onEnter, timeOfDay, onTimeOfDay }: { onEnter: () =
                 <h2 id="lobby-options-title">Kèo hôm nay</h2>
               </div>
               <div className="lobby-session-strip">
-                <span className="lobby-current">{mode}{!challenge && !cup && level ? ` · ${level}` : ''}</span>
+                <label className="lobby-map-select">
+                  <span className="sr-only">Chọn sân</span>
+                  <select aria-label="Chọn sân" value={mapId} onChange={event => onMap(event.target.value)} className={FOCUS} title={mode + (level ? ` · ${level}` : '')}>
+                    {listMapConfigs().map(map => <option key={map.id} value={map.id}>{map.id === SAIGON_STREET_ID ? map.name : 'Sân khu phố'}</option>)}
+                  </select>
+                </label>
                 <div className="lobby-time-select" role="group" aria-label="Thời gian thi đấu">
                   <button type="button" aria-pressed={timeOfDay === 'day'} className={FOCUS} onClick={() => onTimeOfDay('day')}>
                     <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v3m0 14v3M2 12h3m14 0h3M4.9 4.9 7 7m10 10 2.1 2.1m0-14.2L17 7M7 17l-2.1 2.1"/></svg>Ngày

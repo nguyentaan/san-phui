@@ -14,6 +14,12 @@ Sân Phủi should feel like a playable Vietnamese animated film: cel-shaded, ha
 
 Strong red and blue belong to the players. The crowd wears pastels.
 
+## Hẻm Sài Gòn venue (v0.56.0)
+
+The new selectable venue places four genuinely modelled, modular Vietnamese shopfronts beyond the B40 fence: a mint café with balcony, tall phở house, single-storey grocery with sloped tiled roof, and a repair bay with corrugated shade. Their varied silhouette replaces the old facade strip, keeping the original scene available. A slim alley with a curb and crossing, distinct shop signs and night-only emissive bulbs support the visual story. No additional dynamic lights, colliders or camera changes. Tết remains an independent theme, with the centre garland supported by its own cable. Local WebP lobby stills show the real new venue in both atmospheres.
+
+The GLBs contain no textures, external URIs or decoder extensions and use packed vertex colours. The active model row is merged once into the existing cel-shaded material. Source and rebuild notes: [street asset sources](assets/saigon-street/README.md).
+
 ## Camera
 
 One low broadcast camera from the near side ([GameConfig.ts](../src/game/core/GameConfig.ts), `CAMERA_CONFIG`): 5.4 m up, 15.8 m back, aimed 1.5 m above the grass, fov 42. It only translates, so arrow keys stay screen-relative. It follows the ball 5.5 m towards the near touchline (a ball there stays above the radar and key help) and 3 m towards the far one (near players would stand against the lens), and in matches 16.5 m towards either goal line (the challenge is not limited), following the 40×22 m pitch introduced with F5-04. The sky it sees is the band from the horizon up, about the top sixth of a wide screen.

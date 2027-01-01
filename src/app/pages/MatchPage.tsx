@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { attachSound } from '../../game/audio/Sound'
 import { inputManager } from '../../game/controls/InputManager'
-import { getMapConfig } from '../../game/maps/MapRegistry'
+import { getMapConfig, readMapId, writeMapId } from '../../game/maps/MapRegistry'
 import type { TimeOfDay } from '../../shared/types/game'
 import { readTimeOfDay, writeTimeOfDay } from '../../shared/utils/timeOfDay'
 import { GoalMoment } from '../components/GoalMoment'
@@ -40,7 +40,9 @@ export function MatchPage() {
   const [dev, setDev] = useState(() => ({ enabled: devByUrl, open: devByUrl }))
   const [introEnabled, setIntroEnabled] = useState(readIntroEnabled)
   const [timeOfDay, setTimeOfDay] = useState(readTimeOfDay)
-  const mapConfig = getMapConfig(undefined, timeOfDay)
+  const [mapId, setMapId] = useState(readMapId)
+  const mapConfig = getMapConfig(mapId, timeOfDay)
+  const chooseMap = useCallback((value: string) => { setMapId(value); writeMapId(value) }, [])
   const chooseTimeOfDay = useCallback((value: TimeOfDay) => {
     setTimeOfDay(value)
     writeTimeOfDay(value)
@@ -124,7 +126,7 @@ export function MatchPage() {
   return (
     <GameLayout>
       <SessionContext.Provider value={session}>
-        {!entered ? <StreetLobby onEnter={enterGame} timeOfDay={timeOfDay} onTimeOfDay={chooseTimeOfDay} /> : <>
+        {!entered ? <StreetLobby onEnter={enterGame} timeOfDay={timeOfDay} onTimeOfDay={chooseTimeOfDay} mapId={mapId} onMap={chooseMap} /> : <>
           <GameCanvas key={runKey} mapConfig={mapConfig} onFirstFrame={onFirstFrame} />
           {/* Under the HUD, so the splash never runs over the score. */}
           <GoalMoment />

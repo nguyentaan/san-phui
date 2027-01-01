@@ -150,3 +150,12 @@
 }
 
 .street-lobby[data-tet="true"][data-time="day"] { --tet-poster: url("/tet/saigon-poster-day.webp"); }
+
+/* The new venue uses its own real 3D still in both seasonal and regular lobbies. */
+.street-lobby[data-map="saigon-street"][data-time="night"] { --street-poster:url("/maps/saigon-street/poster-night.webp"); }
+.street-lobby[data-map="saigon-street"][data-time="day"] { --street-poster:url("/maps/saigon-street/poster-day.webp"); }
+.street-lobby[data-map="saigon-street"][data-time] .lobby-scene {
+  background-image:linear-gradient(90deg,rgba(30,17,26,.72),rgba(50,21,28,.28) 60%,rgba(30,18,24,.15)),var(--street-poster);
+  background-size:cover; background-position:center,center 48%;
+}
+.street-lobby[data-map="saigon-street"][data-time] .lobby-scene > :not(.tet-backdrop):not(.lobby-vignette) { display:none; }

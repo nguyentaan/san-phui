@@ -1608,3 +1608,12 @@
   .lobby-time-select button svg { width:12px; height:12px; }
 }
 @media (max-height:600px) and (pointer:coarse) { .lobby-time-select button { min-height:44px; } }
+
+/* Compact native picker works with a keyboard, touch and screen readers. */
+.lobby-map-select { display:flex; flex:1; min-width:0; max-width:156px; }
+.lobby-map-select select { min-width:0; width:100%; min-height:34px; padding:5px 8px; border:1px solid #94795c65; border-radius:6px; background:#fff7e7; color:#4c3d32; font-size:12px; font-weight:800; }
+@media (pointer:coarse) { .lobby-map-select select { min-height:44px; } }
+@media (max-height:600px) and (orientation:landscape), (max-height:600px) and (pointer:fine) {
+  .lobby-map-select select { min-height:30px; padding:3px 4px; font-size:10px; }
+}
+@media (max-height:600px) and (pointer:coarse) { .lobby-map-select select { min-height:44px; } }

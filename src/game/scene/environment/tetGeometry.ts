@@ -163,14 +163,21 @@ function goat(b: TetGeometry, x: number,z:number) {
   b.ball(p(0,.93,-.51),[.13,.16,.19],fur,[.5,0,0])
 }
 
-export function createTetGeometry(fenceHalfL: number, fenceHalfW: number) {
+export function createTetGeometry(fenceHalfL: number, fenceHalfW: number, street = false) {
   const b = new TetGeometry()
   const farZ=(d:number)=>-(fenceHalfW+d)
   const left=-fenceHalfL+.8,right=fenceHalfL-.8
   garland(b,left,-7.2,farZ(.62))
   garland(b,7.2,right,farZ(.62))
-  // A few smaller lanterns hang from the EXISTING spectator awning (front edge).
-  for(const x of [-3.2,-1.1,1.1,3.2]) lantern(b,x,2.63,farZ(1.17),.52)
+  // On the new alley map the old spectator awning is gone; the centre lanterns hang
+  // from a cable between the two existing garland posts instead of floating.
+  if (street) {
+    const z = farZ(.62), y = (t: number) => 4.1 - 4 * .65 * t * (1 - t)
+    for (let i=0;i<10;i++) b.tube([-7.2+14.4*i/10,y(i/10),z],[-7.2+14.4*(i+1)/10,y((i+1)/10),z],.018,DARK)
+    for (const t of [.2,.4,.6,.8]) lantern(b,-7.2+14.4*t,y(t),z,.52)
+  } else {
+    for(const x of [-3.2,-1.1,1.1,3.2]) lantern(b,x,2.63,farZ(1.17),.52)
+  }
   maiTree(b,-14.6,farZ(5),.90)
   maiTree(b,17.1,farZ(3.15),.95)
   maiTree(b,-5.65,farZ(1.55),.90)

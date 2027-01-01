@@ -11,7 +11,8 @@ assert.equal(isTetTheme('?tet=1', TET_DINH_MUI_END), true)
 assert.equal(isTetTheme('?tet=false', TET_DINH_MUI_START), false)
 assert.equal(isTetTheme('?tet=true', TET_DINH_MUI_END), true)
 const fences = { length: 21.95, width: 11.8 }
-const g = createTetGeometry(fences.length, fences.width)
+for (const street of [false, true]) {
+const g = createTetGeometry(fences.length, fences.width, street)
 try {
   assert.equal(g.index, null)
   assert.equal(g.getAttribute('position').count % 3, 0)
@@ -27,3 +28,4 @@ try {
   }
   console.log(`Tết: date window/toggles, ${triangles} triangles in one batch, all geometry outside the pitch — passed`)
 } finally {g.dispose()}
+}

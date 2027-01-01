@@ -1,5 +1,11 @@
 # SÂN PHỦI · Version history
 
+## v0.56.0 - Hẻm Sài Gòn: a second map
+
+- Added a separate neighbourhood venue in the map registry and compact lobby selector, with a remembered choice and the `?map=saigon-street` preview flag. The original venue remains selectable and the pitch geometry, camera, rules, all modes and day/night controls are shared.
+- Four original low-poly, texture-free GLBs (phở house, café, repair shop and new single-storey grocery) replace old facade houses; one merged toon mesh uses their packed vertex colours. Added a narrow alley, curb and crossing, street-specific signage, lit shop bulbs at night, wider skyline gaps and properly supported seasonal lanterns. The models load only when the new match scene mounts; lobby uses actual 3D WebP stills.
+- Four models total 10,905 triangles / 639,868 bytes before browser transport compression. Blender source and GLB optimiser are under `docs/assets/saigon-street/`. No new dependency, decoder, texture, dynamic light, collider or animation required.
+
 ## v0.55.0 - Day / night match atmosphere
 
 - Choose Ngày or Đêm in the waiting lobby, with immediate matching scenery and remembered preference. The selected atmosphere carries into the match and rematches. The same pitch, arena, cameras and game rules apply to both options. The original warm afternoon palette and cloud artwork return in day mode; dark skies and lit LEDs remain in night mode.
