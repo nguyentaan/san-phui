@@ -50,6 +50,7 @@ The turf is a much used neighbourhood pitch ([Turf.ts](../src/game/scene/environ
 - Outfield players have relaxed human hands: a rounded palm facing the thigh, four continuous gently curled fingers of individual length and a soft opposed thumb, with the wrist tucked into the palm. No mitten or ball-shaped fist.
 - Shoulders blend sleeve vertices between torso and arm; elbow and knee skin is a continuous surface with normalized two-bone weights over a short transition. The upper neck blends onto `Head` so head turns and tilts carry the neck under the jaw without a seam. Wrists overlap the palm and lower knees tuck into the sock cuffs. Avoid exposed tube caps, separate kneecap balls and black internal outline rings; keep the existing skeleton and physics anchors.
 - Hands and gloves hang on the `LeftWrist`/`RightWrist` joints (children of the forearms); the keeper's padded cuffs stay on the forearm and a small joint sphere keeps the glove sealed while the wrist flexes. Keeper wrist motion is render-only — glove collider proxies, the palm anchor and all physics stay on the forearm.
+- Player boots use render-only `Ankle`/`Toe` joints under each `Shin`; boot vertices blend into the toe over the forefoot. Planted-foot leveling is view-only and does not move gameplay contacts or keeper anchors.
 
 ## Names and labels
 

@@ -29,18 +29,19 @@ const MAX_LOCK_DISTANCE = 0.85
 type FootSide = 'left' | 'right'
 
 const IK_CLIPS = new Set<string>([...CYCLE_LOCOMOTION, ...ONE_SHOT_LOCOMOTION])
+const FOOT_SIDES = ['left', 'right'] as const
 
 /**
  * Runtime plant-foot lock + analytic two-bone leg IK for the existing semi-chibi rig.
  * It runs after AnimationMixer.update: when a clip places a shoe on the turf it remembers
  * that world-space contact point and rotates Thigh/Shin so the planted shoe stays put while
  * gameplay root motion moves the body. When the clip lifts the shoe, the lock releases and
- * the authored swing takes over. No bones/geometry/root motion are added.
+ * the authored swing takes over. Ankle/toe articulation remains render-only.
  */
 export class FootPlantIK {
   readonly root: THREE.Object3D
   private readonly hips: THREE.Bone
-  private readonly bones: Record<FootSide, { thigh: THREE.Bone; shin: THREE.Bone }>
+  private readonly bones: Record<FootSide, { thigh: THREE.Bone; shin: THREE.Bone; ankle: THREE.Bone; toe: THREE.Bone }>
   private readonly locks: Record<FootSide, THREE.Vector3 | null> = { left: null, right: null }
   private readonly planted: Record<FootSide, boolean> = { left: false, right: false }
   private readonly l1 = BODY.field.knee
@@ -67,6 +68,10 @@ export class FootPlantIK {
   private readonly q2 = new THREE.Quaternion()
   private readonly q3 = new THREE.Quaternion()
   private readonly rootQ = new THREE.Quaternion()
+  private readonly footForward = new THREE.Vector3()
+  private readonly footRight = new THREE.Vector3()
+  private readonly footUp = new THREE.Vector3(0, 1, 0)
+  private readonly footBasis = new THREE.Matrix4()
   private readonly vNoAlloc = new THREE.Vector3()
 
   constructor(root: THREE.Object3D) {
@@ -78,8 +83,8 @@ export class FootPlantIK {
     }
     this.hips = get('Hips')
     this.bones = {
-      left: { thigh: get('LeftThigh'), shin: get('LeftShin') },
-      right: { thigh: get('RightThigh'), shin: get('RightShin') },
+      left: { thigh: get('LeftThigh'), shin: get('LeftShin'), ankle: get('LeftAnkle'), toe: get('LeftToe') },
+      right: { thigh: get('RightThigh'), shin: get('RightShin'), ankle: get('RightAnkle'), toe: get('RightToe') },
     }
   }
 
@@ -87,6 +92,10 @@ export class FootPlantIK {
     this.locks.left = this.locks.right = null
     this.planted.left = this.planted.right = false
     this.clip = ''
+    for (const side of FOOT_SIDES) {
+      this.bones[side].ankle.quaternion.identity()
+      this.bones[side].toe.quaternion.identity()
+    }
   }
 
   release() { this.reset() }
@@ -97,7 +106,11 @@ export class FootPlantIK {
 
   /** Call after AnimationMixer.update and before scene rendering. */
   update(clip: string, dt: number, active = true, clipTime = 0, lockAllowed = true) {
-    if (!active || !(dt > 0)) return
+    if (!(dt > 0)) return
+    if (!active) {
+      this.reset()
+      return
+    }
     // Read the root from this frame's transforms, not the previous render's cached world matrices.
     this.root.getWorldPosition(this.rootWorld)
     this.rootX = this.rootWorld.x
@@ -133,7 +146,7 @@ export class FootPlantIK {
     const phase = gait ? ((clipTime % gait.duration) + gait.duration) % gait.duration / gait.duration : 0
     // Shared by both legs for this frame so double support cannot double the 4 cm pelvis cap.
     this.pelvisDropBudget = MAX_PELVIS_DROP
-    for (const side of ['left', 'right'] as const) {
+    for (const side of FOOT_SIDES) {
       if (gait) {
         // Exact FootPlant..FootLift windows from the authored marker schedule.
         const p = side === 'left' ? phase : (phase + 0.5) % 1
@@ -170,6 +183,8 @@ export class FootPlantIK {
     this.planted[side] = planted
     if (!planted) {
       this.locks[side] = null
+      this.bones[side].ankle.rotation.x = 0
+      this.bones[side].toe.rotation.x = 0
       return
     }
     let lock = this.locks[side]
@@ -188,6 +203,23 @@ export class FootPlantIK {
       this.locks[side] = lock
     }
     this.solve(side, lock)
+    const { shin, ankle, toe } = this.bones[side]
+    shin.getWorldQuaternion(this.q1)
+    this.footForward.set(0, 0, 1).applyQuaternion(this.q1)
+    this.footForward.y = 0
+    if (this.footForward.lengthSq() < 1e-8) {
+      this.footForward.set(0, 0, 1).applyQuaternion(this.rootQ)
+      this.footForward.y = 0
+    }
+    if (this.footForward.lengthSq() < 1e-8) this.footForward.set(0, 0, 1)
+    this.footForward.normalize()
+    this.footRight.crossVectors(this.footUp, this.footForward).normalize()
+    this.footUp.crossVectors(this.footForward, this.footRight).normalize()
+    this.footBasis.makeBasis(this.footRight, this.footUp, this.footForward)
+    this.q2.setFromRotationMatrix(this.footBasis)
+    ankle.quaternion.copy(this.q1.invert().multiply(this.q2))
+    const twistX = 2 * Math.atan2(ankle.quaternion.x, ankle.quaternion.w)
+    toe.rotation.x = planted ? THREE.MathUtils.clamp(twistX * 0.22, -0.12, 0.12) : 0
   }
 
   private solve(side: FootSide, targetWorld: THREE.Vector3) {

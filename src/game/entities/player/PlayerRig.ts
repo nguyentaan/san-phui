@@ -472,6 +472,8 @@ function build(team: PlayerTeam, number: number, jerseyColor: string | undefined
     const knee = size.knee, hem = -knee * 0.58
     add(thigh, lathe([[0.095, hem], [0.1, -knee * 0.3], [0.078, 0.01], [0, 0.045]], 10), SHORTS)
     const shin = bone(thigh, `${side}Shin`, 0, -knee)
+    const ankle = bone(shin, `${side}Ankle`, 0, -calf)
+    const toe = bone(ankle, `${side}Toe`, 0, 0, 0.105)
     // One skin surface crosses the knee and tucks into the sock cuff; the blended rings bend with the shin.
     add(thigh, lathe([
       [0.049, -knee - 0.085], [0.065, -knee - 0.052], [0.052, -knee],
@@ -484,9 +486,12 @@ function build(team: PlayerTeam, number: number, jerseyColor: string | undefined
     add(shin, lathe([[0.035, -calf], [0.046, -calf * 0.68], [0.064, -calf * 0.34], [0.058, -0.12], [0.051, -0.062]], 8), shirt, { at: [0, 0, -0.004] })
     add(shin, lathe([[0.066, -0.125], [0.064, -0.07]], 8), trim, { at: [0, 0, -0.004] })
     // Slim boots on a clear pale sole that rests exactly on the ground.
-    add(shin, ball(10, 7), kit.boots, { at: [0, -size.sole + 0.062, 0.038], scale: [0.06, 0.05, 0.12] })
+    add(ankle, ball(8, 5), kit.boots, {
+      at: [0, -size.sole + calf + 0.062, 0.038], scale: [0.06, 0.05, 0.12],
+      blend: { joint: toe, weight: v => THREE.MathUtils.smoothstep(v.z, 0.055, 0.125) },
+    })
     add(shin, lathe([[0.037, -0.03], [0.04, 0.045]]), kit.boots, { at: [0, -calf, -0.004] })
-    add(shin, tube(1, 0.9, 1, 10), WHITE, { at: [0, -size.sole + 0.014, 0.04], scale: [0.061, 0.026, 0.126] })
+    add(ankle, tube(1, 0.9, 1, 10), WHITE, { at: [0, -size.sole + calf + 0.014, 0.04], scale: [0.061, 0.026, 0.126] })
   }
 
   const geometry = mergeGeometries(parts)
