@@ -152,11 +152,9 @@ export function BannerStand({
 /** Vietnamese national flag on a tall steel pole. */
 export function FlagPole({
   position,
-  flag,
   height = 6.9,
 }: {
   position: V3
-  flag: THREE.Material
   height?: number
 }) {
   return (
@@ -164,8 +162,7 @@ export function FlagPole({
       <mesh geometry={GEO.box} material={MAT.concrete} position={[0, 0.18, 0]} scale={[0.46, 0.36, 0.46]} castShadow />
       <mesh geometry={GEO.taper} material={MAT.steel} position={[0, height / 2, 0]} scale={[0.075, height, 0.075]} castShadow />
       <mesh geometry={GEO.sphere} material={MAT.plasticYellow} position={[0, height + 0.06, 0]} scale={[0.075, 0.075, 0.075]} />
-      {/* flag flies to the right of the pole (double-sided material) */}
-      <mesh geometry={GEO.plane} material={flag} position={[0.98, height - 0.78, 0]} scale={[1.9, 1.27, 1]} />
+      {/* The animated cloth is mounted independently of the static baked pole. */}
     </group>
   )
 }

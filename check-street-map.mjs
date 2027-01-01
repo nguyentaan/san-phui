@@ -22,6 +22,11 @@ for (const time of ['day','night']) {
   assert.deepEqual(a.lighting,b.lighting)
   assert.equal(b.id,SAIGON_STREET_ID)
 }
+const {streetLoop}=await import('./src/game/scene/environment/neighbourhoodLayout.ts')
+const {getFieldBounds}=await import('./src/game/core/FieldBounds.ts')
+const pitch=getMapConfig(SAIGON_STREET_ID).pitch
+const {halfLength,halfWidth}=getFieldBounds(pitch)
+const {roads}=streetLoop(true,halfLength+Math.max(1.2,pitch.goalDepth+.85),halfWidth+1.2)
 const fenceZ = -(getMapConfig(SAIGON_STREET_ID).pitch.width/2 + 1.2)
 let tris=0, bytes=0
 const bounds=[]
@@ -45,6 +50,7 @@ for (const entry of STREET_BUILDINGS) {
   box.max.multiplyScalar(entry.scale).add(new Vector3(entry.x,0,entry.z))
   assert.ok(Math.abs(box.min.y)<.001)
   assert.ok(box.max.z < fenceZ-2,'Building stays outside pitch and spectators')
+  for(const r of roads)assert.ok(!(box.min.x<r.x+r.w/2&&box.max.x>r.x-r.w/2&&box.min.z<r.z+r.d/2&&box.max.z>r.z-r.d/2),'Actual GLB footprint is clear of the connected road')
   for (const other of bounds) assert.equal(other.intersectsBox(box),false,'Non-overlapping shop footprints')
   bounds.push(box)
   tris+=modelTris;bytes+=data.byteLength

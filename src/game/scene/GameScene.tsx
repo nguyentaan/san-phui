@@ -15,6 +15,7 @@ import { pitchFor } from '../core/GameConfig'
 import { ChibiPlayer } from '../entities/ChibiPlayer'
 import type { MapConfig } from '../../shared/types/game'
 import { Environment } from './Environment'
+import { SAIGON_STREET_ID } from '../maps/configurations/saigonStreet'
 import { Pitch } from './Pitch'
 
 function GameLoop() {
@@ -43,7 +44,7 @@ export function GameScene({ config }: { config: MapConfig }) {
       <SidelineCamera />
       <GameLoop />
       <Environment config={config} />
-      <Pitch config={pitch} />
+      <Pitch config={pitch} street={config.id === SAIGON_STREET_ID} />
       <group key={challenge ? 'challenge' : cup ? 'cup' : size}>
         <ChibiPlayer squad={squad} spawn={spawn} pitch={pitch} />
         <Football squad={squad} pitch={pitch} spawn={[spawn.x + 0.75, spawn.z]} />

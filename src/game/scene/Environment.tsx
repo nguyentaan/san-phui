@@ -23,6 +23,9 @@ import { TubeHouse } from './environment/TubeHouse'
 import { UtilityPole, PowerLines } from './environment/UtilityPole'
 import { BannerStand, FlagPole, VenueBanner } from './environment/VenueSignage'
 import { TetDecor } from './environment/TetDecor'
+import { Neighbourhood, ConnectedStreets } from './environment/Neighbourhood'
+import { retainFrontHouse, retainBackHouse } from './environment/neighbourhoodLayout'
+import { LivingScenery } from './environment/LivingScenery'
 import { SaigonStreet } from './environment/SaigonStreet'
 import { SAIGON_STREET_ID, STREET_BUILDINGS } from '../maps/configurations/saigonStreet'
 import { tetTheme } from '../../shared/utils/tetTheme'
@@ -70,8 +73,8 @@ export function Environment({ config }: { config: MapConfig }) {
   )
 
   // Power pole anchor points (left near parking bay, right near the row of houses)
-  const poleA = { x: -endX(8.8), z: farZ(0.7), h: 9.8 }
-  const poleB = { x: endX(8.1), z: farZ(0.8), h: 9.8 }
+  const poleA = { x: -endX(street ? 5.0 : 6.6), z: farZ(0.7), h: 9.8 }
+  const poleB = { x: endX(street ? 5.0 : 6.6), z: farZ(0.8), h: 9.8 }
   const topWireY = poleA.h - 0.35 + 0.22
   const lowWireY = poleA.h - 1.05 + 0.19
   const wireLeft = poleA.x - 19.4
@@ -94,8 +97,7 @@ export function Environment({ config }: { config: MapConfig }) {
   const towerZ = fenceHalfW + 1.8
 
   const rightBikes: Array<{ pos: [number, number, number]; color: BikeColor; rot: number }> = [
-    { pos: [endX(7.6), 0, farZ(2.4)], color: 'black', rot: 0.26 },
-    { pos: [endX(8.95), 0, farZ(2.6)], color: 'red', rot: -0.12 },
+    { pos: [endX(street ? 3.5 : 5.3), 0, farZ(2.4)], color: 'black', rot: 0.26 },
   ]
 
   return (
@@ -124,11 +126,13 @@ export function Environment({ config }: { config: MapConfig }) {
       />
 
       <Backdrop timeOfDay={light.timeOfDay} />
-      <Boughs />
+      {!street && <Boughs />}
+      <Neighbourhood street={street} day={day} edge={fenceHalfL} halfW={fenceHalfW} />
 
       <Baked>
       <FarBoards z={-fenceHalfW + 0.14} />
-      <WildGrass halfLength={halfLength} halfWidth={halfWidth} />
+      {!street && <WildGrass halfLength={halfLength} halfWidth={halfWidth} />}
+      <ConnectedStreets street={street} edge={fenceHalfL} halfW={fenceHalfW} />
 
       {/* four illuminated floodlight towers around the pitch */}
       <FloodlightRig lit={!day} position={[-towerX, 0, -towerZ]} height={8.6} />
@@ -151,7 +155,7 @@ export function Environment({ config }: { config: MapConfig }) {
       <mesh geometry={GEO.box} material={MAT.concreteDark} position={[0, 0.004, -17.5]} scale={[82, 0.012, 0.22]} receiveShadow />
 
       {/* ── B40 FENCE ───────────────────────────────────────────────── */}
-      <SideCourts edge={fenceHalfL} halfWidth={fenceHalfW} />
+      {!street && <SideCourts edge={fenceHalfL} halfWidth={fenceHalfW} />}
       <group position={[0, -0.03, 0]}>
         <B40Fence halfLength={fenceHalfL} halfWidth={fenceHalfW} farHeight={fenceHeightFar} nearHeight={fenceHeightNear} assets={assets} />
       </group>
@@ -167,7 +171,7 @@ export function Environment({ config }: { config: MapConfig }) {
       <PottedPlant position={[-endX(1.35), 0, farZ(1.4)]} scale={0.9} rotation={0.3} />
       {!tetTheme && <PottedPlant position={[-14.6, 0, farZ(5.0)]} scale={0.85} pot="concrete" rotation={-0.4} />}
 
-      <FlagPole position={[endX(0.45), 0, farZ(4.05)]} flag={assets.flag} height={7.2} />
+      <FlagPole position={[endX(0.45), 0, farZ(4.05)]} height={7.2} />
 
       {/* motorbikes parked along the right-hand houses */}
       {rightBikes.map((bike, i) => (
@@ -175,15 +179,15 @@ export function Environment({ config }: { config: MapConfig }) {
       ))}
 
       {/* ── TREES & PLANTS ──────────────────────────────────────────── */}
-      <TropicalTree position={[street ? -17 : -9, 0, farZ(3.9)]} scale={street ? .90 : 1.12} rotation={0.35} planter />
-      <TropicalTree position={[-endX(10.0), 0, farZ(2.4)]} scale={0.8} rotation={1.9} planter />
-      <TropicalTree position={[endX(8.8), 0, farZ(4.0)]} scale={0.82} rotation={-0.7} planter />
-      <TropicalTree position={[endX(14.1), 0, farZ(3.4)]} scale={0.72} rotation={2.6} planter />
+      {!street && <TropicalTree position={[-9, 0, farZ(3.9)]} scale={1.12} rotation={0.35} planter />}
+      <TropicalTree position={[-endX(4.5), 0, farZ(2.4)]} scale={0.8} rotation={1.9} planter />
+      {!street && <TropicalTree position={[endX(5.8), 0, farZ(4.0)]} scale={0.82} rotation={-0.7} planter />}
+      <TropicalTree position={[endX(street ? 14.2 : 16.8), 0, farZ(3.4)]} scale={0.72} rotation={2.6} planter />
 
       <ArecaPalm position={[street ? -20.2 : -12.2, 0, farZ(4.6)]} height={5.4} />
       <ArecaPalm position={[11.8, 0, farZ(5.5)]} height={6.2} />
-      <BananaPlant position={[street ? 10.1 : 5.6, 0, farZ(3.8)]} />
-      <BananaPlant position={[-15.6, 0, farZ(5.8)]} scale={1.15} />
+      {!street && <BananaPlant position={[5.6, 0, farZ(3.8)]} />}
+      {!street && <BananaPlant position={[-15.6, 0, farZ(5.8)]} scale={1.15} />}
 
       {/* far-side accent plants around the shops */}
       {!tetTheme && <PottedPlant position={[6.02, 0, farZ(2.55)]} scale={0.95} rotation={0.2} />}
@@ -196,19 +200,17 @@ export function Environment({ config }: { config: MapConfig }) {
 
       {/* high-voltage bundle running left → right across the sky */}
       <PowerLines from={[wireLeft, topWireY - 0.1, poleA.z - 0.8]} to={[poleA.x, topWireY, poleA.z]} offsets={TOP_WIRE_OFFSETS} axis="x" sag={0.55} />
-      <PowerLines from={[poleA.x, topWireY, poleA.z]} to={[poleB.x, topWireY, poleB.z]} offsets={TOP_WIRE_OFFSETS} axis="x" sag={1.08} />
       <PowerLines from={[poleB.x, topWireY, poleB.z]} to={[wireRight, topWireY - 0.12, poleB.z - 0.8]} offsets={TOP_WIRE_OFFSETS} axis="x" sag={0.6} />
       {/* lower telecom bundle */}
       <PowerLines from={[wireLeft, lowWireY - 0.12, poleA.z - 0.75]} to={[poleA.x, lowWireY, poleA.z]} offsets={LOW_WIRE_OFFSETS} axis="x" sag={0.7} />
-      <PowerLines from={[poleA.x, lowWireY, poleA.z]} to={[poleB.x, lowWireY, poleB.z]} offsets={LOW_WIRE_OFFSETS} axis="x" sag={1.38} />
       <PowerLines from={[poleB.x, lowWireY, poleB.z]} to={[wireRight, lowWireY - 0.1, poleB.z - 0.75]} offsets={LOW_WIRE_OFFSETS} axis="x" sag={0.75} />
       {/* service drops to the houses */}
       <PowerLines from={[poleA.x, lowWireY, poleA.z]} to={[-15.4, 7.5, -18.3]} offsets={[0]} axis="x" sag={0.4} segments={12} />
       <PowerLines from={[poleB.x, lowWireY, poleB.z]} to={[20.4, 7.8, -18.3]} offsets={[0]} axis="x" sag={0.5} segments={12} />
 
       {/* ── NEIGHBOURHOOD TUBE HOUSES ───────────────────────────────── */}
-      {FRONT.filter(house => !street || !STREET_BUILDINGS.some(b => b.x === house.x)).map((house) => <TubeHouse key={house.x} house={house} z={FRONT_Z} signOverride={street && house.sign === 'pho' ? 'rice' : street && house.sign === 'repair' ? 'bakery' : undefined} />)}
-      {BACK.map((house) => <TubeHouse key={house.x} house={house} z={street && Math.abs(house.x) < 12 ? BACK_Z - 12 : BACK_Z} />)}
+      {FRONT.filter(house => retainFrontHouse(street,house.x)).map((house) => <TubeHouse key={house.x} house={house} z={FRONT_Z} signOverride={street && house.sign === 'pho' ? 'rice' : street && house.sign === 'repair' ? 'bakery' : undefined} />)}
+      {BACK.filter(house => retainBackHouse(street,house.x)).map((house) => <TubeHouse key={house.x} house={house} z={BACK_Z} />)}
 
       {street && <>
         {STREET_BUILDINGS.map(({ x, z, scale }, index) => [-1, 1].map(side => {
@@ -221,7 +223,6 @@ export function Environment({ config }: { config: MapConfig }) {
           </group>
         }))}
         {/* Narrow asphalt alley and painted drain/curb between spectators and the shop aprons. */}
-        <mesh geometry={GEO.box} material={MAT.street} position={[0, .007, -15.8]} scale={[40, .014, 2.7]} receiveShadow />
         <mesh geometry={GEO.box} material={MAT.concreteLight} position={[0, .04, -17.22]} scale={[40, .08, .18]} />
         {Array.from({ length: 5 }, (_, i) => <mesh key={i} geometry={GEO.box} material={MAT.concreteLight} position={[10.6 + i * .31, .024, -15.8]} scale={[.15, .012, 2.1]} />)}
       </>}
@@ -244,7 +245,10 @@ export function Environment({ config }: { config: MapConfig }) {
       </Baked>
       {street && <SaigonStreet />}
       {tetTheme && <TetDecor fenceHalfL={fenceHalfL} fenceHalfW={fenceHalfW} street={street} />}
-      <Supporters fenceHalfW={fenceHalfW} />
+      <LivingScenery street={street} day={day} edge={fenceHalfL} halfW={fenceHalfW}
+        flag={assets.flag} flagPole={[endX(.45),0,farZ(4.05)]} flagHeight={7.2}
+        poleA={[poleA.x,0,poleA.z]} poleB={[poleB.x,0,poleB.z]} topY={topWireY} lowY={lowWireY}/>
+      <Supporters fenceHalfW={fenceHalfW} street={street} />
     </group>
   )
 }
