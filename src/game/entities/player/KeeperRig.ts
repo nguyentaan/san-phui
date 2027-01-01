@@ -2,7 +2,7 @@ import type { KeeperMotion } from '../../systems/KeeperMotion'
 import { MathUtils, Quaternion, Vector3 } from 'three'
 import { BODY, KEEPER_GLOVE, buildPlayer, type KeeperGloveStyle } from './PlayerRig'
 import { createFace } from './Face'
-import { PLAYER_ASSET_CONFIG } from '../../core/AssetConfig'
+import { PLAYER_ASSET_CONFIG, PLAYER_POSE_CONFIG } from '../../core/AssetConfig'
 
 const scale = PLAYER_ASSET_CONFIG.scale
 const lerp = (a: number, b: number, t: number) => a + (b - a) * t
@@ -24,7 +24,7 @@ export function createKeeper(gloveStyle: KeeperGloveStyle = 'coral') {
   const spine = joint('Spine')
   const head = joint('Head')
   const sides = ['Left', 'Right'].map((side, i) => ({
-    sign: i ? 1 : -1, arm: joint(side + 'Arm'), elbow: joint(side + 'Forearm'), wrist: joint(side + 'Wrist'),
+    sign: i ? 1 : -1, clavicle: joint(side + 'Clavicle'), arm: joint(side + 'Arm'), elbow: joint(side + 'Forearm'), wrist: joint(side + 'Wrist'),
     thigh: joint(side + 'Thigh'), knee: joint(side + 'Shin'), hand: new Vector3(), roll: 0,
   }))
   const center = new Vector3()
@@ -49,6 +49,7 @@ export function createKeeper(gloveStyle: KeeperGloveStyle = 'coral') {
     head.rotation.set(0, 0, 0)
     for (const s of sides) {
       s.arm.rotation.set(0, 0, 0)
+      s.clavicle.rotation.set(0, 0, 0)
       s.elbow.rotation.set(0, 0, 0)
       s.wrist.rotation.set(0, 0, 0)
       s.roll = 0
@@ -481,6 +482,14 @@ export function createKeeper(gloveStyle: KeeperGloveStyle = 'coral') {
     spine.getWorldQuaternion(bodyQuaternion)
     center.set(0, 0.07, 0.02).applyMatrix4(spine.matrixWorld)
     for (const p of proxies) p.at.set(0, p.y, p.z).applyMatrix4(p.joint.matrixWorld)
+    // Small visible shoulder response follows the already-smoothed keeper action values. Apply
+    // only after proxy sampling so glove/limb colliders and the held-ball anchor stay unchanged.
+    const claviclePose = PLAYER_POSE_CONFIG.clavicle.keeper
+    for (const s of sides) {
+      s.clavicle.rotation.y = -s.sign * (claviclePose.prepTwist * prep + claviclePose.reachTwist * w + claviclePose.followTwist * follow)
+      s.clavicle.rotation.z = s.sign * (claviclePose.readyRoll * ready + claviclePose.prepRoll * prep + claviclePose.reachRoll * w)
+    }
+    root.updateMatrixWorld(true)
   }
   return { root, pose, center, bodyQuaternion, sides, proxies, face: createFace(root) }
 }

@@ -2247,14 +2247,106 @@ console.log('Face and clip checks passed')
   assert.match(chibi, /powerKick\.current = false/, 'powerKick flag is cleared on reset/restart/special')
   const playerModel = readFileSync('src/game/entities/player/PlayerModel.tsx', 'utf8')
   assert.match(playerModel, /playbackSource\(wanted, powerKick\?\.current, hero\)/, 'PlayerModel picks mocap via the shared selector')
-  assert.match(playerModel, /source: activeKey === 'kick:power' \? POWER_KICK_SOURCE : 'procedural'/, 'debug animationState exposes the playback source')
+  assert.match(playerModel, /source: activeKey === 'kick:power' \? POWER_KICK_SOURCE : activeKey === 'pass:mocap'/, 'debug animationState exposes live mocap action sources')
+  assert.match(playerModel, /activeKey === 'dribble:mocap'/, 'dribble segment uses its own unsynced 1x playback action')
+  assert.match(playerModel, /activeKey === 'touch:mocap'/, 'first-touch cue uses a dedicated one-shot action')
+  const liveBallClips = readFileSync('src/game/entities/player/mocap/LiveBallClips.ts', 'utf8')
+  assert.match(liveBallClips, /contactTime === STRIKE_CONTACT\.pass/, 'live pass contact is tied to the shared gameplay contact constant')
+  assert.match(liveBallClips, /sourceEnd !== undefined/, 'live pass must be a trimmed derived segment')
+  assert.match(liveBallClips, /shouldUseLivePass\(openPlay: boolean/, 'set-piece fallback is an explicit selector condition')
+  assert.match(liveBallClips, /speed <= PLAYER_CONFIG\.walkSpeed/, 'dribble covers normal carry speed but leaves sprint procedural')
+  assert.match(playerModel, /touchActive\.current = false/, 'first-touch one-shot latch resets after its clip completes')
+  const ballStepSource = readFileSync('src/game/systems/BallControlSystem.ts', 'utf8')
+  assert.match(ballStepSource, /!held && receivePass && !sameHumanPasser[\s\S]*strikeId !== gameRuntime\.lastFirstTouchStrikeId[\s\S]*match\.getState\(\)\.phase\.kind === 'playing'[\s\S]*firstTouchEventId\+\+/, 'only a new non-self red-pass control transition in play publishes the cue once per pass')
+  assert.match(ballStepSource, /match\.getState\(\)\.number === gameRuntime\.humanPassStrikeNumber/, 'self-pass suppression is scoped to the passer, not an incoming teammate')
+  assert.match(chibi, /firstTouchEventId !== seenFirstTouchEvent\.current/, 'ChibiPlayer observes each authoritative event once')
+  assert.doesNotMatch(chibi, /next\.firstTouch/, 'handoff payload cannot fire a duplicate cue')
+  // Exercise both real receive paths: already-controlled receiver and a receiver selected via Squad handoff.
+  const receiveBall = x => ({
+    translation: () => ({ x, y: b.radius, z: 0 }),
+    linvel: () => ({ x: 0, y: 0, z: 0 }),
+    mass: () => b.mass,
+    applyImpulse: () => {},
+    setAngvel: () => {},
+  })
+  const prepReceive = () => {
+    Object.assign(g, { action: null, actionTime: 0, ballActionConsumed: false, controllingBall: false, strikeKind: 'pass', strikeTeam: 1,
+      playerFacing: Math.PI / 2, isSprinting: false })
+    g.playerPosition.set(0, 0.66, 0)
+    g.playerVelocity.set(0, 0, 0)
+  }
+  setMode(0); setMode(5)
+  const beforeDirect = g.firstTouchEventId
+  prepReceive()
+  const directBall = receiveBall(0.4)
+  touchBall(directBall, 1, -1, b.radius)
+  assert.equal(g.controllingBall, true, 'direct red-pass receiver gains human control')
+  assert.equal(g.firstTouchEventId, beforeDirect + 1, 'already-controlled human receives one cue event')
+  touchBall(directBall, 1.02, 1, b.radius)
+  assert.equal(g.firstTouchEventId, beforeDirect + 1, 'held-ball dribble ticks do not duplicate the receive event')
+  g.controllingBall = false
+  touchBall(receiveBall(2), 1.04, 1, b.radius)
+  assert.equal(g.controllingBall, false, 'ordinary dribble recapture test first loses control at reach')
+  touchBall(directBall, 1.06, 1, b.radius)
+  assert.equal(g.controllingBall, true, 'ordinary dribble may regain control')
+  assert.equal(g.firstTouchEventId, beforeDirect + 1, 'ordinary dribble recapture of the same pass does not retrigger first-touch')
+  // Exercise Squad's actual receiver handoff, then the same authoritative BallControlSystem touch.
+  const handoffSquad = new Squad(5)
+  const mate = handoffSquad.players.find(p => p.side > 0 && p.number === 7)
+  for (const p of handoffSquad.players) Object.assign(p, p === mate ? { x: 5, z: 0 } : { x: p.side * 18, z: p.side * 8 })
+  handoffSquad.passTarget({ x: 0, z: 0 }, Math.PI / 2)
+  assert.equal(handoffSquad.switchPlayer({ x: 5, z: 0 }), 7, 'pass receiver is selected by the real handoff path')
+  const handoff = handoffSquad.takeHandoff()
+  assert.ok(handoff, 'real Squad handoff payload is consumed')
+  g.strikeId++
+  g.humanPassStrikeId = g.strikeId
+  g.humanPassStrikeNumber = 10
+  prepReceive()
+  g.playerPosition.set(handoff.x, 0.66, handoff.z)
+  const handoffBall = receiveBall(handoff.x + 0.4)
+  const beforeHandoff = g.firstTouchEventId
+  touchBall(handoffBall, 2, -1, b.radius, 1 / 60, handoffSquad)
+  assert.equal(g.controllingBall, true, 'handoff receiver gains control on the real ball touch')
+  assert.equal(g.firstTouchEventId, beforeHandoff + 1, 'handoff receive publishes exactly one event')
+  touchBall(handoffBall, 2.02, 2, b.radius, 1 / 60, handoffSquad)
+  assert.equal(g.firstTouchEventId, beforeHandoff + 1, 'paired handoff/touch cannot duplicate the event')
+  // Rejected cases use the real touchBall path too: blue clearance, shot, own pass wind-up, and restart.
+  const beforeRejected = g.firstTouchEventId
+  for (const opts of [
+    { strikeKind: 'pass', strikeTeam: -1, action: null },
+    { strikeKind: 'kick', strikeTeam: 1, action: null },
+    { strikeKind: 'pass', strikeTeam: 1, action: 'pass' },
+    { strikeKind: 'pass', strikeTeam: 1, action: null, humanPassStrikeId: g.strikeId, humanPassStrikeNumber: match.getState().number },
+  ]) {
+    prepReceive()
+    Object.assign(g, opts)
+    touchBall(receiveBall(0.4), 3, -1, b.radius)
+  }
+  beginRestart(resetPlay())
+  prepReceive()
+  touchBall(receiveBall(0.4), 4, -1, b.radius)
+  assert.equal(g.firstTouchEventId, beforeRejected, 'clearances, shots, own pass wind-up, and restart do not publish a cue')
+  // Actual one-shot mixer playback clamps once, and the same completion condition clears the latch.
+  setMode(0); setMode(5)
+  const { createLiveBallClips, configureLiveAction } = await import('./src/game/entities/player/mocap/LiveBallClips.ts')
+  const touchRig = buildPlayer('home', 10), touchMixer = new AnimationMixer(touchRig)
+  const touchClip = createLiveBallClips().touch, touchAction = touchMixer.clipAction(touchClip)
+  configureLiveAction(touchAction, false)
+  touchAction.play()
+  touchMixer.update(0.49)
+  assert.ok(!touchAction.paused && touchAction.time < touchClip.duration, 'first-touch cue is active before its endpoint')
+  touchMixer.update(0.02)
+  assert.ok(touchAction.paused && Math.abs(touchAction.time - touchClip.duration) < 1e-6, 'first-touch cue clamps once at its 1x endpoint')
+  assert.match(playerModel, /activeKey === 'touch:mocap' && current\.time >= current\.getClip\(\)\.duration\) touchActive\.current = false/, 'PlayerModel resets the cue latch after the one-shot')
+  touchMixer.stopAllAction()
+  disposeSkeletons(touchRig)
   assert.doesNotMatch(playerModel, /from\s+['"][^'"]*MocapClips['"]/, 'PlayerModel must not import the full preview mocap catalog')
   const powerKickModule = readFileSync('src/game/entities/player/mocap/PowerKickClip.ts', 'utf8')
   assert.doesNotMatch(powerKickModule, /from\s+['"][^'"]*MocapClips['"]/, 'PowerKickClip only bundles the derived segment')
   assert.match(powerKickModule, /from '\.\/clips\/Power_Kick_Shot'/, 'PowerKickClip imports the derived segment module')
   assert.match(readFileSync('src/game/entities/player/mocap/MocapClips.ts', 'utf8'), /Power_Kick_Shot/, 'preview catalog includes Power_Kick_Shot')
 }
-console.log('Power kick mocap checks passed')
+console.log('Live mocap ball-action checks passed')
 
 // The ring keeps its promise: high passes and red set pieces reach the ringed teammate.
 {
@@ -5372,7 +5464,7 @@ console.log('Blue keeper checks passed')
   const { FootPlantIK } = await import('./src/game/entities/player/FootPlantIK.ts')
   const { GAITS, LOCOMOTION_DURATION, LOCOMOTION_THRESHOLDS, cycleReferenceSpeed, cycleTimeScale, authoredStanceSpeed, isPlantLockFeasible, transitionFade } = await import('./src/game/entities/player/LocomotionConfig.ts')
   const { eventsBetween, nextEventTime, hasBallContact, REQUIRED_MARKERS } = await import('./src/game/entities/player/AnimationEvents.ts')
-  const { AnimationMixer, Vector3, LoopOnce } = await import('three')
+  const { AnimationMixer, Vector3, Quaternion, LoopOnce } = await import('three')
   const clips = A.createPlayerClips()
   const locomotion = ['idle','athleticReady','walk','jog','run','sprint','accelerate','decelerate','stop','turnLeft90','turnRight90','turn180','strafeLeft','strafeRight','backpedal']
   for (const name of locomotion) {
@@ -5576,6 +5668,7 @@ console.log('Blue keeper checks passed')
       root.position.set(0, 0, 0)
       const errors = []
       const freeDrift = []
+      let maxAnkleCompensation = 0, maxToeRoll = 0
       root.updateMatrixWorld(true)
       const start = new Map()
       for (let i = 0; i < frames; i++) {
@@ -5592,7 +5685,11 @@ console.log('Blue keeper checks passed')
           const sole = new Vector3(0, -0.43, 0.045).applyMatrix4(shin.matrixWorld)
           if (solveIK) {
             const lock = ik.lockTarget(side)
-            if (lock) errors.push(Math.hypot(sole.x - lock.x, sole.y - lock.y, sole.z - lock.z))
+            if (lock) {
+              errors.push(Math.hypot(sole.x - lock.x, sole.y - lock.y, sole.z - lock.z))
+              maxAnkleCompensation = Math.max(maxAnkleCompensation, Math.abs(root.getObjectByName(side === 'left' ? 'LeftAnkle' : 'RightAnkle').rotation.x))
+              maxToeRoll = Math.max(maxToeRoll, Math.abs(root.getObjectByName(side === 'left' ? 'LeftToe' : 'RightToe').rotation.x))
+            }
           } else if (planted) {
             if (!start.has(side)) start.set(side, sole.clone())
             else freeDrift.push(sole.distanceTo(start.get(side)))
@@ -5600,11 +5697,13 @@ console.log('Blue keeper checks passed')
         }
       }
       mixer.stopAllAction(); disposeSkeletons(root)
-      return { max: errors.length ? Math.max(...errors) : 0, count: errors.length, drift: freeDrift.length ? Math.max(...freeDrift) : 0 }
+      return { max: errors.length ? Math.max(...errors) : 0, count: errors.length, drift: freeDrift.length ? Math.max(...freeDrift) : 0, maxAnkleCompensation, maxToeRoll }
     }
     const locked = drift(true, 1)
     assert.ok(locked.count > 40, `IK locked feet on enough frames: ${locked.count}`)
     assert.ok(locked.max < 0.005, `planted foot lock max error ${locked.max.toFixed(4)} m`)
+    assert.ok(locked.maxAnkleCompensation > 0.01 && locked.maxAnkleCompensation <= 0.55, 'planted ankle compensates shin pitch within its safe range')
+    assert.ok(locked.maxToeRoll > 0.001 && locked.maxToeRoll <= 0.12, 'toe follows the planted heel-to-toe roll')
     const matchedNoIk = drift(false, 1)
     // Simulate a cadence mismatch: without IK the stance shoe drifts further; with IK the pelvis
     // drop is capped at 4 cm so the rig absorbs part of the error without snapping.
@@ -5615,6 +5714,131 @@ console.log('Blue keeper checks passed')
     assert.ok(lockedMismatch.max < 0.08, `IK cadence mismatch stays bounded without pelvis snap: ${lockedMismatch.max.toFixed(4)} m`)
     assert.ok(lockedMismatch.max < freeMismatch.drift * 0.75, `IK reduces mismatch drift: ${lockedMismatch.max.toFixed(4)} vs ${freeMismatch.drift.toFixed(4)} m`)
     console.log('Animation Phase 1 foot IK checks passed', JSON.stringify({ lockedMax: +locked.max.toFixed(4), lockedFrames: locked.count, matchedFreeDrift: +matchedNoIk.drift.toFixed(3), mismatchFreeDrift: +freeMismatch.drift.toFixed(3), mismatchMax: +lockedMismatch.max.toFixed(4) }))
+  }
+  // Measure the skinned outsole itself (not the shin's IK proxy) across gait, stop and pivot poses.
+  {
+    const dt = 1 / 60, yaws = [0, 90, 180, 270].map(degrees => degrees * Math.PI / 180)
+    const clipsToCheck = ['run', 'stop', 'turnLeft90']
+    const sampleSole = (mesh, side) => {
+      const ankle = mesh.skeleton.bones.findIndex(bone => bone.name === `${side}Ankle`)
+      const toe = mesh.skeleton.bones.findIndex(bone => bone.name === `${side}Toe`)
+      const position = mesh.geometry.attributes.position, skinIndex = mesh.geometry.attributes.skinIndex
+      const skinWeight = mesh.geometry.attributes.skinWeight, samples = []
+      let lowest = Infinity
+      for (let i = 0; i < position.count; i++) {
+        const footWeighted = [0, 1, 2, 3].some(k => (skinIndex.getComponent(i, k) === ankle || skinIndex.getComponent(i, k) === toe) && skinWeight.getComponent(i, k) > 0.1)
+        if (!footWeighted || Math.abs(position.getX(i) - (side === 'Left' ? -0.098 : 0.098)) > 0.07) continue
+        const y = position.getY(i), z = position.getZ(i)
+        if (z < -0.09 || z > 0.17) continue
+        lowest = Math.min(lowest, y)
+      }
+      for (let i = 0; i < position.count; i++) {
+        const footWeighted = [0, 1, 2, 3].some(k => (skinIndex.getComponent(i, k) === ankle || skinIndex.getComponent(i, k) === toe) && skinWeight.getComponent(i, k) > 0.1)
+        if (footWeighted && Math.abs(position.getX(i) - (side === 'Left' ? -0.098 : 0.098)) <= 0.07 && position.getY(i) <= lowest + 0.003 && position.getZ(i) > -0.09 && position.getZ(i) < 0.17) samples.push(i)
+      }
+      assert.ok(samples.length >= 4, `${side} outsole has enough real skinned sole samples (${samples.length})`)
+      return samples
+    }
+    const actualSole = (mesh, indices) => {
+      mesh.skeleton.update()
+      const point = new Vector3(), worldY = []
+      for (const index of indices) worldY.push(mesh.applyBoneTransform(index, point.fromBufferAttribute(mesh.geometry.attributes.position, index)).applyMatrix4(mesh.matrixWorld).y)
+      return { clearance: Math.min(...worldY), flatness: Math.max(...worldY) - Math.min(...worldY) }
+    }
+    let checkedLocks = 0, worstPenetration = 0, worstClearance = 0, worstFlatness = 0
+    for (const yaw of yaws) for (const clipName of clipsToCheck) {
+      const root = buildPlayer('home', 10), mesh = root.children.find(child => child.isSkinnedMesh)
+      const mixer = new AnimationMixer(root), action = mixer.clipAction(clips[clipName])
+      const ik = new FootPlantIK(root), samples = {
+        left: sampleSole(mesh, 'Left'), right: sampleSole(mesh, 'Right'),
+      }
+      root.rotation.y = yaw
+      root.updateMatrixWorld(true)
+      action.play()
+      const frames = clipName === 'run' ? 90 : 48
+      for (let frame = 0; frame < frames; frame++) {
+        if (clipName === 'run') {
+          root.position.x += Math.sin(yaw) * authoredStanceSpeed('run') * dt
+          root.position.z += Math.cos(yaw) * authoredStanceSpeed('run') * dt
+        }
+        root.updateMatrixWorld(true)
+        mixer.update(dt)
+        ik.update(clipName, dt, true, action.time)
+        root.updateMatrixWorld(true)
+        for (const side of ['left', 'right']) {
+          if (!ik.isLocked(side)) continue
+          const sole = actualSole(mesh, samples[side])
+          checkedLocks++
+          worstPenetration = Math.max(worstPenetration, -sole.clearance)
+          worstClearance = Math.max(worstClearance, sole.clearance)
+          worstFlatness = Math.max(worstFlatness, sole.flatness)
+          assert.ok(sole.clearance >= -0.005, `${clipName} yaw ${yaw * 180 / Math.PI} ${side}: outsole penetrates turf ${sole.clearance.toFixed(4)} m`)
+          assert.ok(sole.clearance <= 0.06, `${clipName} yaw ${yaw * 180 / Math.PI} ${side}: locked outsole exceeds its 4.8 cm plant window plus sole-shape allowance ${sole.clearance.toFixed(4)} m`)
+          assert.ok(sole.flatness <= 0.025, `${clipName} yaw ${yaw * 180 / Math.PI} ${side}: outsole is not flat ${sole.flatness.toFixed(4)} m`)
+        }
+      }
+      mixer.stopAllAction(); disposeSkeletons(root)
+    }
+    assert.ok(checkedLocks >= 100, `actual outsole checked in planted windows: ${checkedLocks}`)
+    console.log('Skinned outsole ground/flatness checks passed', JSON.stringify({ checkedLocks, maxPenetration: +worstPenetration.toFixed(4), maxClearance: +worstClearance.toFixed(4), maxFlatness: +worstFlatness.toFixed(4), yaws: [0, 90, 180, 270], clips: clipsToCheck }))
+    for (const yaw of yaws) {
+      const root = buildPlayer('home', 10), ik = new FootPlantIK(root)
+      root.rotation.set(0, yaw, 0, 'XYZ')
+      root.updateMatrixWorld(true)
+      ik.update('run', dt, true, 0); ik.update('run', dt, true, 0)
+      assert.ok(ik.isLocked('left'), `yaw ${yaw * 180 / Math.PI}: establish a stance lock before root pitch`)
+      root.rotation.x = 0.18
+      for (let frame = 0; frame < 18; frame++) {
+        root.updateMatrixWorld(true); ik.update('run', dt, true, 0); root.updateMatrixWorld(true)
+        if (!ik.isLocked('left')) continue
+        const ankle = root.getObjectByName('LeftAnkle')
+        const ankleOrigin = ankle.getWorldPosition(new Vector3())
+        const up = ankle.localToWorld(new Vector3(0, 1, 0)).sub(ankleOrigin).normalize()
+        const forward = ankle.getWorldDirection(new Vector3())
+        assert.ok(up.distanceTo(new Vector3(0, 1, 0)) < 1e-5 && Math.abs(forward.y) < 1e-5, `yaw ${yaw * 180 / Math.PI}: planted ankle remains ground-facing under root pitch`)
+      }
+      assert.ok(ik.isLocked('left'), `yaw ${yaw * 180 / Math.PI}: pitched planted test reached a lock`)
+      disposeSkeletons(root)
+    }
+    console.log('Ankle world-orientation checks passed for root pitch and yaw 0/90/180/270')
+  }
+  // Every path that leaves IK neutralizes the complete ankle/toe quaternions; a paused frame holds pose.
+  {
+    const dt = 1 / 60, identity = new Quaternion()
+    const startPlanted = () => {
+      const root = buildPlayer('home', 10), mixer = new AnimationMixer(root)
+      const action = mixer.clipAction(clips.run), ik = new FootPlantIK(root)
+      action.play()
+      root.updateMatrixWorld(true); ik.update('run', dt, true, 0)
+      mixer.update(dt); ik.update('run', dt, true, 0); root.updateMatrixWorld(true)
+      assert.ok(ik.isLocked('left'), 'fixture reaches a planted stance')
+      const ankle = root.getObjectByName('LeftAnkle'), toe = root.getObjectByName('LeftToe')
+      assert.ok(ankle.quaternion.angleTo(identity) > 0.01, 'planted ankle has a non-identity pose')
+      assert.ok(toe.quaternion.angleTo(identity) > 0.001, 'planted toe has a non-identity pose')
+      return { root, mixer, action, ik, ankle, toe }
+    }
+    const assertNeutral = ({ ankle, toe }, label) => {
+      assert.ok(ankle.quaternion.angleTo(identity) < 1e-7, `${label}: ankle quaternion reset`)
+      assert.ok(toe.quaternion.angleTo(identity) < 1e-7, `${label}: toe quaternion reset`)
+    }
+    const cases = [
+      ['reset()', state => state.ik.reset()],
+      ['non-IK clip', state => state.ik.update('kick', dt)],
+      ['lockAllowed=false', state => state.ik.update('run', dt, true, 0, false)],
+      ['active=false', state => state.ik.update('run', dt, false, 0)],
+    ]
+    for (const [label, terminate] of cases) {
+      const state = startPlanted()
+      const heldAnkle = state.ankle.quaternion.clone(), heldToe = state.toe.quaternion.clone()
+      state.ik.update('kick', 0)
+      assert.ok(state.ankle.quaternion.angleTo(heldAnkle) < 1e-7 && state.toe.quaternion.angleTo(heldToe) < 1e-7, 'paused dt=0 preserves the visible pose')
+      terminate(state)
+      assertNeutral(state, label)
+      state.ik.update('run', dt, true, 0)
+      assert.ok(state.ik.isLocked('left'), `${label}: locomotion IK can resume`)
+      state.mixer.stopAllAction(); disposeSkeletons(state.root)
+    }
+    console.log('Foot IK exit/reset quaternion checks passed', JSON.stringify({ cases: cases.map(([name]) => name), pausedPoseHeld: true, resumeLocks: cases.length }))
   }
   // Handoff/teleport safety: pass reception, Q switch and restart placement move the rig root in
   // one step. World-space plant locks recorded at the old spot must be dropped so the legs are not

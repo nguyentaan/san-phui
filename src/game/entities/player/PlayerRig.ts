@@ -5,6 +5,7 @@ import type { PlayerTeam } from './PlayerModel'
 import { celMap, toon } from '../../scene/toon'
 import { fineInk } from '../../scene/outline'
 import { EXPRESSIONS, FACE, RECT, mapTo, paintAtlas } from './PlayerArt'
+import { PLAYER_POSE_CONFIG } from '../../core/AssetConfig'
 
 const kits = { home: { jersey: '#DF2428', trim: '#FFD359', digit: '#FFFFFF', boots: '#2B2A33' }, away: { jersey: '#1266CD', trim: '#F3F2EA', digit: '#FFFFFF', boots: '#2B2A33' }, goalkeeper: { jersey: '#F5BE19', trim: '#24272C', digit: '#1B1D26', boots: '#1B1D26' } }
 const SHORTS = '#1D2029', WHITE = '#F6EEE1'
@@ -145,7 +146,7 @@ export function smoothNormals(geometry: THREE.BufferGeometry) {
   return new THREE.BufferAttribute(smooth, 3)
 }
 
-interface Part { at?: number[]; scale?: number[]; turn?: number[] | THREE.Quaternion; rect?: number[]; ink?: boolean; bare?: (v: THREE.Vector3) => boolean; paint?: (v: THREE.Vector3, color: THREE.Color) => void; blend?: { joint: THREE.Bone; weight: (v: THREE.Vector3) => number } }
+interface Part { at?: number[]; scale?: number[]; turn?: number[] | THREE.Quaternion; rect?: number[]; ink?: boolean; bare?: (v: THREE.Vector3) => boolean; paint?: (v: THREE.Vector3, color: THREE.Color) => void; blend?: { joint: THREE.Bone; weight: (v: THREE.Vector3) => number }; blendExtra?: { joint: THREE.Bone; weight: (v: THREE.Vector3) => number }; blendThird?: { joint: THREE.Bone; weight: (v: THREE.Vector3) => number } }
 
 /** One skinned mesh plus ink; soft joint transitions share weights between neighbouring bones. */
 function build(team: PlayerTeam, number: number, jerseyColor: string | undefined, gloveStyle: KeeperGloveStyle) {
@@ -165,7 +166,7 @@ function build(team: PlayerTeam, number: number, jerseyColor: string | undefined
   const parts: THREE.BufferGeometry[] = [], lines: number[][] = []
   const matrix = new THREE.Matrix4(), turn = new THREE.Quaternion()
   /** Places a part in its bone's space and bakes it, at rest, into the shared mesh. The geometry is used up. */
-  function add(joint: THREE.Bone, geometry: THREE.BufferGeometry, color: string, { at = [0, 0, 0], scale = [1, 1, 1], turn: rotation = [0, 0, 0], rect, ink: line = true, bare, paint, blend }: Part = {}) {
+  function add(joint: THREE.Bone, geometry: THREE.BufferGeometry, color: string, { at = [0, 0, 0], scale = [1, 1, 1], turn: rotation = [0, 0, 0], rect, ink: line = true, bare, paint, blend, blendExtra, blendThird }: Part = {}) {
     if (rotation instanceof THREE.Quaternion) turn.copy(rotation)
     else turn.setFromEuler(new THREE.Euler().fromArray([rotation[0], rotation[1], rotation[2]]))
     geometry.applyMatrix4(matrix.compose(new THREE.Vector3().fromArray(at), turn, new THREE.Vector3().fromArray(scale)))
@@ -193,11 +194,19 @@ function build(team: PlayerTeam, number: number, jerseyColor: string | undefined
     joint.updateWorldMatrix(true, false)
     const index = new Uint16Array(count * 4), weight = new Float32Array(count * 4)
     for (let i = 0; i < count; i++) {
-      const second = blend ? THREE.MathUtils.clamp(blend.weight(corner.fromBufferAttribute(position, i)), 0, 1) : 0
+      const vertex = corner.fromBufferAttribute(position, i)
+      const second = blend ? THREE.MathUtils.clamp(blend.weight(vertex), 0, 1) : 0
+      const third = blendExtra ? THREE.MathUtils.clamp(blendExtra.weight(vertex), 0, 1) : 0
+      const fourth = blendThird ? THREE.MathUtils.clamp(blendThird.weight(vertex), 0, 1) : 0
+      const total = Math.max(1, second + third + fourth)
       index[i * 4] = bones.indexOf(joint)
       index[i * 4 + 1] = blend ? bones.indexOf(blend.joint) : 0
-      weight[i * 4] = 1 - second
-      weight[i * 4 + 1] = second
+      index[i * 4 + 2] = blendExtra ? bones.indexOf(blendExtra.joint) : 0
+      index[i * 4 + 3] = blendThird ? bones.indexOf(blendThird.joint) : 0
+      weight[i * 4] = 1 - (second + third + fourth) / total
+      weight[i * 4 + 1] = second / total
+      weight[i * 4 + 2] = third / total
+      weight[i * 4 + 3] = fourth / total
     }
     geometry.applyMatrix4(joint.matrixWorld)
     geometry.setAttribute('skinIndex', new THREE.BufferAttribute(index, 4))
@@ -220,10 +229,10 @@ function build(team: PlayerTeam, number: number, jerseyColor: string | undefined
   for (let i = 0; i < uv.count; i++) uv.setXY(i, SHIRT_U[Math.floor(i / profile.length)] / 256, (position.getY(i) - bottom) / tall)
   // Two texels in from the cell's edges, or the neighbouring face bleeds into the front seam.
   const [x, y, width, height] = RECT.torso
-  add(spine, jersey, '#FFFFFF', { scale: [1, 1, DEPTH], rect: [x + 2, y + 2, width - 4, height - 4] })
-  // The hem and waist ride on the hips, so a lean or a twist never lets the shorts through.
-  const skin = jersey.getAttribute('skinIndex')
-  for (let i = 0; i < skin.count; i++) if (i % profile.length < 3) skin.setX(i, bones.indexOf(hips))
+  add(spine, jersey, '#FFFFFF', {
+    scale: [1, 1, DEPTH], rect: [x + 2, y + 2, width - 4, height - 4],
+    blend: { joint: hips, weight: v => 1 - THREE.MathUtils.smoothstep(v.y, -0.075, 0.06) },
+  })
   if (number === 10) add(hips, lathe([[profile[1][0] + 0.004, profile[1][1]], [profile[1][0], profile[1][1] + 0.028]], 14), trim, { at: [0, size.spine, 0], scale: [1.01, 1, DEPTH * 1.01], ink: false })
   // A real neck, in the shade of the jaw. Its upper rings blend onto the Head bone so tilting or
   // turning the head drags the neck smoothly under the jaw instead of opening a seam at the collar.
@@ -331,9 +340,12 @@ function build(team: PlayerTeam, number: number, jerseyColor: string | undefined
       // Painted strand grooves that follow each cut's sweep (soft vertex-colour detail, no extra geometry).
       const sweep = style === 'quiff' ? 2.2 : style === 'fringe' ? -1.4 : style === 'curtain' ? 0.9 : -2.6
       const yaw = Math.atan2(v.x, v.z) + sweep * (v.y - HEAD_CENTER.y) / HEAD.y
-      const stripe = Math.round(yaw / (Math.PI * 2 / W))
-      const height = (v.y - HEAD_CENTER.y) / HEAD.y
-      if (style !== 'buzz' && height > 0.3 && height < 0.82 && (stripe & 1) === 0) color.multiplyScalar(0.93)
+       const stripe = Math.round(yaw / (Math.PI * 2 / W))
+       const height = (v.y - HEAD_CENTER.y) / HEAD.y
+       if (style !== 'buzz' && height > 0.3 && height < 0.82 && (stripe & 1) === 0) color.multiplyScalar(0.93)
+       // Sparse soft strand glints follow the selected cut; deterministic vertex colour only, no added geometry.
+       if (style !== 'buzz' && height > 0.42 && height < 0.82 &&
+         Math.sin(stripe * 0.73 + height * 15 + style.length) > 0.94) color.lerp(tint, 0.08)
       // A narrow dark part groove for the side part, running from the hairline back over the crown.
       const part = Math.atan2(v.x + 0.045, v.z)
       if (style === 'sidepart' && Math.abs(part + 0.42) < 0.12 && v.y > HEAD_CENTER.y + HEAD.y * 0.55) color.multiplyScalar(0.55)
@@ -345,8 +357,13 @@ function build(team: PlayerTeam, number: number, jerseyColor: string | undefined
   const calf = size.sole - 0.06
   for (const s of [-1, 1]) {
     const side = s < 0 ? 'Left' : 'Right'
-    const arm = bone(spine, `${side}Arm`, s * size.shoulder[0], size.shoulder[1])
+    // The clavicle occupies the old arm origin; the arm is a zero-offset child, preserving every
+    // downstream rest-world anchor (forearm, wrist, keeper glove and contact proxies).
+    const clavicle = bone(spine, `${side}Clavicle`, s * size.shoulder[0], size.shoulder[1])
+    const arm = bone(clavicle, `${side}Arm`, 0, 0)
     const elbow = size.elbow
+    // This sibling branch only deforms upper-arm vertices; the forearm/proxy chain remains under Arm.
+    const armTwist = bone(arm, `${side}ArmTwist`, 0, -elbow * 0.45)
     // The sleeve rises into the torso's shoulder slope and closes at the collar line, with its top weighted to
     // the spine so raising the arm lets the shoulder flow out of the shirt instead of opening a gap.
     const sleeve = shape(lathe([[0.066, -0.168], [0.065, -0.09], [0.069, -0.04], [0.066, 0.004], [0.05, 0.042], [0, 0.07]]), v => {
@@ -356,8 +373,10 @@ function build(team: PlayerTeam, number: number, jerseyColor: string | undefined
     })
     add(arm, sleeve, shirt, {
       at: [-s * 0.008, 0, 0], bare: v => v.y > -0.088 && s * v.x < 0.03,
-      blend: { joint: spine, weight: v => THREE.MathUtils.smoothstep(v.y, -0.1, 0.022) },
+      blend: { joint: clavicle, weight: v => 0.55 * THREE.MathUtils.smoothstep(v.y, -0.12, 0.04) },
+      blendExtra: { joint: spine, weight: v => 0.35 * THREE.MathUtils.smoothstep(v.y, -0.08, 0.04) },
     })
+    // The home #10 cream armband is an intentional kit accent present in the v0.53 baseline.
     if (number === 10 && s < 0) add(arm, lathe([[0.069, -0.125], [0.069, -0.085]]), WHITE, { ink: false })
     add(arm, lathe([[0.068, -0.176], [0.068, -0.158]], 8), trim)
     const forearm = bone(arm, `${side}Forearm`, 0, -elbow)
@@ -369,10 +388,14 @@ function build(team: PlayerTeam, number: number, jerseyColor: string | undefined
     // A single skin surface crosses the elbow; shared rings bend instead of exposing two tube ends.
     add(arm, lathe([
       [0.028, -elbow - wrist], [0.046, -elbow - wrist * 0.4], [0.039, -elbow - 0.045],
-      [0.04, -elbow], [0.046, -elbow + 0.05], [0.051, -elbow + 0.07], [0.052, -0.14],
+      [0.04, -elbow], [0.046, -elbow + 0.05],
+      [0.051, -0.21], [0.052, -0.18], [0.052, -0.14],
     ], 8), look.skin, {
       bare: v => v.y > -0.155 || v.y < -elbow - wrist + 0.012,
       blend: { joint: forearm, weight: v => 1 - THREE.MathUtils.smoothstep(v.y, -elbow - 0.045, -elbow + 0.05) },
+      blendExtra: { joint: armTwist, weight: v => PLAYER_POSE_CONFIG.upperArmTwist.weight
+        * THREE.MathUtils.smoothstep(-v.y, elbow * 0.25, elbow * 0.46)
+        * (1 - THREE.MathUtils.smoothstep(-v.y, elbow * 0.62, elbow * 0.82)) },
     })
     if (keeper) {
       // The padded cuff stays on the forearm; the glove itself hangs on the wrist bone so it can flex.
@@ -472,6 +495,8 @@ function build(team: PlayerTeam, number: number, jerseyColor: string | undefined
     const knee = size.knee, hem = -knee * 0.58
     add(thigh, lathe([[0.095, hem], [0.1, -knee * 0.3], [0.078, 0.01], [0, 0.045]], 10), SHORTS)
     const shin = bone(thigh, `${side}Shin`, 0, -knee)
+    const ankle = bone(shin, `${side}Ankle`, 0, -calf)
+    const toe = bone(ankle, `${side}Toe`, 0, 0, 0.105)
     // One skin surface crosses the knee and tucks into the sock cuff; the blended rings bend with the shin.
     add(thigh, lathe([
       [0.049, -knee - 0.085], [0.065, -knee - 0.052], [0.052, -knee],
@@ -484,9 +509,12 @@ function build(team: PlayerTeam, number: number, jerseyColor: string | undefined
     add(shin, lathe([[0.035, -calf], [0.046, -calf * 0.68], [0.064, -calf * 0.34], [0.058, -0.12], [0.051, -0.062]], 8), shirt, { at: [0, 0, -0.004] })
     add(shin, lathe([[0.066, -0.125], [0.064, -0.07]], 8), trim, { at: [0, 0, -0.004] })
     // Slim boots on a clear pale sole that rests exactly on the ground.
-    add(shin, ball(10, 7), kit.boots, { at: [0, -size.sole + 0.062, 0.038], scale: [0.06, 0.05, 0.12] })
+    add(ankle, ball(8, 5), kit.boots, {
+      at: [0, -size.sole + calf + 0.062, 0.038], scale: [0.06, 0.05, 0.12],
+      blend: { joint: toe, weight: v => THREE.MathUtils.smoothstep(v.z, 0.055, 0.125) },
+    })
     add(shin, lathe([[0.037, -0.03], [0.04, 0.045]]), kit.boots, { at: [0, -calf, -0.004] })
-    add(shin, tube(1, 0.9, 1, 10), WHITE, { at: [0, -size.sole + 0.014, 0.04], scale: [0.061, 0.026, 0.126] })
+    add(ankle, tube(1, 0.9, 1, 10), WHITE, { at: [0, -size.sole + calf + 0.014, 0.04], scale: [0.061, 0.026, 0.126] })
   }
 
   const geometry = mergeGeometries(parts)

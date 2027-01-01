@@ -15,17 +15,19 @@ slightly stronger lean and arm pump in sprint, snappy pivots and stops).
 `src/game/entities/player/PlayerRig.ts` builds one `FootballPlayer` group per team/number/kit:
 
 - `Hips` → `Spine` → `Head` → `Look` → `Face0…N` expression bones.
-- `Spine` → `LeftArm`/`RightArm` → `LeftForearm`/`RightForearm`.
+- `Spine` → `LeftClavicle`/`RightClavicle` → `LeftArm`/`RightArm` → `LeftForearm`/`RightForearm`, with independent `LeftArmTwist`/`RightArmTwist` render branches below each upper arm.
 - `Hips` → `LeftThigh`/`RightThigh` → `LeftShin`/`RightShin`.
-- There are no ankle, toe, clavicle or clothing bones. Boots and socks are rigidly weighted to
-  `Shin`; every vertex has one bone with weight 1 (`skinWeight = 1`), on the shared skinned mesh
-  and its ink outline mesh. Materials, geometry and skeleton are cached and cloned per player.
+- Each leg now continues through render-only `Ankle` and `Toe` bones below `Shin`. Boot vertices
+  blend from ankle to toe across the forefoot; socks remain on `Shin`. Each clavicle occupies the
+  former arm origin and the arm is its zero-offset child, preserving arm/forearm/wrist rest-world
+  anchors. Twist bones do not parent the forearm chain; a smoothly tapered share of distal upper-arm skin follows each branch. Sleeves and the torso waist use normalized multi-bone blends on the shared skinned mesh
+  and ink outline mesh. Materials, geometry and skeleton are cached and cloned per player.
 
 Consequences for animation:
 
-- Leg articulation is a two-bone chain (`Thigh` + `Shin`); the foot orientation follows the shin.
-  A flat planted foot with an articulated ankle would need new foot bones and re-weighting, which
-  is deliberately left out of this Phase 1 change to preserve the 19-bone semi-chibi rig.
+- Leg articulation is a two-bone IK chain (`Thigh` + `Shin`) followed by render-only ankle/toe
+  articulation. Planted feet counter the solved shin pitch at the ankle, with a small toe roll;
+  gameplay contacts and the IK sole lock remain on the existing leg chain.
 - All motion must stay in `Hips.position[y]`, quaternion tracks and squash/stretch tracks. Root
   `position[x/z]` is never animated, so gameplay movement is the single source of translation
   (no double movement/root motion).
@@ -163,6 +165,13 @@ and speed derivatives were used raw. The state machine now guards transitions:
   `Thigh`/`Shin` chain toward it. If the hip is too high for the locked foot, the pelvis sinks by
   at most 4 cm per frame with the mixer rewriting height next frame; larger mismatches are
   rejected by the feasibility gate instead of dragging the body.
+- **Render-only shoulder and upper-arm follow-through.** `PlayerModel` applies small damped clavicle
+  and axial upper-arm twist offsets after the mixer for locomotion and procedural kick/pass poses;
+  transitions and idle settle smoothly. Mocap `Power_Kick_Shot` zeros both procedural layers without
+  altering its sampled arm pose. `KeeperRig` applies subtle action-aware clavicle offsets only after
+  sampling its glove/limb proxies, leaving collider and held-ball anchors fixed; keeper twist bones
+  remain neutral. Tuning lives in `PLAYER_POSE_CONFIG` (`AssetConfig.ts`). No clip hierarchy, root motion or
+  gameplay action timing changes.
 - **Teleport-safe plant locks (handoff/receive/restart fix).** Plant locks are world-space, so a
   handoff that moves the rig in one step (pass reception swap, Q switch, restart placement) must
   not keep or seed a lock at the old spot. `FootPlantIK` reads the root from the current frame's
@@ -193,9 +202,10 @@ and speed derivatives were used raw. The state machine now guards transitions:
     same-controller transition that arrives without a machine fade (for example a held one-shot
     after a cyclic seed frame) uses `transitionFade(clip)` so it still crossfades instead of cutting.
     Same-clip rebuilds (e.g. the swapped-out AI body) also carry their normalized phase.
-- The IK uses no per-frame allocations and does not add bones or geometry. Because the rig has no
-  ankle/foot bone, foot pitch still follows the authored shin; flat-foot roll would require a
-  future rig extension and re-weighting.
+- The IK uses no per-frame allocations. `Ankle` and `Toe` are render-only joints: they do not
+  change root motion, collision, ball contact or animation clip timing. Boot weights blend across
+  the forefoot, while the ankle counter-rotates the shin during stance and the toe follows a
+  bounded heel-to-toe roll; swing resets both joints to neutral.
 
 ### Markers and ball contact
 
@@ -268,7 +278,7 @@ match bundle; `root.userData.animationState.source` reports `'mocap:Power_Kick_S
   changes to pass/kick physics or timing. Existing action clips are byte-for-byte equivalent in
   timing (`ACTION_DURATION`, `STRIKE_TIMING`, `CONTACT_TIME` unchanged).
 - No character model, hair, clothing, proportions, camera or map changes.
-- No rig extension (no new ankle/toe bones), no mocap locomotion data, no raw FBX in the repo.
+- No mocap locomotion data or raw FBX in the repo.
 - `AnimationDebugPage` plays the authored clips in place for inspection; runtime foot-lock IK is
   not applied on that stage because the debug actor does not travel over the pitch.
 
@@ -306,9 +316,8 @@ Run in the worktree:
 
 Known limits / follow-ups:
 
-- The rig's rigid single-bone skinning and missing ankle bone mean planted feet lock at the sole
-  reference point but shoe pitch still follows the shin; a future rig pass can add `Foot` bones
-  and foot-roll IK without changing silhouettes.
+- Planted feet lock at the sole reference point; ankle/toe orientation is render-only and the
+  gameplay IK/contact chain remains `Thigh`/`Shin`.
 - Because the short semi-chibi legs cannot plant at arcade run/sprint speeds without spinning
   them faster than 1x, locomotion now prioritizes natural 1x cadence; feet can slide somewhat at
   top speed and cyclic gait IK is skipped when the turf speed does not match the authored stance

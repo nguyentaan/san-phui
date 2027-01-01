@@ -1,11 +1,10 @@
 # Phase 2–4 mocap preview (field + goalkeeper)
 
-Status: **preview / derived-clip infrastructure** for Phases 2–4, plus the live **`Power_Kick_Shot`**
-charged-shot segment (v0.49.0). The retargeted clips below are generated from the licensed Anderson
+Status: **preview / derived-clip infrastructure** for Phases 2–4, plus live `Power_Kick_Shot`,
+`Side_Foot_Pass`, `Live_Dribble`, and `First_Touch` segments (v0.55.0). The retargeted clips below are generated from the licensed Anderson
 Rohr football mocap pack (`D:\mocap`, Rokoko export) and can be inspected in the browser at
-`/?mocapDebug=1`. Only the small derived `Power_Kick_Shot` segment is wired into live gameplay (charged
-shots at ≥ 65% power); the other clips stay preview-only, and action clip timings and character art
-are unchanged. Raw FBX stays outside the repository; only the small derived clip modules under
+`/?mocapDebug=1`. Only small derived action segments are wired into live gameplay; action clip
+timings and ball physics are unchanged. Raw FBX stays outside the repository; only derived clip modules under
 `src/game/entities/player/mocap/clips/` are committed.
 
 ## 1. Clip mapping
@@ -16,6 +15,9 @@ are unchanged. Raw FBX stays outside the repository; only the small derived clip
 | `Side_Foot_Kick` | `08_Side_Foot_Kick.fbx` | field / `buildPlayer('home', 10)` | Phase 3 pass | 4.51667 s | 136 |
 | `Power_Kick` | `09_Power_Kick.fbx` | field / `buildPlayer('home', 10)` | Phase 3 shot (full preview clip) | 4.45 s | 134 |
 | `Power_Kick_Shot` | `09_Power_Kick.fbx` | field / `buildPlayer('home', 10)` | **Live charged-shot segment** (source 2.05–2.70 s) | 4.45 s (0.65 s segment) | 21 |
+| `Side_Foot_Pass` | `08_Side_Foot_Kick.fbx` | field / `buildPlayer('home', 10)` | **Live human open-play pass** (source 1.427–1.927 s) | 4.51667 s (0.5 s segment) | 16 |
+| `Live_Dribble` | `01_Dribble_01.fbx` | field / `buildPlayer('home', 10)` | **Live controlled-carry cycle** (source 2.71667–3.45 s) | 5.93333 s (0.73333 s segment) | 23 |
+| `First_Touch` | `01_Dribble_01.fbx` | field / `buildPlayer('home', 10)` | **Render-only first-touch cue** (source 0.4–0.9 s) | 5.93333 s (0.5 s segment) | 16 |
 | `Goalkeeper_Save_01` | `15_Goalkeeper_Save_01.fbx` | goalkeeper / `buildPlayer('goalkeeper', 1)` | Phase 4 keeper save | 7.18333 s | 216 |
 | `Goalkeeper_Save_02` | `16_Goalkeeper_Save_02.fbx` | goalkeeper / `buildPlayer('goalkeeper', 1)` | Phase 4 keeper save | 4.38333 s | 132 |
 | `Goalkeeper_Save_03` | `17_Goalkeeper_Save_03.fbx` | goalkeeper / `buildPlayer('goalkeeper', 1)` | Phase 4 keeper save | 8.91667 s | 268 |
@@ -107,6 +109,14 @@ matching `STRIKE_CONTACT.kick` and the existing `ACTION_DURATION.kick = 0.65 s` 
 
 ## 3. Deriving and regenerating clip data
 
+### v0.55.0 live ball-action segments
+
+- `Side_Foot_Pass` is the 0.50 s trim of `08_Side_Foot_Kick.fbx`, source 1.427–1.927 s at 1x. Source inspection of `RightToeTip` relative to `Hips` finds the forward strike apex around 1.617 s; the derived `contactTime = 0.19 s` aligns `sourceStart + contactTime` to 1.617 s and unchanged `STRIKE_CONTACT.pass`. `ACTION_DURATION.pass` remains 0.5 s. Normal open-play human passes use the mocap segment; restart/set-piece paths retain procedural fallback. `strikeBall`, charge, aim, impulse and ball timing remain authoritative.
+- `Live_Dribble` uses a 23-sample 0.73333 s segment at 1x. The maximum joint endpoint seam is <0.5 rad. It selects only while the human is in playing phase, actually controlling the ball, moving 0.35 m/s through `PLAYER_CONFIG.walkSpeed` (6.4 m/s), and not in an action. Sprint above normal walk speed (including the configured 9.2 m/s sprint) retains procedural locomotion; the live segment stays at its source 1x cadence. Root X/Z remain stripped; normal crossfade returns to locomotion when carrying/action state changes.
+- `First_Touch` is a 0.5 s segment from the dribble take, used as a render-only in-place cue when `touchBall` accepts a new human control transition from a live red pass. This covers both a human already controlling the intended receiver and a receiver who just took a human handoff; it does not depend on a Squad handoff flag. A strike id plus shirt number prevents the passer from cueing on their own release/recapture while permitting a different controlled receiver. The pack has no clearly distinct trap take; this is not represented as an authored trapping action and does not affect ball physics or timing.
+- `LiveBallClips.ts` imports only the three small segments into the live player. The full `MocapClips.ts` catalog remains in the lazy preview route. `mocap-retarget.mjs --only Side_Foot_Pass,First_Touch,Live_Dribble` regenerates only these modules, without rewriting the existing six full clips.
+- The face atlas adds a restrained cheek tone and hair receives sparse deterministic vertex-colour glints; existing footballFace identity and five simple approved haircuts remain intact. Hair is still procedural geometry.
+
 `mocap-retarget.mjs` is the offline Node tool (`FBXLoader` from the existing Three.js dependency,
 no new packages). It stays out of the runtime bundle and CI.
 
@@ -155,7 +165,7 @@ chunk, so the normal match bundle does not include mocap data). The match route 
 ## 5. Tests
 
 - `node motion-checks.mjs` section 9 (derived mocap clips):
-  - all seven clip ids exist with expected role/rig/source file (six full + `Power_Kick_Shot`);
+  - all ten clip ids exist with expected role/rig/source file (six full clips + four derived segments);
   - full clips: `sourceStart = 1/60 s` trims the bind lead-in; `duration = sourceDuration - sourceStart`
     keeps 1x speed and matches the audited full FBX source duration; `Power_Kick_Shot`: source
     2.05–2.70 s of the 4.45 s clip, `duration = 0.65 s`, 21 samples at 30 fps, 1x (no time scaling);
@@ -194,7 +204,8 @@ chunk, so the normal match bundle does not include mocap data). The match route 
   save controller).
 - 30 fps derived data sampled from 60 fps source clips: smooth for preview and 1× actions; explore
   60 fps if a fast kick/save shows interpolation issues in-engine.
-- Only `Power_Kick_Shot` is hooked into live actions (`kick` at ≥ 65% charge); `Dribble_01`,
+- `Power_Kick_Shot` is hooked into charged kicks (`kick` at ≥ 65% charge); `Side_Foot_Pass`,
+  `Live_Dribble`, and `First_Touch` provide the live pass/carry/receiver cue. Full `Dribble_01`,
   `Side_Foot_Kick`, full `Power_Kick` and the goalkeeper saves remain preview-only. Contact for
   `Power_Kick_Shot` is aligned by the documented segment trim (source 2.30 s → 0.25 s), not by a
   general marker table yet; `STRIKE_TIMING`/`CLIP_EVENTS` for the procedural `kick` are unchanged.

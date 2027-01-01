@@ -6,20 +6,47 @@
 - Four original low-poly, texture-free GLBs (phở house, café, repair shop and new single-storey grocery) replace old facade houses; one merged toon mesh uses their packed vertex colours. Added a narrow alley, curb and crossing, street-specific signage, lit shop bulbs at night, wider skyline gaps and properly supported seasonal lanterns. The models load only when the new match scene mounts; lobby uses actual 3D WebP stills.
 - Four models total 10,905 triangles / 639,868 bytes before browser transport compression. Blender source and GLB optimiser are under `docs/assets/saigon-street/`. No new dependency, decoder, texture, dynamic light, collider or animation required.
 
-## v0.55.0 - Day / night match atmosphere
+### Day / night match atmosphere (included in v0.56.0)
 
 - Choose Ngày or Đêm in the waiting lobby, with immediate matching scenery and remembered preference. The selected atmosphere carries into the match and rematches. The same pitch, arena, cameras and game rules apply to both options. The original warm afternoon palette and cloud artwork return in day mode; dark skies and lit LEDs remain in night mode.
 - Both Tết lobby key-art stills are local WebP files; only the selected image and atmosphere render. Tết date/override and day/night are independent; `?time=day` or `?time=night` previews a choice.
 
-## v0.54.0 - Saigon under the floodlights
+### Saigon under the floodlights (included in v0.56.0)
 
 - Deep indigo night sky, lavender city haze, sparse stars and dark painted clouds. Warm floodlight panels and a cooler ambient fill retain field and team readability without adding a shadow pass. Painted facade windows mix warm interiors and cool dark glass. Nighttime lobby copy and sky, updated seasonal 3D key art. No changes to physics, controls or camera.
 
-## v0.53.0 - Tết Đinh Mùi 2027 seasonal street art
+### Tết Đinh Mùi 2027 seasonal street art (included in v0.56.0)
 
 - Seasonal waiting lobby: a lightweight still rendered from the decorated 3D neighbourhood, local Vietnamese-capable OFL display/serif/body fonts, original inked goat mascot, red and gold lanterns, gold apricot branches and Vietnamese New Year copy through the waiting and match-intro cards. The existing controls and modes are unchanged.
 - Seasonal pitch surroundings: batched static red lanterns, yellow mai blossoms, a decorative goat in red ao dai, banh chung gift packages, and a new banner cell in the existing sign atlas. No extra physics, audio, lights, dependencies or external textures.
 - Automatically enabled during Jan 1–Feb 21 Vietnam time; `?tet=1` previews the theme and `?tet=0` restores the regular visual treatment.
+
+## v0.55.1 - Normal-speed live dribble selection
+
+- Expanded the live carry selector through `PLAYER_CONFIG.walkSpeed` (6.4 m/s), so sustained normal-speed possession uses the root-stripped dribble clip at its authored 1x cadence. Sprint above walk speed retains procedural locomotion.
+- Added deterministic checks for normal carry, idle, sprint, action priority, and retained pass-receive one-shot regressions. Version synced to **0.55.1**.
+
+## v0.55.0 - Live ball-action mocap and subtle face polish
+
+- Added a 0.50 s, 1x side-foot pass segment from the licensed local `08_Side_Foot_Kick.fbx` take. Its inspected toe-tip strike apex at source 1.617 s aligns with the existing 0.19 s pass contact; the 0.5 s pass duration and all ball strike/charge/aim behavior are unchanged. Set-piece actions retain their procedural pass.
+- Added a carry-speed-only, root-stripped 1x Dribble 01 cycle segment (0.73333 s) with a checked <0.5 rad loop seam and smooth transition to locomotion. Added a render-only 0.5 s first-touch cue from the dribble take on a successful human control transition for an incoming red pass, whether the receiver was already controlled or just received a player handoff. This source has no clearly distinct trap take; the cue is an in-place touch gesture, not a claim of an authored trapping action.
+- Only three small derived segments are imported by the live player; preview catalog stays in its lazy route. `mocap-retarget.mjs --only` supports reproducible selected-segment regeneration without rewriting the existing six full derived assets.
+- Added restrained deterministic cheek tone to the existing footballFace atlas and sparse vertex-colour hair glints; the five approved short haircuts and face identity remain intact.
+- Added motion checks for segment metadata, 1x/no-root/unit quaternions, pass contact/priority and dribble loop seam. Version synced to **0.55.0**.
+
+## v0.54.0 - Clavicle render joints and smoother shoulder/waist deformation
+
+- Added `LeftClavicle`/`RightClavicle` between `Spine` and the existing arms at the original shoulder origins; arms remain zero-offset children, preserving rest-world limb anchors and leaving procedural clips and mocap track hierarchies intact.
+- Sleeve vertices now blend across arm, clavicle and spine; torso waist vertices blend smoothly between `Hips` and `Spine`. Weights stay normalized and use the existing skeleton.
+- Added standalone `LeftArmTwist`/`RightArmTwist` branches with gradually blended distal upper-arm skin; the forearm/collider chain remains parented to `Arm`. Axial roll support and damped action-aware clavicle/twist follow-through are tuned in `PLAYER_POSE_CONFIG` (`AssetConfig.ts`). Mocap `Power_Kick_Shot` zeros both procedural layers; keeper offsets remain after proxy sampling.
+- Extended `joint-checks.mjs` to measure both arm surfaces through 0–120° twist (minimum section radius 0.65× rest; max local edge stretch 1.144×), anchor invariance, normalized weights, two meshes and triangle budget. `motion-checks.mjs` covers finite transitions, resets and exact mocap bypass. The visible cream band on home #10's left upper arm is the unchanged `#F6EEE1` armband from the v0.53 base, not exposed skin. The preview shows run, raised arms, both shoulder/armpit angles and keeper poses.
+- Version synced to **0.54.0** in `package.json`, both `package-lock.json` root entries and `index.html`.
+
+## v0.53.0 - Grounded ankle and toe articulation
+
+- Added render-only ankle and toe joints to the procedural player rig. Boot weights blend from the ankle to the toe; the existing shin-based leg IK and gameplay contact remain unchanged.
+- Planted-foot orientation now derives a ground-facing quaternion from the world-space shin forward vector, avoiding Euler-axis assumptions under root yaw or pitch. Toe roll is bounded and swing poses reset both joints.
+- Added joint hierarchy/weight/finite-geometry checks and direct skinned-outsole measurements for run, stop and pivot poses at four root yaws, plus pitched-root orientation assertions.
 
 ## v0.52.0 - Stronger ground/lofted passes and smoother receiving
 
