@@ -24,6 +24,7 @@ const matchOnly = args.includes('--match-only')
 const livingCheck = args.includes('--living-check')
 const keeperRecoveryCheck = args.includes('--keeper-recovery-check')
 const keeperNaturalCheck = args.includes('--keeper-natural-check')
+const passAnimationCheck = args.includes('--pass-animation-check')
 const tetEnabled = !args.includes('--tet-off')
 if (!tetEnabled && !matchOnly) throw new Error('--tet-off requires --match-only')
 if (!['saigon-night', 'saigon-street'].includes(mapId)) throw new Error('Unknown map')
@@ -95,7 +96,7 @@ async function startChrome() {
   chromeProcess = spawn(chromePath, [
     '--headless=new', `--remote-debugging-port=${port}`, `--user-data-dir=${profile}`,
     '--no-first-run', '--no-default-browser-check', '--disable-background-networking',
-    '--window-size=1280,800', '--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader',
+    passAnimationCheck ? '--window-size=800,450' : '--window-size=1280,800', '--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader',
     '--hide-scrollbars', 'about:blank',
   ], { stdio: ['ignore', 'ignore', 'pipe'] })
   chromeProcess.on('exit', (code, signal) => { chromeExit = signal ? `${code ?? 'null'} (${signal})` : code })
@@ -342,6 +343,120 @@ async function main() {
     const data=await evaluate('window.__livingCheck.closeUp()',false)
     const f=join(outDir,'ambient-scooter.png');writeFileSync(f,Buffer.from(data,'base64'));summary.screenshots.push(f)
   }
+  if(passAnimationCheck){
+    step('moving dribble, real pass and return to stride')
+    await evaluate(`(async()=>{
+      const M=await import('/src/game/systems/Match.ts')
+      const {inputManager}=await import('/src/game/controls/InputManager.ts')
+      const {BALL_CONFIG}=await import('/src/game/core/AssetConfig.ts')
+      const {getDevScene}=await import('/src/game/core/DevInspector.ts')
+      const g=window.__sanPhuiRuntime,ball=window.__sanPhuiBallBody,squad=window.__sanPhuiSquad
+      const test={state:'idle',trace:[],result:null}
+      window.__passAnimationTest=test
+      const motionState=()=>{
+        const human=window.__sanPhuiAnimation?.human
+        const controlled=M.match.getState().number
+        const oldBot=squad.players.find(p=>p.side===1&&p.number===test.passer)
+        const passer=controlled===test.passer?human:oldBot?.playback
+        const actor=controlled===test.passer?g.playerPosition:oldBot
+        const speed=controlled===test.passer?Math.hypot(g.playerVelocity.x,g.playerVelocity.z):Math.hypot(oldBot?.vx??0,oldBot?.vz??0)
+        let joint=null,renderedSource=null
+        getDevScene().scene.traverse(o=>{
+          if(!o.userData.animationState)return
+          let a=o
+          while(a&&!['human-player',String(test.passer)].includes(a.name))a=a.parent
+          if(a?.name===(controlled===test.passer?'human-player':String(test.passer))){joint=o.getObjectByName('LeftThigh')?.quaternion.toArray();renderedSource=o.userData.animationState.source}
+        })
+        return {controlled,passer:test.passer,kind:M.match.getState().phase.kind,held:g.controllingBall,action:g.action,actionTime:g.actionTime,
+          consumed:g.ballActionConsumed,id:g.strikeId,strikeKind:g.strikeKind,clip:passer?.clip,source:passer?.source??renderedSource,time:passer?.time,duration:passer?.duration,
+          strikeBy:g.humanPassStrikeNumber,strikeById:g.humanPassStrikeId,
+          requested:passer?.requested,speed,x:actor?.x,z:actor?.z,joint,humanClip:human?.clip,botRequest:oldBot?.animation.current}
+      }
+      test.start=()=>{
+        if(M.match.getState().paused)M.togglePause()
+        M.resumePlay();inputManager.clearHeld()
+        const p=g.playerPosition
+        ball.setEnabled(true);ball.setTranslation({x:p.x+.75,y:BALL_CONFIG.radius+.01,z:p.z},true)
+        ball.setLinvel({x:0,y:0,z:0},true);ball.setAngvel({x:0,y:0,z:0},true)
+        g.ballPosition.copy(ball.translation());g.ballVelocity.set(0,0,0)
+        g.controllingBall=true;g.resetBall=false;g.curveTime=0
+        for(const actor of squad.players){
+          actor.cooldown=actor.side<0?100:0
+          if(actor.side<0){actor.x=p.x+12;actor.z=actor.number}
+        }
+        const mate=squad.players.find(p=>p.side===1)
+        if(mate){mate.x=p.x+4.8;mate.z=p.z}
+        test.passer=M.match.getState().number;test.initialId=g.strikeId
+        inputManager.hold('ArrowRight');inputManager.hold('KeyZ');test.state='dribble'
+        let sinceStrike=0,warm=0,receivedFrames=0,arrivalStaged=false
+        const started=performance.now()
+        const end=(reason)=>{inputManager.clearHeld();test.result={reason,passer:test.passer,trace:test.trace};test.state=reason==='done'?'done':'failed'}
+        const tick=()=>{
+          try{
+            const a=motionState();test.trace.push(a)
+            if(test.state==='dribble'){
+              if(a.held&&a.speed>1.0){warm++;if(warm>=2){inputManager.hold('KeyS');test.state='charge'}}
+            } else if(test.state==='charge'&&g.charging&&g.shotPower>.12){inputManager.release('KeyS');test.state='release'}
+            else if(test.state==='release'&&a.id!==test.initialId&&a.strikeKind==='pass'){
+              test.state='afterPass'
+              // Slow headless renderers can simulate seconds of ball travel between
+              // game frames. Preserve the actual release sample, then stage an
+              // in-play waiting spot so the animation timer can be observed.
+              const waiting={x:Math.max(-8,Math.min(8,g.playerPosition.x-4)),y:BALL_CONFIG.radius+.01,z:g.playerPosition.z+3}
+              ball.setTranslation(waiting,true);ball.setLinvel({x:0,y:0,z:0},true);ball.setAngvel({x:0,y:0,z:0},true)
+              g.ballPosition.copy(waiting);g.ballVelocity.set(0,0,0);g.controllingBall=false;squad.locked=1
+            }
+            if(test.state==='afterPass'){
+              sinceStrike++
+              if(a.controlled!==test.passer){
+                receivedFrames++
+                if(receivedFrames>=5){end('done');return}
+              } else if(!a.action&&!arrivalStaged&&sinceStrike>3){
+                // Stage the arrival of the already released pass at its real
+                // selected teammate. The normal Squad.update / handoff consumes it.
+                const mate=squad.receiver??squad.players.find(p=>p.side===1)
+                if(mate){
+                  arrivalStaged=true;mate.cooldown=0;squad.receiver=mate;squad.receiveTime=1.4;squad.locked=0
+                  const spot={x:mate.x+.35,y:BALL_CONFIG.radius+.01,z:mate.z}
+                  ball.setTranslation(spot,true);ball.setLinvel({x:0,y:0,z:0},true);ball.setAngvel({x:0,y:0,z:0},true)
+                  g.ballPosition.copy(spot);g.ballVelocity.set(0,0,0);g.controllingBall=false
+                }
+              }
+              if(sinceStrike>=26||a.kind!=='playing'){end('done');return}
+            }
+            if(test.state!=='afterPass'){
+              // Keep only the staged initial dribble in reach while the actual
+              // input/charge/contact loop runs; never move the released ball.
+              const p=g.playerPosition,f=g.playerFacing
+              const spot={x:p.x+Math.sin(f)*.66,y:BALL_CONFIG.radius+.01,z:p.z+Math.cos(f)*.66}
+              if(M.match.getState().phase.kind!=='playing')M.resumePlay()
+              ball.setEnabled(true);ball.setTranslation(spot,true);ball.setLinvel({x:g.playerVelocity.x,y:0,z:g.playerVelocity.z},true)
+              g.ballPosition.copy(spot);g.ballVelocity.copy(ball.linvel());g.controllingBall=true;g.resetBall=false
+            }
+            if(performance.now()-started>65000){end('timeout '+test.state);return}
+            requestAnimationFrame(tick)
+          }catch(e){end(String(e))}
+        }
+        requestAnimationFrame(tick);return true
+      }
+      return true
+    })()`)
+    await evaluate('window.__passAnimationTest.start()',false)
+    await waitFor(()=>evaluate("['done','failed'].includes(window.__passAnimationTest.state)",false),80000)
+    summary.passAnimation=await evaluate('window.__passAnimationTest.result',false)
+    writeFileSync(join(outDir,'pass-trace.json'),JSON.stringify(summary.passAnimation,null,2))
+    const trace=summary.passAnimation.trace
+    const strike=trace.find((a,i,all)=>i&&a.id!==all[i-1].id&&a.strikeKind==='pass')
+    const exit=trace.find(a=>a.id===strike?.id&&a.action==='pass'&&a.consumed&&a.actionTime>=.27&&a.speed>.35&&a.clip!=='pass')
+    const oldBot=trace.filter(a=>a.controlled!==a.passer&&a.speed>.35&&a.clip&&a.kind==='playing')
+    const stale=trace.filter(a=>a.id===strike?.id&&a.action==='pass'&&a.consumed&&a.actionTime>=.27&&a.speed>.35&&a.clip==='pass')
+    summary.passAnimation={reason:summary.passAnimation.reason,frames:trace.length,
+      strikes:trace.filter((a,i,all)=>i&&a.id!==all[i-1].id).length,
+      contact: strike ? {time:strike.actionTime,passer:strike.passer,credited:strike.strikeBy,id:strike.id,creditedId:strike.strikeById} : null,
+      visualExit:exit?{time:exit.actionTime,clip:exit.clip,source:exit.source,speed:exit.speed}:null,
+      handoff:oldBot.length,oldBotClips:[...new Set(oldBot.map(a=>a.clip))],staleFrames:stale.length,
+      pass:summary.passAnimation.reason==='done'&&!!strike&&strike.strikeById===strike.id&&strike.strikeBy===strike.passer&&!!exit&&stale.length===0&&oldBot.length>=2&&oldBot.every(a=>a.clip!=='pass'&&a.source!=='mocap:Live_Dribble')}
+  }
   if(keeperNaturalCheck){
     step('real keeper walk and catch presentation')
     await evaluate(`(async()=>{
@@ -535,12 +650,13 @@ async function main() {
       time:r.background===(timeOfDay==='day'?'8fd0f5':'151c3b'),
       tet:tetEnabled?r.decorTriangles>0&&r.decorTriangles<13000:r.decorTriangles===0,
       noAppErrors:summary.errors.every(e=>typeof e==='object'&&typeof e.url==='string'&&/fonts\.(googleapis|gstatic)\.com/.test(e.url))}
+    if(passAnimationCheck) summary.checks.passAnimation=summary.passAnimation.pass
     if(keeperNaturalCheck) summary.checks.keeperNatural=summary.keeperNatural.pass
     if(keeperRecoveryCheck) summary.checks.keeperRecovery=summary.keeperRecovery.pass
     if(livingCheck) summary.checks.living=summary.living.traffic>.18&&summary.living.wind>0&&summary.living.paused&&summary.living.reduced&&summary.living.clap<-.65&&summary.living.nightGlow===(timeOfDay==='night')&&summary.living.geometry.triangleCount<4500&&summary.living.geometry.shadow===0
     summary.pass=Object.values(summary.checks).every(Boolean)
     writeFileSync(join(outDir,'summary.json'),JSON.stringify(summary,null,2))
-    console.log(JSON.stringify({checks:summary.checks,rendered:r,living:summary.living,keeperRecovery:summary.keeperRecovery,keeperNatural:summary.keeperNatural,errors:summary.errors},null,2))
+    console.log(JSON.stringify({checks:summary.checks,rendered:r,living:summary.living,keeperRecovery:summary.keeperRecovery,keeperNatural:summary.keeperNatural,passAnimation:summary.passAnimation,errors:summary.errors},null,2))
     if(!summary.pass)process.exitCode=1
     return
   }

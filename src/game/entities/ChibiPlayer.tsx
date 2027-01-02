@@ -18,7 +18,7 @@ import { defendRestart, returnRestartTaker, separatePlayers, updateMovement, upd
 import type { PlayerAnimation, PlayerAnimationState, PlayerMotionSample } from '../../shared/types/animation'
 import { PlayerModel, type PlayerHandoffSeed } from './player/PlayerModel'
 import { NameTag } from './NameTag'
-import { ACTION_DURATION } from './player/PlayerAnimations'
+import { ACTION_DURATION, fieldAnimation, type TimedPlayerAction } from './player/PlayerAnimations'
 import { selectPowerKick, selectRestartPowerKick } from './player/mocap/PowerKickClip'
 
 const BODY_CENTER_Y = PLAYER_CONFIG.height / 2
@@ -38,7 +38,7 @@ export function ChibiPlayer({ spawn, pitch, squad }: { squad?: Squad; spawn: Vec
   const livePass = useRef(false)
   const firstTouch = useRef(false)
   const seenFirstTouchEvent = useRef(gameRuntime.firstTouchEventId)
-  const action = useRef<{ name: keyof typeof ACTION_DURATION; time: number; special?: boolean; powerKick?: boolean } | null>(null)
+  const action = useRef<(TimedPlayerAction & { special?: boolean; powerKick?: boolean }) | null>(null)
   /** Incoming receiver playback for the model rebuild on handoff (read once by PlayerModel). */
   const handoffSeed = useRef<PlayerHandoffSeed | null>(null)
   const afterCloseUp = useRef(false)
@@ -97,10 +97,6 @@ export function ChibiPlayer({ spawn, pitch, squad }: { squad?: Squad; spawn: Vec
   const bounds = getFieldBounds(pitch)
   useGameStep('player', rawDelta => {
     const dt = Math.min(rawDelta, 0.05), state = movement.current
-    if (gameRuntime.action === 'pass' && gameRuntime.strikeKind === 'pass') {
-      gameRuntime.humanPassStrikeId = gameRuntime.strikeId
-      gameRuntime.humanPassStrikeNumber = match.getState().number
-    }
     if (gameRuntime.firstTouchEventId !== seenFirstTouchEvent.current) {
       seenFirstTouchEvent.current = gameRuntime.firstTouchEventId
       firstTouch.current = match.getState().phase.kind === 'playing'
@@ -360,7 +356,8 @@ export function ChibiPlayer({ spawn, pitch, squad }: { squad?: Squad; spawn: Vec
     const speed = Math.hypot(state.velocity.x, state.velocity.z)
     groundSpeed.current = speed
     publishMotion(state.velocity.x, state.velocity.z, state.facing, dt, direction.x, direction.z)
-    animation.current = (squad?.holdingStep && squad.untouched?.team === 1 ? gameRuntime.strikeKind : null) ?? action.current?.name ?? (speed < 0.15 ? 'idle' : speed < 3 ? 'walk' : sprinting ? 'sprint' : 'run')
+    animation.current = (squad?.holdingStep && squad.untouched?.team === 1 ? gameRuntime.strikeKind : null) ??
+      fieldAnimation(action.current, gameRuntime.ballActionConsumed, speed, sprinting)
     powerKick.current = action.current?.name === 'kick' && action.current.powerKick === true
     gameRuntime.powerKick = powerKick.current
     gameRuntime.action = action.current?.name as PlayerAnimation ?? null
@@ -385,7 +382,7 @@ export function ChibiPlayer({ spawn, pitch, squad }: { squad?: Squad; spawn: Vec
     </mesh>
     <group ref={visual}>
       <group position={[0, -BODY_CENTER_Y, 0]}>
-        <PlayerModel team="home" number={number} scale={PLAYER_ASSET_CONFIG.scale} animation={animation} speed={groundSpeed} motion={motion} powerKick={powerKick} livePass={livePass} firstTouchRef={firstTouch} handoffRef={handoffSeed} debugKey="human" />
+        <PlayerModel ballCarrier team="home" number={number} scale={PLAYER_ASSET_CONFIG.scale} animation={animation} speed={groundSpeed} motion={motion} powerKick={powerKick} livePass={livePass} firstTouchRef={firstTouch} handoffRef={handoffSeed} debugKey="human" />
       </group>
       <mesh visible={!closeUp} rotation={[-Math.PI / 2, 0, 0]} position={[0, -BODY_CENTER_Y + 0.02, 0]}>
         <ringGeometry args={[0.48, 0.56, 40]} />

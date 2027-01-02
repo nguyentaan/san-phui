@@ -23,6 +23,7 @@ jobs:
       - run: npm run build
       - run: node joint-checks.mjs
       - run: node check-keeper-footwork.mjs
+      - run: node check-pass-animation.mjs
       - run: node check-keeper-presentation.mjs
       - run: node keeper-scenes.mjs --quick
       - run: node check-duel.mjs

@@ -205,6 +205,10 @@ export function touchBall(body: RapierRigidBody, time: number, previousTouch: nu
         else lift = 5.6
       }
       strikeBall(body, action, { x: Math.sin(angle) * speed, y: lift, z: Math.cos(angle) * speed })
+      // Record the actual passer at contact, before Squad.update may hand
+      // control to a teammate. Do not attribute a stale strike on later frames.
+      gameRuntime.humanPassStrikeId = gameRuntime.strikeId
+      gameRuntime.humanPassStrikeNumber = match.getState().number
     }
     gameRuntime.ballActionConsumed = true
     return time
