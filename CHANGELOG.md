@@ -1,5 +1,11 @@
 # SÂN PHỦI · Version history
 
+## v0.60.2 - Moving pass animation recovery
+
+- A moving passer now returns to locomotion after actual contact and the authored 0.27 s follow-through, instead of holding the planted pass pose for the entire 0.50 s input/gameplay action. The recovery latches until the action ends, so slowing down cannot restart the pass. Standing or missed passes retain their original duration; kick, tackle, restart and ball physics are unchanged.
+- Stop stale completed pass poses, cancel interrupted first-touch cues, and restrict the live dribble clip to the ball-carrying human. The receiving handoff only seeds locomotion clips; record the passer at the actual strike before a control swap so first-touch effects are attributed correctly. A moving AI passer can resume gait while its contact cooldown continues.
+- Added deterministic frame-rate, mixer, strike-attribution and real browser pass/handoff checks.
+
 ## v0.60.1 - Natural keeper gait and glove anatomy
 
 - Replace the exaggerated triangular lateral gait with a compact, direction-facing walk/jog using the outfield gait parameters and existing distance-driven two-link foot placement. Retreat keeps the keeper facing play; proximity fades the visible motion back into the proven contact stance.

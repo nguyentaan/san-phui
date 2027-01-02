@@ -12,6 +12,11 @@ This file is the verification contract for every requirement in `GOAL.md`. QA mu
 
 ## Global quality gates (apply to every task)
 
+### PA-01 — Moving pass recovery
+- PA-01 (A + M): the actual pass plays through contact (0.19 s) and follow-through (0.27 s), then moving players return to gait by the next sampled frame, without waiting for the 0.50 s gameplay action. Stationary/missed pass, kick and tackle duration unchanged; recovery does not restart when braking. Test 20/30/60 Hz and walk/run/sprint, including the actual Three mixer fading the pass weight to zero.
+- PA-02 (A + M): the passer is identified at the actual strike prior to a handoff. When control moves to a teammate, the former passer animates normal movement and never gets the receiver's dribble; an interrupted first-touch or stale pass does not replay. Real browser staged dribble, S release and receiver handoff must pass with no duplicate strike.
+- PA-03 (A + R): no change to the contact constant, release velocity, movement, restart timers, AI cooldown or gameplay input lock. Build, lint and duel regressions pass; no assets or dependencies added.
+
 ### GK-N — Natural movement and catching anatomy
 - GK-N-01 (A + M): ordinary keeper travel visually follows the outfield walk/jog/backpedal shape; mean sole separation < 0.37 m, peak < 0.58 m, absolute travel alignment > 0.75 on both teams while moving > 1.8 m/s. Existing support-foot drift, gait continuity and minimum separation guards remain.
 - GK-N-02 (A + R + M): use arm-axis pronation rather than wrist axial twist; actual wrist rotation <= 0.82 rad and mean latex-normal/incoming-ball alignment >= 0.60 on each sampled save technique. All original shot/contact guards pass; actual browser gait and real jump/catch wrist check passes.

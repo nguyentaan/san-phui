@@ -8,7 +8,7 @@ import { match } from '../../systems/Match'
 import { gameRuntime } from '../../core/GameRuntime'
 import {
   CLIP_EVENTS, LOOPING_CLIPS, createPlayerClips, createAdditiveClips, strideTimeScale,
-  additiveLeanWeight, clavicleMotion, upperArmTwistMotion, dampClavicleAngle, STRIDE_SYNC, type ClipName, type StrideClip,
+  additiveLeanWeight, clavicleMotion, upperArmTwistMotion, dampClavicleAngle, movementAnimation, STRIDE_SYNC, type ClipName, type StrideClip,
 } from './PlayerAnimations'
 import { createFace, expressionFor, mood } from './Face'
 import { LocomotionStateMachine, EMPTY_MOTION_SAMPLE, type LocomotionInput } from './LocomotionStateMachine'
@@ -55,10 +55,10 @@ const celebrations: ClipName[] = ['celebrate', 'celebrate2', 'celebrate3']
 const styleActions = new Set<ClipName>(['kick', 'pass'])
 
 export function PlayerModel({
-  team = 'home', number = 10, jerseyColor, scale = 1, animation, speed, motion, powerKick, playbackRef, handoffRef, debugKey, livePass, firstTouchRef,
+  team = 'home', number = 10, jerseyColor, scale = 1, animation, speed, motion, powerKick, playbackRef, handoffRef, debugKey, livePass, firstTouchRef, ballCarrier = false,
 }: PlayerAppearance & {
   animation: PlayerAnimationState; speed?: PlayerSpeed; motion?: PlayerMotionRef; powerKick?: PlayerPowerKickRef
-  livePass?: { readonly current: boolean }; firstTouchRef?: { current: boolean }
+  livePass?: { readonly current: boolean }; firstTouchRef?: { current: boolean }; ballCarrier?: boolean
   playbackRef?: { current: PlayerPlaybackSnapshot }; handoffRef?: { current: PlayerHandoffSeed | null }; debugKey?: string
 }) {
   const root = useMemo(() => buildPlayer(team, number, jerseyColor), [team, number, jerseyColor])
@@ -96,6 +96,7 @@ export function PlayerModel({
   }, [root])
   const active = useRef<PlaybackKey | null>(null)
   const touchActive = useRef(false)
+  const completedMovingPass = useRef(false)
   const leanOn = useRef(false)
   const leanStrength = useRef(0)
   const clavicleAngles = useRef<[number, number]>([0, 0])
@@ -125,6 +126,7 @@ export function PlayerModel({
       activeController.current = controller
       active.current = null
       touchActive.current = false
+      completedMovingPass.current = false
       leanOn.current = false
       leanStrength.current = 0
       clavicleAngles.current = [0, 0]
@@ -141,11 +143,24 @@ export function PlayerModel({
     const feeling = team === 'goalkeeper' ? null : mood(state, team === 'home' ? 1 : -1)
     const rawSpeed = speed?.current ?? 0
     const groundSpeed = Number.isFinite(rawSpeed) ? Math.max(0, rawSpeed) : 0
-    const wanted: PlayerAnimationState['current'] = hero ? 'idle' : animation.current
+    const requested: PlayerAnimationState['current'] = hero ? 'idle' : animation.current
+    if (requested !== 'pass') completedMovingPass.current = false
+    // A clamped one-shot must never become the walking pose if a stale visual
+    // request lingers. Stay in gait until the request changes, without replaying
+    // the pass on every frame or affecting the authoritative strike timer.
+    if (requested === 'pass' && groundSpeed > 0.35 && step > 0 &&
+        (active.current === 'pass' || active.current === 'pass:mocap')) {
+      const pass = active.current === 'pass:mocap' ? controller.live.pass : controller.actions.pass
+      if (pass.time >= pass.getClip().duration - 1e-5) completedMovingPass.current = true
+    }
+    const wanted = completedMovingPass.current ? movementAnimation(groundSpeed, groundSpeed > 7.6) : requested
     const action = !LOCOMOTION_REQUESTS.has(wanted)
+    // A first-touch cue interrupted by a pass/kick/tackle has been consumed;
+    // it must not reappear after the action and hold a planted receiving pose.
+    if (action) touchActive.current = false
     // A handoff seed is only consumed by the first update of a rebuilt controller.
     const seed = controllerChanged && !action && !hero ? handoffRef?.current ?? null : null
-    const seedClip = seed && seed.clip && Object.hasOwn(controller.actions, seed.clip) ? seed.clip as ClipName : null
+    const seedClip = seed && seed.clip && LOCOMOTION_REQUESTS.has(seed.clip) && Object.hasOwn(controller.actions, seed.clip) ? seed.clip as ClipName : null
     if (controllerChanged && handoffRef?.current) handoffRef.current = null
     let clip: ClipName
     let key: PlaybackKey
@@ -176,7 +191,7 @@ export function PlayerModel({
       key = clip
       if (touchActive.current) {
         key = 'touch:mocap'
-      } else if (shouldUseLiveDribble(state.phase.kind === 'playing' && team === 'home' && gameRuntime.controllingBall, groundSpeed, false)) {
+      } else if (shouldUseLiveDribble(state.phase.kind === 'playing' && ballCarrier && team === 'home' && gameRuntime.controllingBall, groundSpeed, false)) {
         key = 'dribble:mocap'
       }
       clipTimeScale = out.timeScale

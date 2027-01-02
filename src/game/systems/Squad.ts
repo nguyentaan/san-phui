@@ -10,6 +10,9 @@ import { BALL_CONFIG } from '../core/AssetConfig'
 import type { FieldBounds } from '../core/FieldBounds'
 import type { Vec2 } from '../../shared/types/game'
 import { clamp, distance } from '../../shared/utils/math'
+import { STRIKE_TIMING } from '../entities/player/PlayerAnimations'
+
+const BOT_STRIKE_COOLDOWN = 0.62
 
 /** How far the nearest rival stands from the straight line between two points. */
 export function clearance(from: Vec2, to: Vec2, rivals: Vec2[]) {
@@ -223,7 +226,9 @@ export class Squad extends SquadRestarts {
       const heading = moving ? Math.atan2(dx,dz) : Math.atan2(ball.x-p.x,ball.z-p.z)
       const turn = heading-p.facing
       p.facing += Math.atan2(Math.sin(turn),Math.cos(turn))*Math.min(1,dt*11)
-      if (p.cooldown < 0.2) p.animation.current = moving ? (pace > 6 ? 'sprint' : pace > 3 ? 'run' : 'walk') : 'idle'
+      const passRecovered = moving && p.animation.current === 'pass' &&
+        p.cooldown <= BOT_STRIKE_COOLDOWN - STRIKE_TIMING.pass.follow
+      if (p.cooldown < 0.2 || passRecovered) p.animation.current = moving ? (pace > 6 ? 'sprint' : pace > 3 ? 'run' : 'walk') : 'idle'
       if (this.throwing && this.untouched) continue
       if (!chase || this.locked > 0 || ball.y > 0.55 ||
           distance(p,ball) > (p === this.receiver && p.side === 1 ? PASS_CONFIG.receiveRadius : 0.91) ||
@@ -294,7 +299,7 @@ export class Squad extends SquadRestarts {
       this.receiveTime = 1.4
       this.locked = carry ? 0.18 : 0.24
       p.facing = angle
-      p.cooldown = carry ? 0.12 : 0.62
+      p.cooldown = carry ? 0.12 : BOT_STRIKE_COOLDOWN
       p.animation.current = shoot ? 'kick' : carry ? 'run' : 'pass'
     }
   }

@@ -17,6 +17,25 @@ export const STRIKE_TIMING = {
   kick: { wind: 0.14, contact: STRIKE_CONTACT.kick, follow: STRIKE_CONTACT.kick + 0.11 },
   pass: { wind: 0.1, contact: STRIKE_CONTACT.pass, follow: STRIKE_CONTACT.pass + 0.08 },
 } as const
+
+/** Presentation can recover from a moving pass before the gameplay action expires.
+ * The gameplay timer remains authoritative for the ball strike and input lock. */
+export interface TimedPlayerAction {
+  name: keyof typeof ACTION_DURATION
+  time: number
+  visualRecovered?: boolean
+}
+export function movementAnimation(speed: number, sprinting: boolean): PlayerAnimation {
+  return speed < 0.15 ? 'idle' : speed < 3 ? 'walk' : sprinting ? 'sprint' : 'run'
+}
+export function fieldAnimation(action: TimedPlayerAction | null, consumed: boolean, speed: number, sprinting: boolean): PlayerAnimation {
+  // Contact and the authored follow-through must finish before blending to gait.
+  // Once we leave the pass, stopping or changing direction must not replay it.
+  if (action?.name === 'pass' && consumed && action.time >= STRIKE_TIMING.pass.follow && speed > 0.35) {
+    action.visualRecovered = true
+  }
+  return action && !action.visualRecovered ? action.name : movementAnimation(speed, sprinting)
+}
 /**
  * Stride cadence matching. Reference speeds are the actual authored local stance speeds of the
  * cyclic clips (stride travel / stance time), so timeScale = groundSpeed / authoredSpeed keeps the

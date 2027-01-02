@@ -293,3 +293,7 @@ For the product owner. v0.9.0 uses the assumed answers, so change the code if an
 2. Does the clock stop during restarts and goal celebrations? `[ASSUMPTION: yes, it runs only in "playing"]`
 3. What happens on a draw? `[ASSUMPTION: it stays a draw]`
 4. Does shooting practice have a clock? `[ASSUMPTION: no]`
+
+### AD-18: Moving pass presentation is not the gameplay action timer
+
+A red pass remains an authoritative 0.50 s action for input/collision logic and makes contact at 0.19 s. After actual consumption and the authored 0.27 s follow-through, a moving player's visual request may crossfade to locomotion and stays recovered for the rest of that action. This does not write to gameRuntime.action, actionTime or ball velocity. A clamped pass cannot hold a moving rig indefinitely; an interrupted receive cue is not replayed, and only the controlled human can use the live dribble clip. Record humanPassStrikeId and the shirt number at actual contact in touchBall, before any Squad handoff. The receiver seeds locomotion only; the outgoing player remains an ordinary outfielder. The AI contact cooldown is unchanged, while its moving pass pose can recover after follow-through.
