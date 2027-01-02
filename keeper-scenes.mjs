@@ -117,7 +117,7 @@ function runShotScene(scene) {
       attempts: 0, action: null, goal: false, contact: false, saved: false, falseSaves: 0,
       invalidTransitions: 0, onTarget: false, inReach: false, hit: null, flight: null,
       firstResponseMs: null, commitMs: null, states: new Set(), phases: new Set(),
-      maxGloveJump: 0, maxPelvisJump: 0, maxJointJump: 0, maxVisualGloveJump: 0, maxVisualGap: 0, maxContactGap: 0, maxBoundaryGlove: 0, maxBoundaryPelvis: 0,
+      maxGloveJump: 0, maxPelvisJump: 0, maxJointJump: 0, maxVisualGloveJump: 0, maxVisualGap: 0, maxContactGap: 0, palmDirectionSum: 0, palmDirectionSamples: 0, maxWristAngle: 0, maxBoundaryGlove: 0, maxBoundaryPelvis: 0,
       maxBoundaryJoint: 0, maxRootRoll: 0, maxFootBelow: 0, minProxyY: Infinity,
       maxArc: 0, maxLandBlend: 0, maxRecoverBlend: 0, maxBank: 0, maxAnticipate: 0,
       minRootY: Infinity, maxRootY: -Infinity, landingDrop: 0, actionSet: new Set(), spills: 0,
@@ -149,6 +149,8 @@ function runShotScene(scene) {
       keepers[idx].body.setTranslation(model.center, true)
       keepers[idx].hands.forEach((body, i) => body.setTranslation(model.proxies[i].at, true))
       const sampler = sampleJoints(model)
+      const palmQ=new Quaternion(), identityQ=new Quaternion(), palmNormal=new Vector3(), incomingNormal=new Vector3()
+      const wristAt=new Vector3(), towardBall=new Vector3()
       const baselineHands = [model.sides[0].hand.clone(), model.sides[1].hand.clone()]
       const baselinePelvis = model.root.position.clone()
       let previousState = motion.state, previousPhase = motion.savePhase
@@ -176,6 +178,31 @@ function runShotScene(scene) {
         stats.maxVisualGloveJump=Math.max(stats.maxVisualGloveJump,jumps.visualGloveJump)
         stats.maxVisualGap=Math.max(stats.maxVisualGap,jumps.visualGap)
         if(motion.contacts!==previousContacts) stats.maxContactGap=Math.max(stats.maxContactGap,jumps.visualGap)
+        // Measure the actual latex normal (+Z of wrist); compute a stable aim
+        // direction from the observed ball and its incoming trajectory.
+        if(motion.locked && motion.reach>.72 && ['extension','contact'].includes(motion.savePhase) && !motion.outcome){
+          const action=motion.selectedAction ?? ''
+          const lead=motion.aim<0?-1:1
+          const v=motion.view.velocity,b=motion.view.ball
+          for(const arm of model.sides){
+            if((action==='parry'||action.startsWith('dive'))&&arm.sign!==lead)continue
+            arm.wrist.getWorldPosition(wristAt)
+            towardBall.set(side*(line-b.x),b.y,side*b.z).sub(wristAt)
+            const distance=towardBall.length()
+            if(distance<.001)continue
+            towardBall.multiplyScalar(1/distance)
+            if(Math.hypot(v.x,v.y,v.z)>1){
+              incomingNormal.set(side*v.x,-v.y,-side*v.z).normalize()
+              const t=Math.max(0,Math.min(1,(distance-.12)/(.56-.12)))
+              towardBall.lerp(incomingNormal,1-t*t*(3-2*t)).normalize()
+            }
+            arm.wrist.getWorldQuaternion(palmQ)
+            palmNormal.set(0,0,1).applyQuaternion(palmQ)
+            stats.palmDirectionSum+=palmNormal.dot(towardBall)
+            stats.palmDirectionSamples++
+            stats.maxWristAngle=Math.max(stats.maxWristAngle,arm.wrist.quaternion.angleTo(identityQ))
+          }
+        }
         if (motion.state !== previousState || motion.savePhase !== previousPhase) {
           stats.maxBoundaryGlove = Math.max(stats.maxBoundaryGlove, jumps.gloveJump)
           stats.maxBoundaryPelvis = Math.max(stats.maxBoundaryPelvis, jumps.pelvisJump)
@@ -346,13 +373,13 @@ for (const r of shotResults) {
 
 const techniqueStats = {}
 for (const r of shotResults) for (const a of r.actions) {
-  const t = techniqueStats[a] ??= { attempts: 0, maxArc: 0, maxLandBlend: 0, maxRecoverBlend: 0, maxJointJump: 0, maxBoundaryJoint: 0, maxGloveJump: 0, maxPelvisJump: 0, maxVisualGloveJump: 0, maxVisualGap: 0, maxContactGap: 0 }
+  const t = techniqueStats[a] ??= { attempts: 0, maxArc: 0, maxLandBlend: 0, maxRecoverBlend: 0, maxJointJump: 0, maxBoundaryJoint: 0, maxGloveJump: 0, maxPelvisJump: 0, maxVisualGloveJump: 0, maxVisualGap: 0, maxContactGap: 0, palmDirectionSum: 0, palmDirectionSamples:0, maxWristAngle:0 }
   t.attempts++
   t.maxArc = Math.max(t.maxArc, r.maxArc); t.maxLandBlend = Math.max(t.maxLandBlend, r.maxLandBlend)
   t.maxRecoverBlend = Math.max(t.maxRecoverBlend, r.maxRecoverBlend)
   t.maxJointJump = Math.max(t.maxJointJump, r.maxJointJump); t.maxBoundaryJoint = Math.max(t.maxBoundaryJoint, r.maxBoundaryJoint)
   t.maxGloveJump = Math.max(t.maxGloveJump, r.maxGloveJump); t.maxPelvisJump = Math.max(t.maxPelvisJump, r.maxPelvisJump)
-  t.maxVisualGloveJump=Math.max(t.maxVisualGloveJump,r.maxVisualGloveJump);t.maxVisualGap=Math.max(t.maxVisualGap,r.maxVisualGap);t.maxContactGap=Math.max(t.maxContactGap,r.maxContactGap)
+  t.maxVisualGloveJump=Math.max(t.maxVisualGloveJump,r.maxVisualGloveJump);t.maxVisualGap=Math.max(t.maxVisualGap,r.maxVisualGap);t.maxContactGap=Math.max(t.maxContactGap,r.maxContactGap);t.palmDirectionSum+=r.palmDirectionSum;t.palmDirectionSamples+=r.palmDirectionSamples;t.maxWristAngle=Math.max(t.maxWristAngle,r.maxWristAngle)
 }
 console.log(JSON.stringify({
   seed,
@@ -517,6 +544,10 @@ for (const [technique, t] of Object.entries(techniqueStats)) {
   assert.ok(t.maxArc >= (technique.startsWith('dive') ? 0.75 : 0.25), `${technique}: no arcing/coil motion (${t.maxArc})`)
   assert.ok(t.maxLandBlend >= 0.8, `${technique}: no cushioned landing (${t.maxLandBlend})`)
   assert.ok(t.maxRecoverBlend >= 0.8, `${technique}: no recovery push (${t.maxRecoverBlend})`)
+  if(t.palmDirectionSamples>=6) {
+    assert.ok(t.palmDirectionSum/t.palmDirectionSamples >= .60, `${technique}: palm does not face the incoming ball`)
+    assert.ok(t.maxWristAngle <= .82, `${technique}: hyperextended/twisted wrist (${t.maxWristAngle})`)
+  }
   assert.ok(t.maxJointJump <= 0.9, `${technique}: joint snap ${t.maxJointJump}`)
   assert.ok(t.maxGloveJump <= 0.7 && t.maxPelvisJump <= 0.7, `${technique}: world jump too large`)
   if(technique.startsWith('dive')){
