@@ -2,6 +2,7 @@ import type { KeeperMotion } from '../../systems/KeeperMotion'
 import { MathUtils, Quaternion, Vector3 } from 'three'
 import { BODY, KEEPER_GLOVE, buildPlayer, type KeeperGloveStyle } from './PlayerRig'
 import { createFace } from './Face'
+import { GAITS } from './LocomotionConfig'
 import { PLAYER_ASSET_CONFIG, PLAYER_POSE_CONFIG } from '../../core/AssetConfig'
 
 const scale = PLAYER_ASSET_CONFIG.scale
@@ -24,8 +25,8 @@ export function createKeeper(gloveStyle: KeeperGloveStyle = 'coral') {
   const spine = joint('Spine')
   const head = joint('Head')
   const sides = ['Left', 'Right'].map((side, i) => ({
-    sign: i ? 1 : -1, clavicle: joint(side + 'Clavicle'), arm: joint(side + 'Arm'), elbow: joint(side + 'Forearm'), wrist: joint(side + 'Wrist'),
-    thigh: joint(side + 'Thigh'), knee: joint(side + 'Shin'), ankle: joint(side + 'Ankle'), toe: joint(side + 'Toe'), hand: new Vector3(), roll: 0,
+    sign: i ? 1 : -1, clavicle: joint(side + 'Clavicle'), arm: joint(side + 'Arm'), twist: joint(side + 'ArmTwist'), elbow: joint(side + 'Forearm'), wrist: joint(side + 'Wrist'),
+    thigh: joint(side + 'Thigh'), knee: joint(side + 'Shin'), ankle: joint(side + 'Ankle'), toe: joint(side + 'Toe'), hand: new Vector3(), pronation: 0, flex: .15,
   }))
   const center = new Vector3()
   const bodyQuaternion = new Quaternion()
@@ -157,11 +158,36 @@ export function createKeeper(gloveStyle: KeeperGloveStyle = 'coral') {
   function footworkPresentation(m: KeeperMotion, goal: number, weight: number) {
     const speed = Math.hypot(m.forward ?? 0, m.lateral ?? 0)
     if (speed < .08 || !Number.isFinite(m.locomotionPhase)) return
-    const amount = MathUtils.smoothstep(speed, .08, .65)*weight
+    const amount = MathUtils.smoothstep(speed, .08, 1.65)*weight
     if (amount < .001) return
-    facing.set(Math.sin(root.rotation.y),0,Math.cos(root.rotation.y))
     gaitDirection.set(-goal*m.forward,0,goal*m.lateral).normalize()
-    const sideways = Math.abs(m.lateral)/Math.max(.001,speed)
+    const physicalHeading = root.rotation.y
+    // A keeper repositioning away from contact should step IN the direction of
+    // travel, like an outfield player, rather than constantly crab-shuffling.
+    // A retreat keeps the face on play, and a carried ball keeps its real yaw.
+    const localX = gaitDirection.x*Math.cos(physicalHeading)-gaitDirection.z*Math.sin(physicalHeading)
+    const localZ = gaitDirection.x*Math.sin(physicalHeading)+gaitDirection.z*Math.cos(physicalHeading)
+    const turnToTravel = Math.atan2(localX,Math.abs(localZ)+.12)
+    const turn = turnToTravel*amount*MathUtils.smoothstep(speed,.18,2.05)*(1-MathUtils.smoothstep(m.carry ?? 0,.05,.30))
+    root.rotation.y += turn
+    facing.set(Math.sin(root.rotation.y),0,Math.cos(root.rotation.y))
+    const sideways = Math.abs(gaitDirection.x*Math.cos(root.rotation.y)-gaitDirection.z*Math.sin(root.rotation.y))
+    const backward = facing.dot(gaitDirection)<-.3
+    const gait = backward ? GAITS.backpedal : speed>2.6 ? GAITS.jog : GAITS.walk
+    const phaseWave = Math.cos(m.locomotionPhase*Math.PI*2)
+    const freeArms = amount*(1-(m.carry ?? 0))*.84
+    // Shared outfield walk/jog/backpedal arm swing, with the head checking play.
+    // Both palms and the torso's contact anchors were sampled before this.
+    spine.rotation.x = lerp(spine.rotation.x,gait.lean,freeArms)
+    spine.rotation.y = lerp(spine.rotation.y,-gait.shoulderTwist*phaseWave,freeArms)
+    spine.rotation.z = lerp(spine.rotation.z,gait.spineRoll*Math.sin(m.locomotionPhase*Math.PI*2),freeArms)
+    head.rotation.y -= turn*.52
+    for (const s of sides) {
+      s.arm.rotation.x = lerp(s.arm.rotation.x,-s.sign*gait.arm*phaseWave,freeArms)
+      s.arm.rotation.z = lerp(s.arm.rotation.z,s.sign*(.20+gait.out),freeArms)
+      s.elbow.rotation.x = lerp(s.elbow.rotation.x,-gait.elbow-s.sign*.14*phaseWave,freeArms)
+    }
+    root.updateMatrixWorld(true)
     // Over the 60% support interval the boot moves backwards relative to the
     // body at its actual travel speed (one gait cycle covers 2pi/7 metres).
     // Over the remainder it lifts and moves forward with a smooth swing.
@@ -172,7 +198,7 @@ export function createKeeper(gloveStyle: KeeperGloveStyle = 'coral') {
       const swing = planted ? 0 : (phase-support)/(1-support)
       const offset = planted ? travel*(.5-phase/support) :
         travel*(MathUtils.smoothstep(swing,0,1)-.5)
-      bootRest(s,.16+.12*sideways,.09)
+      bootRest(s,.112+.045*sideways,.055)
       bootTarget.addScaledVector(gaitDirection,offset)
       // In a side shuffle the trailing foot closes the stance but never crosses
       // the other leg, including when the keeper pivots to follow the ball.
@@ -182,7 +208,7 @@ export function createKeeper(gloveStyle: KeeperGloveStyle = 'coral') {
       bootTarget.x += Math.cos(root.rotation.y)*correction
       bootTarget.z -= Math.sin(root.rotation.y)*correction
       const lift = planted ? 0 : Math.sin(Math.PI*swing)**2
-      bootTarget.y += .11*lift
+      bootTarget.y += gait.lift*.85*lift
       placeBoot(s,amount,planted ? 0 : -.18*Math.sin(2*Math.PI*swing))
     }
     root.updateMatrixWorld(true)
@@ -217,6 +243,86 @@ export function createKeeper(gloveStyle: KeeperGloveStyle = 'coral') {
       right.ankle.rotation.x += (m.delivery==='punt' ? .30 : -.12)*(loading+after)*weight
       right.toe.rotation.x -= .18*after*weight
       left.wrist.rotation.z -= .1*after*weight
+    }
+    root.updateMatrixWorld(true)
+  }
+
+  // Latex faces +Z and the fingers extend along -Y in the shared hand rig.
+  // Real palms rotate mainly through forearm pronation, not a 180-degree wrist
+  // twist. Keep the elbow hinge intact, turn around the long forearm axis and
+  // use the wrist only for a moderate cup/extension toward the incoming ball.
+  const forearmAxis = new Vector3(), palmNormal = new Vector3(), desiredNormal = new Vector3()
+  const wristAt = new Vector3(), incomingNormal = new Vector3(), crossedNormal = new Vector3()
+  const palmRotation = new Quaternion(), armCounter = new Quaternion()
+  function naturalHands(m: KeeperMotion, goal: number, dt: number) {
+    const reach = m.reach ?? 0, carry = m.carry ?? 0
+    const locked = !!m.locked
+    const delivery = Math.max(m.windup ?? 0,m.follow ?? 0)
+    const action = m.selectedAction ?? m.lastSaveAction
+    const catching = locked && !!action
+    const aimWeight = catching ? MathUtils.smoothstep(reach,0,.48) : 0
+    const held = m.outcome==='catch' || carry>.15
+    const ball = m.view?.ball, v = m.view?.velocity
+    const lead = (m.aim ?? 0)<0 ? -1 : 1
+    const step = Math.min(.05,Math.max(0,dt))
+    // Bound the visible roll per physics step, including a change of target
+    // behind the glove; the projected normal can be singular straight-on.
+    for (const s of sides) {
+      const previousRoll = s.pronation
+      let wantedRoll = 0
+      let wantedFlex = MathUtils.clamp(s.wrist.rotation.x,-.44,.48)
+      let weight = aimWeight
+      const bracing = catching && !held && action?.startsWith('dive') && s.sign===lead &&
+        (m.state==='LANDING'||m.state==='RECOVERY')
+      if(bracing) weight=Math.max(weight,(m.landBlend ?? 0)*.72,(m.recoverBlend ?? 0)*.55)
+      if (catching && weight>.001 && ball) {
+        s.wrist.getWorldPosition(wristAt)
+        s.elbow.getWorldQuaternion(palmRotation)
+        forearmAxis.set(0,1,0).applyQuaternion(palmRotation)
+        palmNormal.set(0,0,1).applyQuaternion(palmRotation)
+        desiredNormal.set(goal*(m.line-ball.x),ball.y,goal*ball.z).sub(wristAt)
+        const distance = desiredNormal.length()
+        if(distance>.001)desiredNormal.multiplyScalar(1/distance)
+        else desiredNormal.copy(palmNormal)
+        // The ball can pass through the contact sphere in one physics step.
+        // At short range use the incident direction to stop the palm flipping
+        // 180 degrees as its target passes the wrist.
+        if(!held && v && Math.hypot(v.x,v.y,v.z)>1){
+          incomingNormal.set(goal*v.x,-v.y,-goal*v.z).normalize()
+          desiredNormal.lerp(incomingNormal,1-MathUtils.smoothstep(distance,.12,.56)).normalize()
+        }
+        if(bracing){
+          const braceAmount=MathUtils.clamp((m.landBlend ?? 0)*.75+(m.recoverBlend ?? 0)*.6,0,.85)
+          desiredNormal.lerp(incomingNormal.set(0,-1,0),braceAmount).normalize()
+        }
+        const axial = MathUtils.clamp(desiredNormal.dot(forearmAxis),-1,1)
+        desiredNormal.addScaledVector(forearmAxis,-axial)
+        if(desiredNormal.lengthSq()>.025){
+          desiredNormal.normalize()
+          const signed = Math.atan2(forearmAxis.dot(crossedNormal.crossVectors(palmNormal,desiredNormal)),palmNormal.dot(desiredNormal))
+          // Choose the continuous branch of the axial angle. Without
+          // unwrapping, a high catch reverses pronation at the +/-pi seam.
+          const continuous = signed+Math.PI*2*Math.round((previousRoll-signed)/(Math.PI*2))
+          wantedRoll = MathUtils.clamp(continuous,-3.05,3.05)*weight
+        } else wantedRoll = previousRoll*weight
+        wantedFlex = lerp(wantedFlex,MathUtils.clamp(-Math.asin(axial),-.78,.78),weight)
+      }
+      const maxRollStep = (action==='jumpCatch'||action==='standingCatch' ? 11.4 : 7.2)*step
+      s.pronation += MathUtils.clamp(wantedRoll-s.pronation,-maxRollStep,maxRollStep)
+      // A release has its own wrist follow-through and a fixed held-ball
+      // anchor. Let the last pronation settle before the delivery wind-up.
+      const roll = s.pronation*(1-MathUtils.smoothstep(delivery,0,.50))
+      // Distribute the axial motion between the shoulder and forearm. A
+      // humeral turn preserves the elbow centre; its inverse in the child
+      // keeps the established catch/hinge path before applying pronation.
+      const shoulderRoll = roll*.34
+      s.arm.rotateY(shoulderRoll)
+      s.elbow.quaternion.premultiply(armCounter.setFromAxisAngle(upAxis,-shoulderRoll))
+      s.elbow.rotateY(roll)
+      s.twist.rotation.y = MathUtils.clamp(roll*.18,-.45,.45)
+      s.flex += MathUtils.clamp(wantedFlex-s.flex,-12*step,12*step)
+      s.wrist.rotation.set(MathUtils.clamp(s.flex,-.78,.78),0,
+        MathUtils.clamp(s.wrist.rotation.z,-.18,.18),'YXZ')
     }
     root.updateMatrixWorld(true)
   }
@@ -272,10 +378,10 @@ export function createKeeper(gloveStyle: KeeperGloveStyle = 'coral') {
     head.rotation.set(0, 0, 0)
     for (const s of sides) {
       s.arm.rotation.set(0, 0, 0)
+      s.twist.rotation.set(0, 0, 0)
       s.clavicle.rotation.set(0, 0, 0)
       s.elbow.rotation.set(0, 0, 0)
       s.wrist.rotation.set(0, 0, 0)
-      s.roll = 0
       s.thigh.rotation.set(0, 0, 0)
       s.knee.rotation.set(0, 0, 0)
       s.ankle.rotation.set(0, 0, 0)
@@ -460,10 +566,8 @@ export function createKeeper(gloveStyle: KeeperGloveStyle = 'coral') {
         const sign = s.sign
         const isLead = sign === lead
         s.arm.rotation.x = lerp(s.arm.rotation.x, isLead ? -2.86 : -2.72, w)
-        // Going overhead, a real arm rolls about its own length by about 180 degrees so the palm turns
-        // outward toward the ball. The forearm carries that roll (wrist twist, Y first), keeping the
-        // shoulder swing and the glove's physical palm anchor unchanged.
-        s.roll = Math.PI * MathUtils.smoothstep(w, 0.08, 0.92)
+        // Forearm and shoulder pronation are applied after physical sampling, so the glove
+        // can turn toward the ball without artificially twisting the wrist.
         s.arm.rotation.z = lerp(s.arm.rotation.z, sign * (0.16 + 0.10 * (isLead ? 1 : 0)), w)
         s.elbow.rotation.x = lerp(s.elbow.rotation.x, isLead ? -0.10 : -0.18, w)
         s.thigh.rotation.x = lerp(s.thigh.rotation.x, isLead ? -0.18 : 0.08, w)
@@ -499,7 +603,6 @@ export function createKeeper(gloveStyle: KeeperGloveStyle = 'coral') {
       for (const s of sides) {
         const sign = s.sign
         s.arm.rotation.x = lerp(s.arm.rotation.x, -2.82, w)
-        s.roll = Math.PI * MathUtils.smoothstep(w, 0.08, 0.92)
         s.arm.rotation.z = lerp(s.arm.rotation.z, -sign * 0.16, w)
         s.elbow.rotation.x = lerp(s.elbow.rotation.x, -0.12, w)
         s.thigh.rotation.x = lerp(s.thigh.rotation.x, -0.34, w)
@@ -674,8 +777,7 @@ export function createKeeper(gloveStyle: KeeperGloveStyle = 'coral') {
       // Subtle breathing/waiting sway so the set stance never freezes.
       if (breath !== 0) rx += 0.04 * breath + Math.sin(progress * Math.PI * 2 + sign) * 0.035
       // Reaching and catching: extend the wrist so the palm faces the incoming ball, then cup it.
-      // Diving and jump-catching arms roll 180 degrees on the forearm (s.roll), so the palm faces
-      // outward with only a light wrist extension and the fingers follow the reach.
+      // Palm orientation and anatomical wrist limits are applied by naturalHands after sampling.
       if (dive && w > 0) rx = lerp(rx, isLead ? 0.25 : 0.15, w)
       if (catchStand && w > 0) rx = lerp(rx, 1.2 + 0.15 * grip, w)
       if (lowCatch && w > 0) rx = lerp(rx, 1.05 + 0.15 * grip, w)
@@ -698,8 +800,8 @@ export function createKeeper(gloveStyle: KeeperGloveStyle = 'coral') {
         rz += (s === sides[1] ? (under ? 0.14 : -0.2) : 0.08) * followArc
       }
       s.wrist.rotation.x = Math.max(-0.8, Math.min(1.6, rx))
-      // Axial roll of the glove around the forearm (rotation order YXZ): 180 degrees for dive/jump catches.
-      s.wrist.rotation.y = s.roll
+      // The wrist does not carry axial roll; naturalHands distributes it along the arm.
+      s.wrist.rotation.y = 0
       s.wrist.rotation.z = Math.max(-0.35, Math.min(0.35, rz))
     }
 
@@ -740,6 +842,7 @@ export function createKeeper(gloveStyle: KeeperGloveStyle = 'coral') {
         footworkPresentation(m,goal,.85*(carry>.1 ? 1 : clearance)*locomotion)
         if(delivering) distributionPresentation(m,1)
       }
+      naturalHands(m, goal, presentationDt)
       finishVisualPose(capturePhysics, false, presentationDt); return
     }
     // As an incoming ball approaches ANY keeper collider (including the next
@@ -771,7 +874,7 @@ export function createKeeper(gloveStyle: KeeperGloveStyle = 'coral') {
     // than lifting as one sine envelope ends and the next begins.
     const plantWindow = state === 'LANDING' ? MathUtils.smoothstep(progress, 0.05, 0.82)
       : state === 'RECOVERY' ? 1 - MathUtils.smoothstep(u, 0.27, 0.76) : 0
-    if (early + drive + brace + tuck + risePush + landing + plantWindow < 0.0001) { finishVisualPose(capturePhysics, true, presentationDt); return }
+    if (early + drive + brace + tuck + risePush + landing + plantWindow < 0.0001) { naturalHands(m, goal, presentationDt); finishVisualPose(capturePhysics, true, presentationDt); return }
 
     for (let i = 0; i < visualJoints.length; i++) beforeRotation[i].copy(visualJoints[i].quaternion)
     beforeRoot.copy(root.position)
@@ -792,7 +895,7 @@ export function createKeeper(gloveStyle: KeeperGloveStyle = 'coral') {
       // Counter-fold at the elbow while the shoulder starts early; the palm
       // does not take the entire upper-arm swing before the push-off.
       s.elbow.rotation.x += (leading ? 1.25 : 1.12) * early
-      s.wrist.rotation.y += Math.PI * (MathUtils.smoothstep(Math.min(1, w + early), 0.08, 0.92) - MathUtils.smoothstep(w, 0.08, 0.92))
+      // Forearm pronation is handled after this reach envelope.
       // The far leg drives off the toes; the near knee leads toward the ball.
       s.thigh.rotation.x += (leading ? -0.18 : 0.18) * drive
       s.knee.rotation.x += (leading ? 0.32 : -0.40) * drive
@@ -846,6 +949,7 @@ export function createKeeper(gloveStyle: KeeperGloveStyle = 'coral') {
       root.position.lerp(beforeRoot, 1 - correction)
       root.updateMatrixWorld(true)
     }
+    naturalHands(m, goal, presentationDt)
     finishVisualPose(capturePhysics, true, presentationDt)
   }
   return { root, pose, center, bodyQuaternion, sides, proxies, face: createFace(root) }

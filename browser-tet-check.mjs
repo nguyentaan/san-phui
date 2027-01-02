@@ -23,6 +23,7 @@ const street = mapId === 'saigon-street'
 const matchOnly = args.includes('--match-only')
 const livingCheck = args.includes('--living-check')
 const keeperRecoveryCheck = args.includes('--keeper-recovery-check')
+const keeperNaturalCheck = args.includes('--keeper-natural-check')
 const tetEnabled = !args.includes('--tet-off')
 if (!tetEnabled && !matchOnly) throw new Error('--tet-off requires --match-only')
 if (!['saigon-night', 'saigon-street'].includes(mapId)) throw new Error('Unknown map')
@@ -341,6 +342,79 @@ async function main() {
     const data=await evaluate('window.__livingCheck.closeUp()',false)
     const f=join(outDir,'ambient-scooter.png');writeFileSync(f,Buffer.from(data,'base64'));summary.screenshots.push(f)
   }
+  if(keeperNaturalCheck){
+    step('real keeper walk and catch presentation')
+    await evaluate(`(async()=>{
+      const {getDevScene}=await import('/src/game/core/DevInspector.ts')
+      const M=await import('/src/game/systems/Match.ts')
+      const {strikeBall}=await import('/src/game/systems/BallControlSystem.ts')
+      const {getFieldBounds}=await import('/src/game/core/FieldBounds.ts')
+      const {DEFAULT_PITCH}=await import('/src/game/core/GameConfig.ts')
+      const {BALL_CONFIG}=await import('/src/game/core/AssetConfig.ts')
+      const g=window.__sanPhuiRuntime,ball=window.__sanPhuiBallBody
+      const line=getFieldBounds(DEFAULT_PITCH).halfLength
+      const test={state:'idle',result:{},frames:{}}
+      window.__keeperNaturalTest=test
+      const root=()=>getDevScene().scene.getObjectByName('away-keeper-visual')
+      const sample=()=>{
+        const r=root(),m=g.awayMotion,a=r.getObjectByName('LeftAnkle'),b=r.getObjectByName('RightAnkle')
+        const l=a.position.clone().set(0,-.072,.04),p=b.position.clone().set(0,-.072,.04)
+        a.localToWorld(l);b.localToWorld(p)
+        const speed=Math.hypot(m.forward,m.lateral)
+        const heading=Math.abs((-m.forward*Math.sin(r.rotation.y)+m.lateral*Math.cos(r.rotation.y))/Math.max(.001,speed))
+        return {speed,heading,width:(p.x-l.x)*Math.cos(r.rotation.y)-(p.z-l.z)*Math.sin(r.rotation.y),
+          wrists:['LeftWrist','RightWrist'].map(n=>2*Math.acos(Math.min(1,Math.abs(r.getObjectByName(n).quaternion.w)))),
+          state:m.state,reach:m.reach,action:m.selectedAction,z:m.z}
+      }
+      const capture=name=>{
+        const b=getDevScene(),r=root(),c=b.camera.clone(),p=r.position
+        c.position.set(p.x-4.4,2.0,p.z+4);c.lookAt(p.x,.90,p.z);c.fov=34;c.zoom=1;c.updateProjectionMatrix()
+        b.gl.render(b.scene,c)
+        test.frames[name]=b.gl.domElement.toDataURL('image/png').split(',')[1]
+      }
+      test.start=()=>{
+        if(M.match.getState().paused)M.togglePause()
+        M.resumePlay()
+        const m=g.awayMotion
+        m.resetForKickoff()
+        ball.setEnabled(false);ball.setTranslation({x:line-8,y:.17,z:0},true)
+        g.ballPosition.set(line-8,.17,0);g.ballVelocity.set(0,0,0);g.controllingBall=false;g.resetBall=false
+        m.advance=.7;m.z=-1.4;m.targetDepth=1.7;m.targetZ=1.7;m.scan=999
+        test.state='walk'
+        const started=performance.now()
+        const tick=()=>{
+          try {
+            const a=sample()
+            if(test.state==='walk'&&a.speed>1.8&&a.heading>.75&&a.width<.42){
+              test.result.walk=a; capture('walk')
+              // Reset the test actor, then launch a real physics ball exactly
+              // as the existing deterministic chest-catch case does.
+              m.resetForKickoff();m.seed=1729
+              const p={x:line-10,y:BALL_CONFIG.radius+.01,z:0}
+              ball.setEnabled(true);ball.setTranslation(p,true);ball.setAngvel({x:0,y:0,z:0},true)
+              g.controllingBall=false;g.resetBall=false;g.curveTime=0;g.playerPosition.set(-line,0,0)
+              strikeBall(ball,'kick',{x:14,y:5,z:0},1);g.ballPosition.copy(p);g.ballVelocity.set(14,5,0)
+              test.state='shot'
+            }else if(test.state==='shot'&&m.locked&&m.reach>.68){
+              test.result.catch=a;capture('catch');test.state='done';return
+            }
+            if(performance.now()-started>60000){test.state='failed';test.result.reason='Timeout';test.result.last=a;return}
+            requestAnimationFrame(tick)
+          }catch(e){test.state='failed';test.result.reason=String(e)}
+        }
+        requestAnimationFrame(tick);return true
+      }
+      return true
+    })()`)
+    await evaluate('window.__keeperNaturalTest.start()',false)
+    await waitFor(()=>evaluate("['done','failed'].includes(window.__keeperNaturalTest.state)",false),75000)
+    summary.keeperNatural=await evaluate('window.__keeperNaturalTest.result',false)
+    const frames=await evaluate('window.__keeperNaturalTest.frames',false)
+    for(const [name,data] of Object.entries(frames)){
+      const f=join(outDir,'keeper-'+name+'.png');writeFileSync(f,Buffer.from(data,'base64'));summary.screenshots.push(f)
+    }
+    summary.keeperNatural.pass=!!summary.keeperNatural.walk&&!!summary.keeperNatural.catch&&summary.keeperNatural.catch.wrists.every(a=>a<=.82)
+  }
   if(keeperRecoveryCheck){
     step('real dive and independent result recovery')
     await evaluate(`(async()=>{
@@ -461,11 +535,12 @@ async function main() {
       time:r.background===(timeOfDay==='day'?'8fd0f5':'151c3b'),
       tet:tetEnabled?r.decorTriangles>0&&r.decorTriangles<13000:r.decorTriangles===0,
       noAppErrors:summary.errors.every(e=>typeof e==='object'&&typeof e.url==='string'&&/fonts\.(googleapis|gstatic)\.com/.test(e.url))}
+    if(keeperNaturalCheck) summary.checks.keeperNatural=summary.keeperNatural.pass
     if(keeperRecoveryCheck) summary.checks.keeperRecovery=summary.keeperRecovery.pass
     if(livingCheck) summary.checks.living=summary.living.traffic>.18&&summary.living.wind>0&&summary.living.paused&&summary.living.reduced&&summary.living.clap<-.65&&summary.living.nightGlow===(timeOfDay==='night')&&summary.living.geometry.triangleCount<4500&&summary.living.geometry.shadow===0
     summary.pass=Object.values(summary.checks).every(Boolean)
     writeFileSync(join(outDir,'summary.json'),JSON.stringify(summary,null,2))
-    console.log(JSON.stringify({checks:summary.checks,rendered:r,living:summary.living,keeperRecovery:summary.keeperRecovery,errors:summary.errors},null,2))
+    console.log(JSON.stringify({checks:summary.checks,rendered:r,living:summary.living,keeperRecovery:summary.keeperRecovery,keeperNatural:summary.keeperNatural,errors:summary.errors},null,2))
     if(!summary.pass)process.exitCode=1
     return
   }

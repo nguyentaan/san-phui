@@ -1,5 +1,11 @@
 # SÂN PHỦI · Version history
 
+## v0.60.1 - Natural keeper gait and glove anatomy
+
+- Replace the exaggerated triangular lateral gait with a compact, direction-facing walk/jog using the outfield gait parameters and existing distance-driven two-link foot placement. Retreat keeps the keeper facing play; proximity fades the visible motion back into the proven contact stance.
+- Replace artificial 180-degree wrist roll with continuous shoulder/forearm pronation, a stable ball-facing palm target, realistic wrist flex/deviation limits and a gentler hand brace. No changes to physical limb/ball anchors, interception timing or save decisions.
+- Extend the existing footwork and shot tests to measure stance width, travel alignment, actual glove normals and wrist angle; add a real WebGL keeper walk/catch browser check.
+
 ## v0.60.0 - Keeper footwork and distribution polish
 
 - Distance-synchronised support and swing phases use a two-link leg solve and independently level the boots. Lateral steps close the stance without crossing; forward and retreat steps move with the real body speed. Near a live ball and during a committed save the keeper returns to the original contact pose.

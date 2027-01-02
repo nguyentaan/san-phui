@@ -12,6 +12,11 @@ This file is the verification contract for every requirement in `GOAL.md`. QA mu
 
 ## Global quality gates (apply to every task)
 
+### GK-N — Natural movement and catching anatomy
+- GK-N-01 (A + M): ordinary keeper travel visually follows the outfield walk/jog/backpedal shape; mean sole separation < 0.37 m, peak < 0.58 m, absolute travel alignment > 0.75 on both teams while moving > 1.8 m/s. Existing support-foot drift, gait continuity and minimum separation guards remain.
+- GK-N-02 (A + R + M): use arm-axis pronation rather than wrist axial twist; actual wrist rotation <= 0.82 rad and mean latex-normal/incoming-ball alignment >= 0.60 on each sampled save technique. All original shot/contact guards pass; actual browser gait and real jump/catch wrist check passes.
+- GK-N-03 (A + R): no new assets, colliders or dependencies; full keeper outcomes and all five distribution releases unchanged; build, joint, duel and arena checks pass.
+
 ### GK-F — Keeper footwork and distribution
 - GK-F-01 (A + R): both teams show grounded alternating support and swing on lateral, forward and retreat steps. In eight deterministic scenarios, mean support-sole horizontal displacement < 0.018 m/frame, >= 90% support frames near turf, minimum lateral separation >= 0.12 m, joint step < 0.5 rad. Fade near the incoming ball and during committed saves; physical anchors unchanged.
 - GK-F-02 (A + M): all five deliveries retain release timing and power; visible support sole close to turf throughout the final windup and first follow-through. Ground pass opens boot more than punt; punt extends the instep more than ground pass. Glove stays on the physical release path. Actual browser keeper delivery and original restart rules pass.

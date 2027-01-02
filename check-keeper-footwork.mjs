@@ -23,7 +23,7 @@ function scenario(mode, team, build) {
   const zero=()=>({x:0,y:0,z:0})
   const runtime={ballPosition:ball,ballVelocity:zero(),ballAngularVelocity:zero(),curveTime:0,curveAngle:0,curveAcceleration:0,
     controllingBall:false,fieldPlayers:[],playerPosition:ball,playerFacing:0,playerVelocity:zero()}
-  let samples=0, drift=0,minY=Infinity,maxY=-Infinity,maxJointStep=0,minWidth=Infinity,groundSamples=0
+  let samples=0, drift=0,minY=Infinity,maxY=-Infinity,maxJointStep=0,minWidth=Infinity,groundSamples=0,wideSamples=0,widthTotal=0,maxWidth=0,forwardTotal=0,travelSamples=0
   const old=rig.sides.map(()=>new Vector3()), oldPhase=[-1,-1]
   const qs=rig.sides.flatMap(s=>[s.thigh,s.knee,s.ankle]),prevQ=qs.map(()=>new Quaternion()),q=new Quaternion()
   for(let tick=0;tick<100;tick++){
@@ -45,12 +45,18 @@ function scenario(mode, team, build) {
     if(tick>2&&speed>.5){
       const separation=(feet[1].x-feet[0].x)*Math.cos(rig.root.rotation.y)-(feet[1].z-feet[0].z)*Math.sin(rig.root.rotation.y)
       minWidth=Math.min(minWidth,separation)
+      if(speed>1.8){
+        wideSamples++;widthTotal+=separation;maxWidth=Math.max(maxWidth,separation)
+        const movingX=-sign*motion.forward/speed,movingZ=sign*motion.lateral/speed
+        forwardTotal+=Math.abs(movingX*Math.sin(rig.root.rotation.y)+movingZ*Math.cos(rig.root.rotation.y))
+        travelSamples++
+      }
     }
     qs.forEach((j,i)=>{j.getWorldQuaternion(q);if(tick>0)maxJointStep=Math.max(maxJointStep,q.angleTo(prevQ[i]));prevQ[i].copy(q)})
   }
   assert.ok(samples>=12,mode+' '+team+': insufficient support samples')
   return {mode,team,samples,drift:+(drift/samples).toFixed(4),groundRatio:+(groundSamples/samples).toFixed(3),
-    minY:+minY.toFixed(3),maxY:+maxY.toFixed(3),minWidth:+minWidth.toFixed(3),maxJointStep:+maxJointStep.toFixed(3)}
+    minY:+minY.toFixed(3),maxY:+maxY.toFixed(3),minWidth:+minWidth.toFixed(3),meanWidth:+(widthTotal/wideSamples).toFixed(3),maxWidth:+maxWidth.toFixed(3),heading:+(forwardTotal/travelSamples).toFixed(3),maxJointStep:+maxJointStep.toFixed(3)}
 }
 const results=[]
 for (const team of [-1,1]) for(const mode of ['left','right','forward','back']){
@@ -59,6 +65,8 @@ for (const team of [-1,1]) for(const mode of ['left','right','forward','back']){
   assert.ok(result.groundRatio >= .9,JSON.stringify(result))
   assert.ok(result.minY > -.035 && result.maxY > .045,JSON.stringify(result))
   assert.ok(result.minWidth >= .12 && result.maxJointStep < .5,JSON.stringify(result))
+  assert.ok(result.meanWidth < .37 && result.maxWidth < .58, `triangle stance: ${JSON.stringify(result)}`)
+  assert.ok(result.heading > .75, `keeper does not face travel/backpedal: ${JSON.stringify(result)}`)
   results.push(result)
 }
 console.log(JSON.stringify(results,null,2))
